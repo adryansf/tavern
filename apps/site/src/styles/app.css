@@ -1279,3 +1279,8 @@ a:hover {
     align-items: flex-start;
   }
 }
+
+/* Capturas clicáveis: o filete acende ao passar o mouse, antes do zoom. */
+.shot-btn:hover .shot {
+  border-color: var(--gold);
+}
