@@ -11,9 +11,11 @@ test.each([
   ['Tavern-0.1.1-linux-amd64.deb', { os: 'linux', arch: 'x64', format: 'deb' }],
   ['Tavern-0.1.1-linux-arm64.tar.gz', { os: 'linux', arch: 'arm64', format: 'tar.gz' }],
   ['Tavern-1.3.0-beta.2-win-x64.exe', { os: 'windows', arch: 'x64', format: 'exe' }],
+  ['Tavern-1.0.0-rc-1-mac-arm64.dmg', { os: 'macos', arch: 'arm64', format: 'dmg' }],
+  ['Tavern-1.0.0-win-x64.exe', { os: 'windows', arch: 'x64', format: 'exe' }],
 ])('classifyAsset(%s)', (name, expected) => expect(classifyAsset(name)).toEqual(expected))
 
-test.each(['Tavern-0.1.1-win.exe.blockmap', 'latest-mac.yml', 'latest.yml', 'README.txt'])(
+test.each(['Tavern-0.1.1-win.exe.blockmap', 'latest-mac.yml', 'latest.yml', 'README.txt', 'latest-linux-arm64.yml', 'Tavern-0.1.1-linux-arm64.AppImage.blockmap'])(
   'ignora %s',
   (name) => expect(classifyAsset(name)).toBeNull(),
 )

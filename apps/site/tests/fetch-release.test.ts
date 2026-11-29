@@ -32,3 +32,9 @@ test('fetchLatestRelease manda Authorization só com token', async () => {
   await fetchLatestRelease(fakeFetch(200, b), 'tok')
   expect(b[0].headers.Authorization).toBe('Bearer tok')
 })
+
+test('fetchLatestRelease usa o apiBase informado', async () => {
+  const a: { url: string; headers: Record<string, string> }[] = []
+  await fetchLatestRelease(fakeFetch(200, a), undefined, 'http://127.0.0.1:9')
+  expect(a[0].url).toBe('http://127.0.0.1:9/repos/adryansf/tavern/releases/latest')
+})

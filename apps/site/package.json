@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "prebuild": "node scripts/fetch-release.ts",
-    "build": "node scripts/fetch-release.ts && vite build",
+    "gen": "node scripts/fetch-release.ts",
+    "build": "pnpm run gen && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
