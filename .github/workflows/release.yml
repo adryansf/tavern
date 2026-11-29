@@ -168,6 +168,7 @@ jobs:
           if [[ "$highest" == "$TAG" ]]; then latest=true; else latest=false; fi
           gh release edit "$TAG" --draft=false --prerelease=false --latest="$latest"
       - name: Atualizar o site (só versões estáveis)
+        continue-on-error: true # a release já foi publicada; falha aqui não a invalida
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -175,4 +176,5 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$VERSION" == *-* ]]; then exit 0; fi
-          gh workflow run site.yml --ref main
+          gh workflow run site.yml --ref main \
+            || echo "::warning::Não foi possível disparar o site. Rode manualmente: gh workflow run site.yml --ref main"

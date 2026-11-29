@@ -36,7 +36,7 @@ No CI, as duas últimas vêm das variáveis do repositório `POSTHOG_SITE_KEY` e
 
 O workflow `.github/workflows/site.yml` publica no GitHub Pages. Ele roda:
 
-1. a cada push na `main` que mude arquivos do site (`apps/site/**`, `docs/PRIVACY*.md`, `docs/TERMS.md`, `docs/images/**`, `apps/desktop/scripts/brand.mjs`);
+1. a cada push na `main` que mude arquivos do site (`apps/site/**`, `docs/PRIVACY*.md`, `docs/TERMS.md`, `docs/images/**`, `apps/desktop/scripts/brand.mjs`, `apps/desktop/build/icons/**`);
 2. depois de cada release estável: o `release.yml` dispara `gh workflow run site.yml --ref main` (pré-releases não disparam), para atualizar os links de download;
 3. manualmente: Actions > Site > Run workflow.
 
