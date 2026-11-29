@@ -97,7 +97,7 @@ test('permitir de novo na mesma visita volta a enviar sem reiniciar o SDK', asyn
   expect(ph.init).toHaveBeenCalledTimes(1)
   expect(ph.capture).toHaveBeenCalledWith('language_switched', { to: 'en' })
   const beforeSend = ph.init.mock.calls[0]![1].before_send as (e: unknown) => unknown
-  expect(beforeSend({ event: 'x' })).toEqual({ event: 'x' })
+  expect(beforeSend({ event: 'x' })).toEqual({ event: 'x', properties: { $geoip_disable: true } })
 })
 
 test('revogar enquanto o SDK ainda carrega não envia nada', async () => {
@@ -132,5 +132,16 @@ test('download_clicked leva só sistema, arquitetura, formato, versão e detecç
     format: 'exe',
     version: '1.3.0',
     detected: true,
+  })
+})
+
+test('todo evento enviado pede ao PostHog para não geolocalizar pelo IP', async () => {
+  const ph = fakePostHog()
+  const a = createAnalytics({ key: 'k', host: 'h', load: async () => ph })
+  await a.enable()
+  const beforeSend = ph.init.mock.calls[0]![1].before_send as (e: unknown) => unknown
+  expect(beforeSend({ event: '$pageview', properties: { lang: 'pt' } })).toEqual({
+    event: '$pageview',
+    properties: { lang: 'pt', $geoip_disable: true },
   })
 })

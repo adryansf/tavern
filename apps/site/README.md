@@ -27,7 +27,7 @@ Para ver o resultado do build, sirva a pasta `SITE_OUT` com qualquer servidor es
 | Variável | Uso |
 |---|---|
 | `GITHUB_TOKEN` | Opcional. Evita o limite de requisições da API do GitHub no `gen`. |
-| `VITE_POSTHOG_SITE_KEY` | Chave do projeto PostHog "Tavern Site". Vazia = sem estatísticas. |
+| `VITE_POSTHOG_SITE_KEY` | Chave do projeto PostHog (o mesmo projeto do app). Vazia = sem estatísticas. |
 | `VITE_POSTHOG_HOST` | Host do PostHog (US). |
 
 No CI, as duas últimas vêm das variáveis do repositório `POSTHOG_SITE_KEY` e `POSTHOG_HOST`.
@@ -54,7 +54,7 @@ Mergear na `main` publica o site imediatamente. Faça antes do merge:
 ## Demais passos manuais (uma vez)
 
 - [ ] **DNS:** registro `CNAME` de `tavern` para `adryansf.github.io`.
-- [ ] **PostHog:** criar o projeto "Tavern Site" (região US), ativar "Discard client IP data" e definir a retenção em 1 ano. Depois:
+- [ ] **PostHog:** o site usa o **mesmo projeto do app** (região US, "Discard client IP data" ligado, retenção de 1 ano, já configurados conforme `docs/TELEMETRY_SETUP.md`). Os eventos do site se distinguem pelo nome (`$pageview`, `download_clicked`…) e pelo `$host`. Cadastre a mesma chave pública do app:
   ```sh
   gh variable set POSTHOG_SITE_KEY --body "<chave do projeto>"
   gh variable set POSTHOG_HOST --body "https://us.i.posthog.com"

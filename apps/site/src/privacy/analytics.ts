@@ -62,7 +62,12 @@ export function posthogConfig(host: string, isOn: () => boolean): Partial<PostHo
     property_denylist: ['$timezone', '$timezone_offset'],
     opt_in_site_apps: false,
     internal_or_test_user_hostname: null,
-    before_send: (event) => (isOn() ? event : null),
+    // Igual ao app: cada evento pede ao PostHog para não geolocalizar pelo IP (o projeto também descarta o IP).
+    before_send: (event) => {
+      if (!isOn() || !event) return null
+      event.properties = { ...event.properties, $geoip_disable: true }
+      return event
+    },
   }
 }
 
