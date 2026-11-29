@@ -22,6 +22,8 @@ function detectOs(env: PlatformEnv): Platform['os'] {
   if (/Windows/.test(ua) || /^Windows$/i.test(hint)) return 'windows'
   if (/Macintosh|Mac OS X/.test(ua) || /^macOS$/i.test(hint)) return 'macos'
   if (/CrOS/.test(ua)) return 'unknown'
+  // Linux de 32 bits (ARM v6/v7, x86): não há instalador, então mostra o botão genérico.
+  if (/Linux|X11/.test(ua) && /armv[67]l|armv8l|i[3-6]86/i.test(ua)) return 'unknown'
   if (/Linux|X11/.test(ua) || /^Linux$/i.test(hint)) return 'linux'
   return 'unknown'
 }
@@ -76,27 +78,27 @@ export async function readPlatform(): Promise<Platform> {
 const find = (assets: DownloadAsset[], os: OS, arch: Arch, format?: Format) =>
   assets.find((a) => a.os === os && a.arch === arch && (!format || a.format === format))
 
+/**
+ * Com arquitetura conhecida, nunca devolve instalador de outra arquitetura (o universal do Windows
+ * serve às duas). Com arquitetura desconhecida, usa os padrões: Windows universal/qualquer .exe,
+ * macOS arm64 e Linux x64.
+ */
 export function pickPrimary(assets: DownloadAsset[], p: Platform): DownloadAsset | null {
+  const known = p.arch !== 'unknown'
   switch (p.os) {
     case 'windows':
       return (
         find(assets, 'windows', 'universal', 'exe') ??
-        (p.arch !== 'unknown' ? find(assets, 'windows', p.arch, 'exe') : undefined) ??
-        assets.find((a) => a.os === 'windows' && a.format === 'exe') ??
+        (known
+          ? find(assets, 'windows', p.arch as Arch, 'exe')
+          : assets.find((a) => a.os === 'windows' && a.format === 'exe')) ??
         null
       )
-    case 'macos': {
-      const want: Arch = p.arch === 'x64' ? 'x64' : 'arm64'
-      return (
-        find(assets, 'macos', want, 'dmg') ??
-        assets.find((a) => a.os === 'macos' && a.format === 'dmg') ??
-        null
-      )
-    }
-    case 'linux': {
-      const want: Arch = p.arch === 'arm64' ? 'arm64' : 'x64'
-      return find(assets, 'linux', want, 'AppImage') ?? null
-    }
+    case 'macos':
+      if (known) return find(assets, 'macos', p.arch as Arch, 'dmg') ?? null
+      return find(assets, 'macos', 'arm64', 'dmg') ?? assets.find((a) => a.os === 'macos' && a.format === 'dmg') ?? null
+    case 'linux':
+      return find(assets, 'linux', known ? (p.arch as Arch) : 'x64', 'AppImage') ?? null
     default:
       return null
   }

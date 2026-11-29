@@ -34,6 +34,15 @@ test('arquitetura: dicas de alta entropia e tokens do UA', () => {
   expect(detectPlatform({ userAgent: LINUX, uaPlatform: 'Android' }).os).toBe('mobile')
 })
 
+test('Linux de 32 bits não tem instalador: botão genérico', () => {
+  for (const arch of ['armv7l', 'armv6l', 'i686', 'i386']) {
+    expect(detectPlatform({ userAgent: `Mozilla/5.0 (X11; Linux ${arch}) AppleWebKit/537.36 Chrome/131.0` })).toEqual({
+      os: 'unknown',
+      arch: 'unknown',
+    })
+  }
+})
+
 test('pickPrimary com a release real', () => {
   const a = toReleaseInfo(fixture).assets
   expect(pickPrimary(a, { os: 'windows', arch: 'arm64' })?.name).toBe('Tavern-0.1.1-win.exe')
@@ -51,12 +60,17 @@ test('pickPrimary sem o instalador universal ou sem a arquitetura', () => {
   const noUniversal = a.filter((x) => x.arch !== 'universal')
   expect(pickPrimary(noUniversal, { os: 'windows', arch: 'arm64' })?.name).toBe('Tavern-0.1.1-win-arm64.exe')
   expect(pickPrimary(noUniversal, { os: 'windows', arch: 'x64' })?.name).toBe('Tavern-0.1.1-win-x64.exe')
-  // sem .dmg arm64: cai para outro dmg em vez de nada
+  // arquitetura conhecida sem instalador dela: nada, em vez de outra arquitetura
   const noArmDmg = a.filter((x) => x.name !== 'Tavern-0.1.1-mac-arm64.dmg')
-  expect(pickPrimary(noArmDmg, { os: 'macos', arch: 'arm64' })?.format).toBe('dmg')
-  // só .exe de outra arquitetura no Windows: ainda devolve um exe
+  expect(pickPrimary(noArmDmg, { os: 'macos', arch: 'arm64' })).toBeNull()
+  expect(pickPrimary(noArmDmg, { os: 'macos', arch: 'unknown' })?.name).toBe('Tavern-0.1.1-mac-x64.dmg')
   const onlyX64Exe = a.filter((x) => x.name === 'Tavern-0.1.1-win-x64.exe')
-  expect(pickPrimary(onlyX64Exe, { os: 'windows', arch: 'arm64' })?.name).toBe('Tavern-0.1.1-win-x64.exe')
+  expect(pickPrimary(onlyX64Exe, { os: 'windows', arch: 'arm64' })).toBeNull()
+  expect(pickPrimary(onlyX64Exe, { os: 'windows', arch: 'unknown' })?.name).toBe('Tavern-0.1.1-win-x64.exe')
+  const onlyX64Linux = a.filter((x) => x.name === 'Tavern-0.1.1-linux-x86_64.AppImage')
+  expect(pickPrimary(onlyX64Linux, { os: 'linux', arch: 'arm64' })).toBeNull()
+  // o universal do Windows serve a qualquer arquitetura
+  expect(pickPrimary(a, { os: 'windows', arch: 'arm64' })?.arch).toBe('universal')
   expect(pickPrimary([], { os: 'windows', arch: 'x64' })).toBeNull()
 })
 

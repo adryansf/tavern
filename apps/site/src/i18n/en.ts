@@ -99,6 +99,7 @@ export const en: Dict = {
     download: 'Download',
     seeDownloads: 'See downloads',
     otherOptions: 'Other options',
+    intelMac: 'Intel Mac? Download here',
     size: 'Size: {size}',
     unavailable: 'This file is not available in this release.',
     tabEmpty: 'No files for this system in this release.',

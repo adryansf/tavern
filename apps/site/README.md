@@ -42,16 +42,22 @@ O workflow `.github/workflows/site.yml` publica no GitHub Pages. Ele roda:
 
 O `ci.yml` também instala, checa tipos, testa e gera o site em todo PR (sem chave do PostHog).
 
-## Passos manuais (uma vez)
+## Antes de mergear na main
 
+Mergear na `main` publica o site imediatamente. Faça antes do merge:
+
+- [ ] **Privacidade:** revise `docs/PRIVACY_SITE.md` e `docs/PRIVACY_SITE.en.md` (autor).
 - [ ] **GitHub Pages:** Settings > Pages > Source = "GitHub Actions".
+- [ ] **Domínio:** em Settings > Pages, definir o custom domain `tavern.adryanfreitas.dev` (e, depois do DNS, marcar "Enforce HTTPS").
+- [ ] **Mensagem do merge commit com `[skip release]`** (veja `docs/RELEASING.md`, linha 18). Este primeiro merge mexe em arquivos da raiz (`.gitignore`, `pnpm-workspace.yaml`, `vitest.config.ts`) que, sem isso, publicariam uma versão do app sem mudanças.
+
+## Demais passos manuais (uma vez)
+
 - [ ] **DNS:** registro `CNAME` de `tavern` para `adryansf.github.io`.
-- [ ] **Domínio:** em Settings > Pages, definir o custom domain `tavern.adryanfreitas.dev` e marcar "Enforce HTTPS".
 - [ ] **PostHog:** criar o projeto "Tavern Site" (região US), ativar "Discard client IP data" e definir a retenção em 1 ano. Depois:
   ```sh
   gh variable set POSTHOG_SITE_KEY --body "<chave do projeto>"
   gh variable set POSTHOG_HOST --body "https://us.i.posthog.com"
   ```
 - [ ] **Google Search Console:** criar uma propriedade de domínio, verificar por registro DNS TXT e enviar o sitemap https://tavern.adryanfreitas.dev/sitemap.xml.
-- [ ] **Privacidade:** revise `docs/PRIVACY_SITE.md` e `docs/PRIVACY_SITE.en.md` antes de publicar.
 - [ ] **Discord:** depois do primeiro deploy, rode `node tools/discord/setup.mjs --atualizar-mensagens` para atualizar a mensagem de boas-vindas com o link do site.

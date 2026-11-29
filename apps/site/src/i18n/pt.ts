@@ -97,6 +97,7 @@ export const pt = {
     download: 'Baixar',
     seeDownloads: 'Ver downloads',
     otherOptions: 'Outras opções',
+    intelMac: 'Mac com Intel? Baixe aqui',
     size: 'Tamanho: {size}',
     unavailable: 'Este arquivo não está disponível nesta versão.',
     tabEmpty: 'Nenhum arquivo para este sistema nesta versão.',

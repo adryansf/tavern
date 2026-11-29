@@ -26,7 +26,7 @@ O site não carrega fontes, scripts, imagens ou vídeos de outros serviços: tud
 
 ### 2. Estatísticas opcionais (PostHog)
 
-As estatísticas ficam **desligadas por padrão**. Na primeira visita, o site mostra um aviso com dois botões de mesmo destaque: **Agora não** e **Permitir**. Só depois de **Permitir** o site baixa o código do PostHog e começa a enviar eventos; antes disso, o código do PostHog nem é baixado e nada é enviado. Fechar o aviso sem escolher conta como **Agora não** nesta visita.
+As estatísticas ficam **desligadas por padrão**. Na primeira visita, o site mostra um aviso com dois botões de mesmo destaque: **Agora não** e **Permitir**. Só depois de **Permitir** o site baixa o código do PostHog e começa a enviar eventos; antes disso, o código do PostHog nem é baixado e nada é enviado. Fechar o aviso sem escolher conta como **Agora não** nesta página; o aviso volta na próxima página até você escolher.
 
 Se você permitir, são enviados apenas estes eventos, com estas propriedades:
 

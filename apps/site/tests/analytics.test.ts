@@ -25,6 +25,7 @@ test('enable inicia com a configuração mínima e envia', async () => {
     'k',
     expect.objectContaining({
       api_host: 'h',
+      debug: false,
       persistence: 'memory',
       autocapture: false,
       disable_session_recording: true,

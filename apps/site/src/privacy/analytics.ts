@@ -35,6 +35,7 @@ export interface Analytics {
 export function posthogConfig(host: string, isOn: () => boolean): Partial<PostHogConfig> {
   return {
     api_host: host,
+    debug: false,
     persistence: 'memory',
     person_profiles: 'identified_only',
     autocapture: false,

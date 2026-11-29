@@ -28,7 +28,7 @@ The website does not load fonts, scripts, images or videos from other services: 
 
 ### 2. Optional statistics (PostHog)
 
-Statistics are **off by default**. On your first visit, the website shows a notice with two equally prominent buttons: **Not now** and **Allow**. Only after **Allow** does the website download PostHog's code and start sending events; before that, PostHog's code is not even downloaded and nothing is sent. Closing the notice without choosing counts as **Not now** for that visit.
+Statistics are **off by default**. On your first visit, the website shows a notice with two equally prominent buttons: **Not now** and **Allow**. Only after **Allow** does the website download PostHog's code and start sending events; before that, PostHog's code is not even downloaded and nothing is sent. Closing the notice without choosing counts as **Not now** on this page; the notice returns on the next page until you choose.
 
 If you allow it, only these events are sent, with these properties:
 

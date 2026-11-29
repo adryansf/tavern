@@ -188,7 +188,7 @@ visitantes de fora do Brasil (GDPR/ePrivacy), já que o site tem versão em ingl
 - Texto curto: o que é medido (visitas e cliques, de forma anônima), por quem (PostHog, nos EUA), por quanto tempo
   (1 ano), que não usa cookies, e link para o aviso de privacidade do site.
 - Dois botões de **mesmo destaque**: "Agora não" e "Permitir" (como o convite do app). Fechar o banner sem escolher
-  conta como "Agora não" para esta visita, e ele volta na próxima.
+  conta como "Agora não" nesta página, e ele volta na próxima página até haver uma escolha.
 - Nada pré-marcado; nada é enviado antes de "Permitir".
 - Com Global Privacy Control (`navigator.globalPrivacyControl`) ligado, o site trata como recusa e não mostra o banner.
 

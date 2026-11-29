@@ -16,14 +16,22 @@ const OS_NAME = { windows: 'Windows', macos: 'macOS', linux: 'Linux' } as const
  */
 export function DownloadButton({ lang, location }: { lang: Lang; location: 'hero' | 'header' | 'section' }) {
   const t = dict(lang).download
-  const [primary, setPrimary] = useState<DownloadAsset | null>(null)
+  // `null` = ainda não detectado (SSR e primeira renderização); `primary: null` = detectado sem instalador.
+  const [det, setDet] = useState<{ primary: DownloadAsset | null; intel: DownloadAsset | null } | null>(null)
 
   useEffect(() => {
     if (!release) return
     let alive = true
     readPlatform()
       .then((platform) => {
-        if (alive) setPrimary(pickPrimary(release!.assets, platform))
+        if (!alive) return
+        const primary = pickPrimary(release!.assets, platform)
+        // Safari/Mac não revela a arquitetura: oferece o .dmg Intel como atalho.
+        const intel =
+          primary && platform.os === 'macos' && platform.arch === 'unknown' && primary.arch === 'arm64'
+            ? (release!.assets.find((a) => a.os === 'macos' && a.arch === 'x64' && a.format === 'dmg') ?? null)
+            : null
+        setDet({ primary, intel })
       })
       .catch(() => {})
     return () => {
@@ -31,10 +39,11 @@ export function DownloadButton({ lang, location }: { lang: Lang; location: 'hero
     }
   }, [])
 
+  const primary = det?.primary ?? null
   if (!primary) {
     return (
       <a className="btn btn--primary" href={release ? '#download' : LINKS.releasesLatest} data-location={location}>
-        {t.download}
+        {det ? t.seeDownloads : t.download}
       </a>
     )
   }
@@ -54,6 +63,15 @@ export function DownloadButton({ lang, location }: { lang: Lang; location: 'hero
       <a className="dl-primary__other" href="#download">
         {t.otherOptions}
       </a>
+      {det?.intel && (
+        <a
+          className="dl-primary__other"
+          href={det.intel.url}
+          onClick={() => analytics.track('download_clicked', downloadProps(det.intel!, release!.version, false))}
+        >
+          {t.intelMac}
+        </a>
+      )}
     </span>
   )
 }
