@@ -51,6 +51,8 @@ test('configuração desliga tudo que é automático, sem pesquisas nem flags', 
       capture_exceptions: false,
       capture_performance: false,
       disable_external_dependency_loading: true,
+      request_batching: false,
+      property_denylist: ['$timezone', '$timezone_offset'],
     }),
   )
 })

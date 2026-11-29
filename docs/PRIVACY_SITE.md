@@ -39,11 +39,11 @@ Se você permitir, são enviados apenas estes eventos, com estas propriedades:
 | `support_clicked` | ao clicar num link de apoio | `platform` (`kofi`, `livepix_unico` ou `livepix_mensal`) |
 | `language_switched` | ao trocar o idioma | `to` (idioma escolhido) |
 
-Junto com cada evento, o SDK do PostHog envia metadados técnicos: o endereço da página (URL, domínio e caminho), a página de origem (*referrer*), os parâmetros UTM do link que trouxe você ao site, o *user agent* do navegador (de onde saem o tipo de navegador e de sistema operacional) e o tamanho da tela. Ele também envia identificadores aleatórios (de visitante, de sessão e de janela) criados quando a página carrega; eles existem só enquanto a página está aberta, não são guardados e somem ao fechar ou recarregar a página.
+Junto com cada evento, o SDK do PostHog envia metadados técnicos: o endereço da página (URL, domínio e caminho) e, ao abrir uma página, o título dela; a página de origem (*referrer*); os parâmetros UTM do link que trouxe você ao site; o *user agent* do navegador (de onde saem o tipo de navegador, de sistema operacional e de dispositivo); o idioma do navegador; e o tamanho da tela e da janela. Ele também envia identificadores aleatórios (de visitante, de sessão, de janela e de visualização de página) criados quando as estatísticas começam, depois de **Permitir**; eles existem só enquanto a página está aberta, não são guardados e somem ao fechar ou recarregar a página. Se a mesma página aberta registrar uma nova visualização (navegação sem recarregar), o evento leva também o caminho da visualização anterior e o tempo passado nela. O fuso horário do navegador não é enviado.
 
 O que **não** acontece:
 
-- nenhum identificador é guardado entre visitas: o PostHog não grava nada no seu navegador (os dados ficam só na memória da página aberta), então cada visita é independente;
+- nenhum identificador é guardado entre visitas: o PostHog não deixa nada guardado no seu navegador (os dados ficam só na memória da página aberta), então cada visita é independente;
 - não há perfis de pessoa, gravação de sessão nem captura automática de cliques ou textos (*autocapture*);
 - o endereço IP é descartado pelo projeto no PostHog e a geolocalização por IP fica desligada, então não há país nem cidade.
 

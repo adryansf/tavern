@@ -26,6 +26,11 @@ test('recusa guardada vale e data inválida volta a perguntar', () => {
   expect(consentState({ ...no, date: 'ontem' }, { now, gpc: false, configured: true })).toBe('ask')
 })
 
+test('data guardada no futuro volta a perguntar', () => {
+  const future = { choice: 'granted', date: '2027-06-01T00:00:00Z', version: 1 } as const
+  expect(consentState(future, { now, gpc: false, configured: true })).toBe('ask')
+})
+
 test('storage que lança erro não quebra', () => {
   const bad = {
     getItem() {

@@ -41,11 +41,11 @@ If you allow it, only these events are sent, with these properties:
 | `support_clicked` | when you click a support link | `platform` (`kofi`, `livepix_unico` or `livepix_mensal`) |
 | `language_switched` | when you change the language | `to` (chosen language) |
 
-With each event, the PostHog SDK sends technical metadata: the page address (URL, host and path), the page you came from (referrer), the UTM parameters of the link that brought you to the site, the browser's user agent (which gives the browser and operating system type), and the screen size. It also sends random identifiers (visitor, session and window) created when the page loads; they exist only while the page is open, are not stored, and disappear when you close or reload the page.
+With each event, the PostHog SDK sends technical metadata: the page address (URL, host and path) and, when a page is opened, its title; the page you came from (referrer); the UTM parameters of the link that brought you to the site; the browser's user agent (which gives the browser, operating system and device type); the browser language; and the screen and window size. It also sends random identifiers (visitor, session, window and page view) created when statistics start, after **Allow**; they exist only while the page is open, are not stored, and disappear when you close or reload the page. If the same open page records a new page view (navigation without reloading), the event also carries the previous page view's path and the time spent on it. The browser's time zone is not sent.
 
 What does **not** happen:
 
-- no identifier is kept between visits: PostHog stores nothing in your browser (data stays only in the memory of the open page), so each visit is independent;
+- no identifier is kept between visits: PostHog leaves nothing stored in your browser (data stays only in the memory of the open page), so each visit is independent;
 - no person profiles, no session recording and no automatic capture of clicks or text (autocapture);
 - the IP address is discarded by the PostHog project and IP geolocation is off, so there is no country or city.
 

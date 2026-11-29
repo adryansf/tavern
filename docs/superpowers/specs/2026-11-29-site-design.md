@@ -196,7 +196,9 @@ visitantes de fora do Brasil (GDPR/ePrivacy), já que o site tem versão em ingl
 - A escolha fica no `localStorage` (`{ escolha, data, versão do aviso }`), estritamente necessário para lembrar a
   decisão. Serve também de registro local da escolha, como no app.
 - Link **"Preferências de privacidade"** no rodapé de todas as páginas reabre o banner. Revogar é tão fácil quanto
-  aceitar: ao mudar para "Agora não", o SDK para (`opt_out_capturing`) e nada mais é enviado.
+  aceitar: ao mudar para "Agora não", uma trava do site torna os envios no-ops e o `before_send` do SDK descarta
+  qualquer evento; sem fila de envio (`request_batching: false`), nada capturado antes fica para sair depois. Não se
+  usa `opt_out_capturing`, que gravaria a recusa no localStorage/cookie: o SDK não deixa nada guardado no navegador.
 - O banner volta quando a versão do aviso do site mudar de forma que afete a coleta, ou 12 meses depois da escolha.
 
 **Aviso de privacidade do site** (novo, em `docs/PRIVACY_SITE.md` e `docs/PRIVACY_SITE.en.md`, renderizado em

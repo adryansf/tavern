@@ -79,9 +79,14 @@ export function ConsentBanner() {
   const lang = langFromPath(path)
   const t = dict(lang).consent
 
+  // Depois de fechar, o foco não cai no <body>: volta para quem abriu o aviso ou, na primeira visita, vai para o
+  // botão "Preferências de privacidade" do rodapé (logo antes do aviso na ordem do documento, e onde se muda a escolha).
   const close = () => {
+    const target =
+      returnFocus.current ?? document.querySelector<HTMLElement>('[data-consent-opener]')
+    const hadFocus = regionRef.current?.contains(document.activeElement) ?? false
     setOpen(false)
-    returnFocus.current?.focus()
+    if (returnFocus.current || hadFocus) target?.focus({ preventScroll: true })
     returnFocus.current = null
   }
 

@@ -62,12 +62,20 @@ describe('aviso de privacidade do site', () => {
     if (lang === 'pt') {
       expect(html).toContain('o endereço da página (URL, domínio e caminho)')
       expect(html).toContain('<em>user agent</em> do navegador')
-      expect(html).toContain('identificadores aleatórios (de visitante, de sessão e de janela)')
+      expect(html).toContain('identificadores aleatórios (de visitante, de sessão, de janela e de visualização de página)')
+      expect(html).toContain('criados quando as estatísticas começam')
+      expect(html).toContain('o idioma do navegador')
+      expect(html).toContain('O fuso horário do navegador não é enviado.')
+      expect(html).toContain('o PostHog não deixa nada guardado no seu navegador')
       expect(html).toContain('nenhum identificador é guardado entre visitas')
     } else {
       expect(html).toContain('the page address (URL, host and path)')
-      expect(html).toContain('user agent (which gives the browser and operating system type)')
-      expect(html).toContain('random identifiers (visitor, session and window)')
+      expect(html).toContain('user agent (which gives the browser, operating system and device type)')
+      expect(html).toContain('random identifiers (visitor, session, window and page view)')
+      expect(html).toContain('created when statistics start')
+      expect(html).toContain('the browser language')
+      expect(html).toContain('time zone is not sent.')
+      expect(html).toContain('PostHog leaves nothing stored in your browser')
       expect(html).toContain('no identifier is kept between visits')
     }
   })
@@ -97,5 +105,6 @@ test('404 bilíngue com links para as duas páginas iniciais', () => {
   expect(html).toContain('href="/"')
   expect(html).toContain('href="/en/"')
   expect(html).toContain('class="site-footer"')
-  expect(html).toContain('Preferências de privacidade')
+  // Os testes rodam sem VITE_POSTHOG_SITE_KEY: sem estatísticas, o botão de preferências não existe (ver footer.test).
+  expect(html).not.toContain('Preferências de privacidade')
 })

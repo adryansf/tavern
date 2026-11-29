@@ -54,7 +54,8 @@ export function consentState(
   if (ctx.gpc) return 'denied'
   if (!stored || stored.version !== CONSENT_VERSION) return 'ask'
   const age = ctx.now.getTime() - Date.parse(stored.date)
-  if (!Number.isFinite(age) || age > CONSENT_MAX_AGE_DAYS * DAY_MS) return 'ask'
+  // Data inválida ou no futuro (relógio adiantado ao gravar, valor adulterado): pergunta de novo.
+  if (!Number.isFinite(age) || age < 0 || age > CONSENT_MAX_AGE_DAYS * DAY_MS) return 'ask'
   return stored.choice
 }
 

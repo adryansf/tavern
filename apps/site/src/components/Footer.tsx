@@ -21,9 +21,13 @@ export function Footer({ lang }: { lang: Lang }) {
             <a href={LINKS.discord} onClick={() => analytics.track('discord_clicked', { location: 'rodape' })}>
               {t.discord}
             </a>
-            <button type="button" className="link-button" onClick={openConsent}>
-              {t.preferences}
-            </button>
+            {/* Só existe com estatísticas configuradas no build (sem chave não há o que escolher). Com GPC ligado o
+                botão fica sem efeito: o sinal vale como recusa e o aviso não aparece. */}
+            {analytics.configured && (
+              <button type="button" className="link-button" data-consent-opener="" onClick={openConsent}>
+                {t.preferences}
+              </button>
+            )}
           </nav>
         </div>
         <p className="site-footer__license">{t.license}</p>

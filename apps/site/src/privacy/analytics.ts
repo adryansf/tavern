@@ -1,4 +1,4 @@
-import type { PostHogConfig } from 'posthog-js'
+import type { PostHogConfig } from 'posthog-js/dist/module.slim'
 import type { Lang } from '../i18n'
 
 /** Eventos do site: nomes e propriedades fixos (docs/PRIVACY_SITE.md, tabela de eventos). */
@@ -25,6 +25,9 @@ export interface Analytics {
  * Configuração mínima: nada gravado no navegador (`persistence: 'memory'`), sem perfis, sem nada automático
  * (cliques, pageview, pageleave, heatmaps, dead clicks, erros, web vitals, gravação), sem pesquisas, flags,
  * configuração remota nem scripts extras. O único destino é `api_host`.
+ *
+ * Sem fila de envio (`request_batching: false`): cada evento sai na hora, então nada capturado antes de revogar fica
+ * esperando para sair depois. Fuso horário (`$timezone`, `$timezone_offset`) não é enviado: é sinal de localização.
  *
  * Revogar não usa `opt_out_capturing()`: ele grava a recusa no localStorage (ou num cookie), o que o aviso do site
  * proíbe. Em vez disso, `before_send` descarta todo evento enquanto `isOn()` for falso.
@@ -54,13 +57,17 @@ export function posthogConfig(host: string, isOn: () => boolean): Partial<PostHo
     advanced_disable_feature_flags_on_first_load: true,
     advanced_disable_toolbar_metrics: true,
     disable_external_dependency_loading: true,
+    request_batching: false,
+    property_denylist: ['$timezone', '$timezone_offset'],
     opt_in_site_apps: false,
     internal_or_test_user_hostname: null,
     before_send: (event) => (isOn() ? event : null),
   }
 }
 
-const loadPostHog = (): Promise<PostHogLike> => import('posthog-js').then((m) => m.default)
+// Pacote "slim" do posthog-js: o núcleo sem extensões (sem toolbar, gravação, pesquisas, heatmaps…). A toolbar do
+// pacote completo pode gravar `_postHogToolbarParams` no localStorage quando a URL traz `#__posthog=…`.
+const loadPostHog = (): Promise<PostHogLike> => import('posthog-js/dist/module.slim').then((m) => m.default)
 
 export function createAnalytics(opts: { key?: string; host?: string; load?: () => Promise<PostHogLike> }): Analytics {
   const { key, host, load = loadPostHog } = opts
