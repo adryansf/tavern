@@ -47,7 +47,10 @@ arquivo ao gerar o app.
 
 1. Gere um build com as chaves e abra o app com uma pasta de dados limpa: o convite de privacidade aparece.
 2. Marque as duas opções e salve.
-3. No PostHog (Activity / Live events) devem chegar só `tavern_app_opened` e `tavern_app_active`, sem `$ip`.
+3. No PostHog (Activity / Live events), do app devem chegar só `tavern_app_opened` e `tavern_app_active`, sem `$ip`.
+   O site (`apps/site`) usa o mesmo projeto: os eventos dele (`$pageview`, `download_clicked`, `discord_clicked`,
+   `github_clicked`, `support_clicked`, `language_switched`) têm `$host` igual a `tavern.adryanfreitas.dev` e seguem
+   o [aviso de privacidade do site](PRIVACY_SITE.md).
 4. Para testar o Sentry, force um erro em desenvolvimento; o evento deve chegar sem mensagem, sem breadcrumbs, com os
    caminhos reduzidos aos dois últimos segmentos e sem IP.
 

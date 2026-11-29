@@ -26,6 +26,8 @@ export function isIgnoredReleasePath(filePath) {
   if (normalized === "README.md" || normalized === "LICENSE") return true;
   if (normalized === "docs" || normalized.startsWith("docs/")) return true;
   if (normalized === ".github" || normalized.startsWith(".github/")) return true;
+  if (normalized === "tools" || normalized.startsWith("tools/")) return true;
+  if (normalized === "apps/site" || normalized.startsWith("apps/site/")) return true;
   return false;
 }
 

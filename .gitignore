@@ -2,6 +2,7 @@ node_modules/
 dist/
 out/
 release/
+!apps/site/src/release/
 *.tsbuildinfo
 .env
 .env.*

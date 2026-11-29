@@ -8,6 +8,8 @@ on:
       - "README.md"
       - "LICENSE"
       - ".github/**"
+      - "tools/**"
+      - "apps/site/**"
   workflow_dispatch:
     inputs:
       bump:
@@ -96,3 +98,4 @@ jobs:
     secrets: inherit
     permissions:
       contents: write
+      actions: write # o release.yml dispara o workflow do site

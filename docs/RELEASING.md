@@ -14,7 +14,7 @@ Todo push ou merge na `main` que altere código ou empacotamento do app dispara 
    - `feat:` ou `feat(escopo):` (inclusive no título de PR em *merge commit*) → **minor**
    - `fix:`, `chore:`, `refactor:` ou demais mensagens → **patch**
 2. **Quando não gera release:**
-   - Alterações somente em `docs/`, `README.md`, `LICENSE` e `.github/` são ignoradas.
+   - Alterações somente em `docs/`, `README.md`, `LICENSE`, `.github/`, `tools/` e `apps/site/` são ignoradas.
    - Commits com `[skip release]` (ou `[release skip]`) no commit de topo — ou em todos os commits do merge — não publicam release.
    - O próprio commit de release (`chore(release): vX.Y.Z`) ou um `HEAD` já tagueado nunca disparam outra execução em loop.
 3. **Validação e publicação:** antes de alterar a versão, o workflow roda `pnpm typecheck` e `pnpm test`. Estando verde, atualiza a versão, cria o commit `chore(release): vX.Y.Z` e a tag anotada, faz o push atômico (`--atomic`) na `main` e chama o workflow `Release`.

@@ -67,12 +67,15 @@ describe("isIgnoredReleasePath", () => {
     expect(isIgnoredReleasePath("docs/RELEASING.md")).toBe(true);
     expect(isIgnoredReleasePath(".github/workflows/ci.yml")).toBe(true);
     expect(isIgnoredReleasePath("./docs/images/contas.png")).toBe(true);
+    expect(isIgnoredReleasePath("apps/site/src/routes/index.tsx")).toBe(true);
+    expect(isIgnoredReleasePath("tools/discord/setup.mjs")).toBe(true);
   });
 
   it("não ignora código, dependências ou lockfile", () => {
     expect(isIgnoredReleasePath("apps/ui/src/App.tsx")).toBe(false);
     expect(isIgnoredReleasePath("packages/core/src/index.ts")).toBe(false);
     expect(isIgnoredReleasePath("package.json")).toBe(false);
+    expect(isIgnoredReleasePath("apps/site-other/x.ts")).toBe(false);
     expect(isIgnoredReleasePath("pnpm-lock.yaml")).toBe(false);
   });
 });

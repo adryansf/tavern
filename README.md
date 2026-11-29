@@ -14,6 +14,12 @@
   <img alt="Gratuito" src="https://img.shields.io/badge/pre%C3%A7o-gratuito-brightgreen" />
 </p>
 
+<p align="center">
+  <a href="https://tavern.adryanfreitas.dev"><b>Site</b></a> ·
+  <a href="https://discord.gg/JN5jzrEEMe"><b>Discord</b></a> ·
+  <a href="https://github.com/adryansf/tavern/releases"><b>Releases</b></a>
+</p>
+
 <p align="center"><img src="docs/images/contas.png" alt="Painel de contas do Tavern com quatro contas do PokéIdle" width="900" /></p>
 
 O Tavern roda no seu computador e junta num só lugar os jogos de navegador que você joga. O primeiro jogo com
@@ -69,7 +75,7 @@ Detalhes no [Aviso de Privacidade](docs/PRIVACY.md) e nos [Termos de Uso](docs/T
 
 ## Instalação
 
-Baixe o instalador da sua plataforma na página de **Releases** do repositório:
+Baixe o instalador da sua plataforma no [site](https://tavern.adryanfreitas.dev) ou na página de **Releases** do repositório (dúvidas e novidades no [Discord](https://discord.gg/JN5jzrEEMe)):
 
 | Sistema | Arquivo |
 |---|---|
