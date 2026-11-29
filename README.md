@@ -126,8 +126,9 @@ docs/           arquitetura, i18n, telemetria, privacidade e termos
 | Windows | `pnpm --filter @tavern/desktop dist:win` | instalador `.exe` (NSIS) |
 | Linux | `pnpm --filter @tavern/desktop dist:linux` | `.AppImage`, `.deb` e `.tar.gz` |
 
-Cada sistema empacota melhor na própria plataforma (o `.dmg` só sai no macOS). Ao publicar uma tag `v*`, o workflow
-`.github/workflows/release.yml` gera os três em paralelo e publica a release com os metadados de atualização. A
+Cada sistema empacota melhor na própria plataforma (o `.dmg` só sai no macOS). Merges na `main` (fora de `docs/`,
+`README.md`, `LICENSE` e `.github/`) disparam o versionamento e a publicação automaticamente via
+`.github/workflows/version.yml` → `.github/workflows/release.yml` (que também pode ser acionado por tags `v*`). A
 assinatura é opcional e vem dos segredos do repositório (veja o cabeçalho de `apps/desktop/electron-builder.yml`).
 
 ### Telemetria nos builds
