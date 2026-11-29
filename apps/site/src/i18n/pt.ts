@@ -129,7 +129,7 @@ export const pt = {
   },
   support: {
     title: 'Apoie o projeto',
-    intro: 'O Tavern é e continua gratuito, sem plano pago nem recurso bloqueado. Se quiser ajudar, apoie de graça ou com o valor que preferir.',
+    intro: 'O Tavern é e continua gratuito, sem plano pago nem recurso bloqueado. Se quiser ajudar, apoie com o valor que preferir.',
     kofi: { title: '☕ Ko-fi', body: 'Cartão ou PayPal.', cta: 'Apoiar no Ko-fi' },
     livepix: {
       title: '💠 LivePix',

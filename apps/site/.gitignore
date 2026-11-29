@@ -2,3 +2,9 @@ node_modules
 dist
 .output
 src/generated
+# gerados por scripts/copy-assets.ts
+public/images
+public/brand
+public/32x32.png
+public/256x256.png
+public/512x512.png

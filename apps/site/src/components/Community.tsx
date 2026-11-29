@@ -1,0 +1,31 @@
+import { LINKS } from '../config'
+import { dict, type Lang } from '../i18n'
+
+export function Community({ lang }: { lang: Lang }) {
+  const t = dict(lang).community
+  return (
+    <section id="comunidade" className="section" aria-labelledby="comunidade-title">
+      <div className="wrap">
+        <h2 id="comunidade-title" className="section__title">
+          {t.title}
+        </h2>
+        <div className="community">
+          <div className="panel panel--lead">
+            <h3>{t.discord.title}</h3>
+            <p>{t.discord.body}</p>
+            <a className="btn btn--primary" href={LINKS.discord}>
+              {t.discord.cta}
+            </a>
+          </div>
+          <div className="panel">
+            <h3>{t.github.title}</h3>
+            <p>{t.github.body}</p>
+            <a className="btn btn--quiet" href={LINKS.github}>
+              {t.github.cta}
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}

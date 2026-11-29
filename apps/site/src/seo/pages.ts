@@ -23,3 +23,8 @@ export function alternatePath(path: string, to: Lang): string {
   const page = PAGES.find((x) => x.pt === p || x.en === p)
   return page ? page[to] : PAGES[0]![to]
 }
+
+/** Caminho de uma página no idioma pedido. */
+export function pagePath(id: (typeof PAGES)[number]['id'], lang: Lang): string {
+  return PAGES.find((page) => page.id === id)![lang]
+}
