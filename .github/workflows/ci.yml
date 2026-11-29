@@ -22,3 +22,9 @@ jobs:
       - run: pnpm test
       - run: pnpm --filter @tavern/ui build
       - run: pnpm --filter @tavern/desktop smoke
+      - run: pnpm --dir apps/site install --frozen-lockfile
+      - run: pnpm --dir apps/site typecheck
+      - run: pnpm --dir apps/site test
+      - run: pnpm --dir apps/site build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

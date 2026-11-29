@@ -73,6 +73,7 @@ O **Tavern** é um app desktop gratuito e livre (GPL-3.0) que junta seus jogos d
 • Dúvidas: <#ajuda-help> · Bugs: <#bugs>
 • Peça um jogo em <#pedidos-de-jogos-game-requests> e vote nas enquetes em <#votacao-de-jogos-game-polls>
 • Apoie o projeto: <#como-apoiar-support-us>
+• Site: https://tavern.adryanfreitas.dev
 
 🌎 **English**
 **Tavern** is a free and open-source (GPL-3.0) desktop app that brings your browser and idle games together: multiple accounts side by side and optional automation for PokéIdle.
@@ -80,7 +81,8 @@ O **Tavern** é um app desktop gratuito e livre (GPL-3.0) que junta seus jogos d
 • Chat in <#general>
 • Questions: <#ajuda-help> · Bugs: <#bugs>
 • Request a game in <#pedidos-de-jogos-game-requests> and vote in the polls at <#votacao-de-jogos-game-polls>
-• Support the project: <#como-apoiar-support-us>`,
+• Support the project: <#como-apoiar-support-us>
+• Website: https://tavern.adryanfreitas.dev`,
       },
       {
         name: 'regras-rules', kind: 'text', access: 'readonly',

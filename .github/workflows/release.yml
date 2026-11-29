@@ -135,6 +135,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # só este job publica a release e os seus assets
+      actions: write # dispara o workflow do site depois de publicar
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -166,3 +167,12 @@ jobs:
             | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -uV | tail -n 1)"
           if [[ "$highest" == "$TAG" ]]; then latest=true; else latest=false; fi
           gh release edit "$TAG" --draft=false --prerelease=false --latest="$latest"
+      - name: Atualizar o site (só versões estáveis)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$VERSION" == *-* ]]; then exit 0; fi
+          gh workflow run site.yml --ref main

@@ -98,3 +98,4 @@ jobs:
     secrets: inherit
     permissions:
       contents: write
+      actions: write # o release.yml dispara o workflow do site

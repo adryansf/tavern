@@ -1,9 +1,57 @@
 # Tavern site
 
-Static site (TanStack Start, prerendered) for tavern.adryanfreitas.dev.
+Site estático (TanStack Start, pré-renderizado) de https://tavern.adryanfreitas.dev.
 
-This project lives outside the root pnpm workspace (`!apps/site`) and has its own
-`pnpm-lock.yaml`, so site dependency changes never touch the root lockfile.
+O projeto fica fora do workspace pnpm da raiz (`!apps/site`) e tem o próprio `pnpm-lock.yaml`,
+então mudar dependências do site nunca mexe no lockfile da raiz.
 
-- `SITE_OUT` = `apps/site/dist/client` (publish this folder; contains `index.html`, `en/index.html`, `404.html`, `CNAME`)
-- Scripts: `pnpm --dir apps/site dev | build | typecheck | test`
+## Rodar localmente
+
+```sh
+pnpm --dir apps/site install
+pnpm --dir apps/site dev          # servidor de desenvolvimento
+pnpm --dir apps/site build        # gen (dados, sitemap, imagens OG) + vite build
+pnpm --dir apps/site typecheck
+pnpm --dir apps/site test
+```
+
+Para ver o resultado do build, sirva a pasta `SITE_OUT` com qualquer servidor estático
+(por exemplo, `npx serve apps/site/dist/client`).
+
+- `SITE_OUT` = `apps/site/dist/client` (a pasta publicada; contém `index.html`, `en/index.html`, `404.html`, `CNAME`, `sitemap.xml`, `robots.txt`).
+- O build lê `docs/PRIVACY.md`, `docs/TERMS.md`, `docs/PRIVACY_SITE*.md`, `docs/images/**`, `apps/desktop/scripts/brand.mjs` e `apps/desktop/build/icons/**`.
+- O passo `gen` consulta a API do GitHub (última release); sem rede, os dados ficam nulos e o site degrada.
+
+## Variáveis de ambiente (build)
+
+| Variável | Uso |
+|---|---|
+| `GITHUB_TOKEN` | Opcional. Evita o limite de requisições da API do GitHub no `gen`. |
+| `VITE_POSTHOG_SITE_KEY` | Chave do projeto PostHog "Tavern Site". Vazia = sem estatísticas. |
+| `VITE_POSTHOG_HOST` | Host do PostHog (US). |
+
+No CI, as duas últimas vêm das variáveis do repositório `POSTHOG_SITE_KEY` e `POSTHOG_HOST`.
+
+## Deploy
+
+O workflow `.github/workflows/site.yml` publica no GitHub Pages. Ele roda:
+
+1. a cada push na `main` que mude arquivos do site (`apps/site/**`, `docs/PRIVACY*.md`, `docs/TERMS.md`, `docs/images/**`, `apps/desktop/scripts/brand.mjs`);
+2. depois de cada release estável: o `release.yml` dispara `gh workflow run site.yml --ref main` (pré-releases não disparam), para atualizar os links de download;
+3. manualmente: Actions > Site > Run workflow.
+
+O `ci.yml` também instala, checa tipos, testa e gera o site em todo PR (sem chave do PostHog).
+
+## Passos manuais (uma vez)
+
+- [ ] **GitHub Pages:** Settings > Pages > Source = "GitHub Actions".
+- [ ] **DNS:** registro `CNAME` de `tavern` para `adryansf.github.io`.
+- [ ] **Domínio:** em Settings > Pages, definir o custom domain `tavern.adryanfreitas.dev` e marcar "Enforce HTTPS".
+- [ ] **PostHog:** criar o projeto "Tavern Site" (região US), ativar "Discard client IP data" e definir a retenção em 1 ano. Depois:
+  ```sh
+  gh variable set POSTHOG_SITE_KEY --body "<chave do projeto>"
+  gh variable set POSTHOG_HOST --body "https://us.i.posthog.com"
+  ```
+- [ ] **Google Search Console:** criar uma propriedade de domínio, verificar por registro DNS TXT e enviar o sitemap https://tavern.adryanfreitas.dev/sitemap.xml.
+- [ ] **Privacidade:** revise `docs/PRIVACY_SITE.md` e `docs/PRIVACY_SITE.en.md` antes de publicar.
+- [ ] **Discord:** depois do primeiro deploy, rode `node tools/discord/setup.mjs --atualizar-mensagens` para atualizar a mensagem de boas-vindas com o link do site.
