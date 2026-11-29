@@ -16,6 +16,12 @@ export const en: Dict = {
     languagePt: 'Português',
     languageEn: 'English',
     menu: 'Menu',
+    github: 'Tavern on GitHub',
+    discord: 'Tavern Discord',
+  },
+  zoom: {
+    open: 'Enlarge image',
+    close: 'Close enlarged image',
   },
   langBanner: {
     // Shown on the English page: offers the Portuguese version.

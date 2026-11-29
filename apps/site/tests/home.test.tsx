@@ -39,8 +39,12 @@ test('sem release: botões vão para releases/latest e não mostram versão', ()
 test('imagens têm dimensões e alt; só a do hero carrega sem lazy', () => {
   const html = renderToString(<HomePage lang="pt" />)
   const imgs = html.match(/<img [^>]*>/g) ?? []
-  const shots = imgs.filter((tag) => tag.includes('/images/'))
+  const shots = imgs.filter((tag) => tag.includes('class="shot"'))
   expect(shots).toHaveLength(6)
+  // Cada captura tem uma cópia ampliada num <dialog>, que só carrega ao abrir.
+  const zoomed = imgs.filter((tag) => tag.includes('class="lightbox__img"'))
+  expect(zoomed).toHaveLength(6)
+  for (const tag of zoomed) expect(tag).toContain('loading="lazy"')
   for (const tag of shots) {
     expect(tag).toMatch(/width="\d+"/)
     expect(tag).toMatch(/height="\d+"/)
@@ -63,3 +67,10 @@ test.each([
   ['/en/privacy/app', 'en'],
   ['/entrar', 'pt'],
 ])('langFromPath(%s) = %s', (path, lang) => expect(langFromPath(path)).toBe(lang))
+
+test('capturas abrem ampliadas e o hero não repete o emblema', () => {
+  const html = renderToString(<HomePage lang="en" />)
+  expect(html.match(/<button type="button" class="shot-btn" aria-label="Enlarge image: [^"]+"/g)).toHaveLength(6)
+  expect(html.match(/<dialog class="lightbox"/g)).toHaveLength(6)
+  expect(html).not.toContain('hero__crest')
+})

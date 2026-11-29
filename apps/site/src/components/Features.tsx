@@ -16,7 +16,7 @@ export function Features({ lang }: { lang: Lang }) {
             <p>{t.accounts.body}</p>
           </div>
           <div className="frame">
-            <Screenshot name="navegador" alt={t.accounts.imageAlt} />
+            <Screenshot lang={lang} name="navegador" alt={t.accounts.imageAlt} />
           </div>
         </div>
 
@@ -27,16 +27,16 @@ export function Features({ lang }: { lang: Lang }) {
           </div>
           <div className="gallery">
             <div className="frame">
-              <Screenshot name="mapa" alt={t.automation.mapAlt} />
+              <Screenshot lang={lang} name="mapa" alt={t.automation.mapAlt} />
             </div>
             <div className="frame">
-              <Screenshot name="pvp" alt={t.automation.pvpAlt} />
+              <Screenshot lang={lang} name="pvp" alt={t.automation.pvpAlt} />
             </div>
             <div className="frame">
-              <Screenshot name="mercado" alt={t.automation.marketAlt} />
+              <Screenshot lang={lang} name="mercado" alt={t.automation.marketAlt} />
             </div>
             <div className="frame">
-              <Screenshot name="colecao" alt={t.automation.collectionAlt} />
+              <Screenshot lang={lang} name="colecao" alt={t.automation.collectionAlt} />
             </div>
           </div>
         </div>

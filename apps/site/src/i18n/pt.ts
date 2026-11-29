@@ -14,6 +14,12 @@ export const pt = {
     languagePt: 'Português',
     languageEn: 'English',
     menu: 'Menu',
+    github: 'Tavern no GitHub',
+    discord: 'Discord do Tavern',
+  },
+  zoom: {
+    open: 'Ampliar imagem',
+    close: 'Fechar imagem ampliada',
   },
   langBanner: {
     // Mostrada na página em português: oferece a versão em inglês.

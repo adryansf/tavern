@@ -3,7 +3,6 @@ import { dict, fill, type Lang } from '../i18n'
 import { analytics } from '../privacy/analytics'
 import { release } from '../release/data'
 import { DownloadButton } from './DownloadButton'
-import { Emblem } from './Emblem'
 import { Screenshot } from './Screenshot'
 
 export function Hero({ lang }: { lang: Lang }) {
@@ -12,7 +11,6 @@ export function Hero({ lang }: { lang: Lang }) {
     <section className="hero">
       <div className="wrap hero__grid">
         <div className="hero__copy">
-          <Emblem size={392} className="hero__crest" />
           <h1 className="hero__title">{t.hero.title}</h1>
           <p className="hero__lede">{t.hero.subtitle}</p>
           <div className="hero__actions">
@@ -37,7 +35,7 @@ export function Hero({ lang }: { lang: Lang }) {
           </p>
         </div>
         <figure className="hero__shot frame">
-          <Screenshot name="contas" alt={t.hero.screenshotAlt} eager />
+          <Screenshot lang={lang} name="contas" alt={t.hero.screenshotAlt} eager />
           <figcaption>{t.hero.demoNote}</figcaption>
         </figure>
       </div>

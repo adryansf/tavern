@@ -283,6 +283,8 @@ a:hover {
 .hero__actions {
   display: flex;
   flex-wrap: wrap;
+  /* O botão de download pode ter links embaixo; o do Discord não deve esticar junto. */
+  align-items: flex-start;
   gap: 0.75rem;
   margin-top: 2rem;
 }
@@ -1045,4 +1047,83 @@ a:hover {
 .not-found__block h1 {
   font-size: var(--step-3);
   color: var(--gold-hi);
+}
+
+/* ---------------------------------------------------------------- ícones do cabeçalho */
+
+.site-header__icons {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.icon-link {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  color: var(--text-muted);
+}
+
+.icon-link:hover {
+  color: var(--gold-hi);
+  background: color-mix(in oklab, var(--gold) 12%, transparent);
+}
+
+/* ---------------------------------------------------------------- zoom das capturas */
+
+.shot-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  border-radius: inherit;
+}
+
+.lightbox {
+  max-width: 96vw;
+  max-height: 96vh;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--bg-edge);
+  overflow: visible;
+}
+
+.lightbox::backdrop {
+  background: color-mix(in oklab, var(--bg-edge) 88%, transparent);
+  cursor: zoom-out;
+}
+
+.lightbox__img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 96vw;
+  max-height: 92vh;
+  border-radius: inherit;
+}
+
+.lightbox__close {
+  position: absolute;
+  top: -0.9rem;
+  right: -0.9rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong);
+  background: var(--panel);
+  color: var(--cream);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@media (max-width: 40rem) {
+  .lightbox__close {
+    top: 0.4rem;
+    right: 0.4rem;
+  }
 }
