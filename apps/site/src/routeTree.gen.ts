@@ -11,7 +11,13 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as R404RouteImport } from './routes/404'
+import { Route as TermosRouteImport } from './routes/termos'
 import { Route as EnIndexRouteImport } from './routes/en/index'
+import { Route as EnTermsRouteImport } from './routes/en/terms'
+import { Route as PrivacidadeIndexRouteImport } from './routes/privacidade/index'
+import { Route as PrivacidadeAppRouteImport } from './routes/privacidade/app'
+import { Route as EnPrivacyIndexRouteImport } from './routes/en/privacy/index'
+import { Route as EnPrivacyAppRouteImport } from './routes/en/privacy/app'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -23,40 +29,122 @@ const R404Route = R404RouteImport.update({
   path: '/404',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TermosRoute = TermosRouteImport.update({
+  id: '/termos',
+  path: '/termos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EnIndexRoute = EnIndexRouteImport.update({
   id: '/en/',
   path: '/en/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EnTermsRoute = EnTermsRouteImport.update({
+  id: '/en/terms',
+  path: '/en/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacidadeIndexRoute = PrivacidadeIndexRouteImport.update({
+  id: '/privacidade/',
+  path: '/privacidade/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacidadeAppRoute = PrivacidadeAppRouteImport.update({
+  id: '/privacidade/app',
+  path: '/privacidade/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EnPrivacyIndexRoute = EnPrivacyIndexRouteImport.update({
+  id: '/en/privacy/',
+  path: '/en/privacy/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EnPrivacyAppRoute = EnPrivacyAppRouteImport.update({
+  id: '/en/privacy/app',
+  path: '/en/privacy/app',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/404': typeof R404Route
+  '/termos': typeof TermosRoute
+  '/en/terms': typeof EnTermsRoute
+  '/privacidade/app': typeof PrivacidadeAppRoute
   '/en/': typeof EnIndexRoute
+  '/privacidade/': typeof PrivacidadeIndexRoute
+  '/en/privacy/app': typeof EnPrivacyAppRoute
+  '/en/privacy/': typeof EnPrivacyIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/404': typeof R404Route
+  '/termos': typeof TermosRoute
+  '/en/terms': typeof EnTermsRoute
+  '/privacidade/app': typeof PrivacidadeAppRoute
   '/en': typeof EnIndexRoute
+  '/privacidade': typeof PrivacidadeIndexRoute
+  '/en/privacy/app': typeof EnPrivacyAppRoute
+  '/en/privacy': typeof EnPrivacyIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/404': typeof R404Route
+  '/termos': typeof TermosRoute
+  '/en/terms': typeof EnTermsRoute
+  '/privacidade/app': typeof PrivacidadeAppRoute
   '/en/': typeof EnIndexRoute
+  '/privacidade/': typeof PrivacidadeIndexRoute
+  '/en/privacy/app': typeof EnPrivacyAppRoute
+  '/en/privacy/': typeof EnPrivacyIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/404' | '/en/'
+  fullPaths:
+    | '/'
+    | '/404'
+    | '/termos'
+    | '/en/terms'
+    | '/privacidade/app'
+    | '/en/'
+    | '/privacidade/'
+    | '/en/privacy/app'
+    | '/en/privacy/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/404' | '/en'
-  id: '__root__' | '/' | '/404' | '/en/'
+  to:
+    | '/'
+    | '/404'
+    | '/termos'
+    | '/en/terms'
+    | '/privacidade/app'
+    | '/en'
+    | '/privacidade'
+    | '/en/privacy/app'
+    | '/en/privacy'
+  id:
+    | '__root__'
+    | '/'
+    | '/404'
+    | '/termos'
+    | '/en/terms'
+    | '/privacidade/app'
+    | '/en/'
+    | '/privacidade/'
+    | '/en/privacy/app'
+    | '/en/privacy/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   R404Route: typeof R404Route
+  TermosRoute: typeof TermosRoute
+  EnTermsRoute: typeof EnTermsRoute
+  PrivacidadeAppRoute: typeof PrivacidadeAppRoute
   EnIndexRoute: typeof EnIndexRoute
+  PrivacidadeIndexRoute: typeof PrivacidadeIndexRoute
+  EnPrivacyAppRoute: typeof EnPrivacyAppRoute
+  EnPrivacyIndexRoute: typeof EnPrivacyIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -75,11 +163,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof R404RouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/termos': {
+      id: '/termos'
+      path: '/termos'
+      fullPath: '/termos'
+      preLoaderRoute: typeof TermosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/en/': {
       id: '/en/'
       path: '/en'
       fullPath: '/en/'
       preLoaderRoute: typeof EnIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/en/terms': {
+      id: '/en/terms'
+      path: '/en/terms'
+      fullPath: '/en/terms'
+      preLoaderRoute: typeof EnTermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacidade/': {
+      id: '/privacidade/'
+      path: '/privacidade'
+      fullPath: '/privacidade/'
+      preLoaderRoute: typeof PrivacidadeIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacidade/app': {
+      id: '/privacidade/app'
+      path: '/privacidade/app'
+      fullPath: '/privacidade/app'
+      preLoaderRoute: typeof PrivacidadeAppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/en/privacy/': {
+      id: '/en/privacy/'
+      path: '/en/privacy'
+      fullPath: '/en/privacy/'
+      preLoaderRoute: typeof EnPrivacyIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/en/privacy/app': {
+      id: '/en/privacy/app'
+      path: '/en/privacy/app'
+      fullPath: '/en/privacy/app'
+      preLoaderRoute: typeof EnPrivacyAppRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -88,7 +218,13 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   R404Route: R404Route,
+  TermosRoute: TermosRoute,
+  EnTermsRoute: EnTermsRoute,
+  PrivacidadeAppRoute: PrivacidadeAppRoute,
   EnIndexRoute: EnIndexRoute,
+  PrivacidadeIndexRoute: PrivacidadeIndexRoute,
+  EnPrivacyAppRoute: EnPrivacyAppRoute,
+  EnPrivacyIndexRoute: EnPrivacyIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

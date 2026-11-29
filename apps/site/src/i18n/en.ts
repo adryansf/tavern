@@ -169,6 +169,11 @@ export const en: Dict = {
     privacyTitle: 'Site privacy',
     privacyAppTitle: 'App privacy',
     termsTitle: 'Terms of use',
+    privacyDescription:
+      'How the Tavern website handles data: anonymous statistics only with your permission, no cookies, and what stays in your browser.',
+    privacyAppDescription:
+      'Privacy notice of the Tavern app (in Portuguese): what stays on your computer, update checks and optional data collection.',
+    termsDescription: 'Terms of use of Tavern (in Portuguese), a free and open source (GPL-3.0-or-later) desktop app for adults 18+.',
     notTranslated: 'The official document is available in Portuguese only.',
     backHome: 'Back to home',
   },

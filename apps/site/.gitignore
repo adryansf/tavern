@@ -8,3 +8,7 @@ public/brand
 public/32x32.png
 public/256x256.png
 public/512x512.png
+# gerados por scripts/sitemap.ts e scripts/og-images.ts
+public/sitemap.xml
+public/robots.txt
+public/og-*.png

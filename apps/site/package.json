@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/copy-assets.ts && vite dev",
-    "gen": "node scripts/copy-assets.ts && node scripts/fetch-release.ts",
+    "gen": "node scripts/copy-assets.ts && node scripts/fetch-release.ts && node scripts/sitemap.ts && node scripts/og-images.ts",
     "build": "pnpm run gen && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
@@ -14,16 +14,19 @@
     "@fontsource-variable/onest": "^5.3.1",
     "@tanstack/react-router": "^1.170.46",
     "@tanstack/react-start": "^1.170.0",
+    "marked": "^18.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "typescript": "~5.9.3",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wawoff2": "^2.0.1"
   }
 }

@@ -1,6 +1,6 @@
 import { LINKS } from '../config'
 import { dict, type Lang } from '../i18n'
-import { pagePath } from '../seo/pages'
+import { hrefFor, pagePath } from '../seo/pages'
 import { Emblem } from './Emblem'
 
 export function Footer({ lang }: { lang: Lang }) {
@@ -11,8 +11,8 @@ export function Footer({ lang }: { lang: Lang }) {
         <div className="site-footer__top">
           <Emblem size={26} />
           <nav className="site-footer__links" aria-label="Tavern">
-            <a href={pagePath('privacy', lang)}>{t.privacy}</a>
-            <a href={pagePath('terms', lang)}>{t.terms}</a>
+            <a href={hrefFor(pagePath('privacy', lang))}>{t.privacy}</a>
+            <a href={hrefFor(pagePath('terms', lang))}>{t.terms}</a>
             <a href={LINKS.github}>{t.github}</a>
             <a href={LINKS.discord}>{t.discord}</a>
             {/* A Task 8 liga este botão a openConsent(). */}

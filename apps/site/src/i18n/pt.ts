@@ -2,7 +2,7 @@ export const pt = {
   meta: {
     title: 'Tavern — jogos de navegador e idle num só lugar',
     description:
-      'Central desktop dos seus jogos de navegador e idle: várias contas lado a lado, cada uma com o próprio login, e automação opcional para o PokéIdle. Grátis e open source.',
+      'Central desktop dos seus jogos de navegador e idle: várias contas lado a lado, cada uma com seu login, e automação opcional do PokéIdle. Grátis e open source.',
     ogAlt: 'Tavern, central desktop de jogos de navegador e idle',
   },
   nav: {
@@ -167,6 +167,11 @@ export const pt = {
     privacyTitle: 'Privacidade do site',
     privacyAppTitle: 'Privacidade do app',
     termsTitle: 'Termos de uso',
+    privacyDescription:
+      'Como o site do Tavern trata dados: estatísticas anônimas só com permissão, sem cookies, e o que fica no seu navegador.',
+    privacyAppDescription:
+      'Aviso de privacidade do app Tavern: o que fica no computador, verificação de atualizações e coleta opcional.',
+    termsDescription: 'Termos de uso do Tavern, app desktop gratuito e open source (GPL-3.0-or-later) para maiores de 18 anos.',
     notTranslated: 'Este documento está disponível apenas em português.',
     backHome: 'Voltar ao início',
   },

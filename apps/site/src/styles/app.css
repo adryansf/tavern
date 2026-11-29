@@ -809,3 +809,108 @@ a:hover {
   font-size: 0.875rem;
   color: var(--text-muted);
 }
+
+/* ---------------------------------------------------------------- páginas legais e 404 */
+
+.legal {
+  max-width: 48rem;
+  padding-block: 3rem 4rem;
+}
+
+.legal__notice {
+  margin-bottom: 2rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--cream);
+}
+
+.legal__doc h1 {
+  font-size: var(--step-3);
+  color: var(--gold-hi);
+  margin-bottom: 0.75rem;
+}
+
+.legal__doc h2 {
+  font-size: var(--step-2);
+  color: var(--gold-hi);
+  margin-top: 2.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.legal__doc h3 {
+  margin-top: 1.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.legal__doc p,
+.legal__doc ul,
+.legal__doc ol,
+.legal__doc table {
+  margin-bottom: 1rem;
+}
+
+.legal__doc li + li {
+  margin-top: 0.35rem;
+}
+
+.legal__doc strong {
+  color: var(--cream);
+}
+
+.legal__doc code {
+  font-size: 0.9em;
+  padding: 0.05em 0.35em;
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--gold-hi);
+  overflow-wrap: anywhere;
+}
+
+/* Tabelas largas rolam dentro de si mesmas, sem estourar a página em 360 px. */
+.legal__doc table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+
+.legal__doc th,
+.legal__doc td {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+.legal__doc th {
+  color: var(--gold-hi);
+  background: var(--panel);
+}
+
+.legal__back {
+  margin-top: 2.5rem;
+}
+
+.not-found {
+  display: grid;
+  justify-items: center;
+  gap: 2.5rem;
+  min-height: 100vh;
+  align-content: center;
+  padding-block: 3rem;
+  text-align: center;
+}
+
+.not-found__block {
+  display: grid;
+  justify-items: center;
+  gap: 0.9rem;
+}
+
+.not-found__block h1 {
+  font-size: var(--step-3);
+  color: var(--gold-hi);
+}

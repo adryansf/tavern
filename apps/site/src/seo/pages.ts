@@ -1,7 +1,9 @@
-import type { Lang } from '../i18n'
+import type { Lang } from '../i18n/index.ts'
+
+export type PageId = 'home' | 'privacy' | 'privacyApp' | 'terms'
 
 export const PAGES: ReadonlyArray<{
-  id: 'home' | 'privacy' | 'privacyApp' | 'terms'
+  id: PageId
   pt: string
   en: string
 }> = [
@@ -25,6 +27,15 @@ export function alternatePath(path: string, to: Lang): string {
 }
 
 /** Caminho de uma página no idioma pedido. */
-export function pagePath(id: (typeof PAGES)[number]['id'], lang: Lang): string {
+export function pagePath(id: PageId, lang: Lang): string {
   return PAGES.find((page) => page.id === id)![lang]
+}
+
+/**
+ * `href` público de uma rota: o GitHub Pages serve cada página pré-renderizada como diretório (`/en/`) e redireciona
+ * `/en` → `/en/`. Links, canonical, hreflang e sitemap usam esta forma; a raiz continua `/`.
+ */
+export function hrefFor(path: string): string {
+  const p = normalize(path)
+  return p === '/' ? '/' : `${p}/`
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { dict } from '../i18n'
-import { pagePath } from '../seo/pages'
+import { hrefFor, pagePath } from '../seo/pages'
 
 export const LANG_BANNER_KEY = 'tavern-site:lang-banner'
 
@@ -36,7 +36,7 @@ export function LanguageBanner() {
 
   return (
     <aside className="lang-banner" aria-label={t.text} lang="en">
-      <a href={pagePath('home', 'en')} hrefLang="en">
+      <a href={hrefFor(pagePath('home', 'en'))} hrefLang="en">
         {t.action}
       </a>
       <button type="button" onClick={dismiss} aria-label={t.dismiss} lang="pt-BR">

@@ -1,7 +1,16 @@
 // A marca vem do app (fonte única): cores e SVGs nunca são copiados para o site.
-import { PALETTE, emblemSvg, wordmarkSvg } from '../../desktop/scripts/brand.mjs'
+import {
+  MARK_SILHOUETTE,
+  PALETTE,
+  WORDMARK_SILHOUETTE,
+  emblemSvg,
+  mark,
+  markDefs,
+  wordmark,
+  wordmarkSvg,
+} from '../../desktop/scripts/brand.mjs'
 
-export { PALETTE, emblemSvg, wordmarkSvg }
+export { MARK_SILHOUETTE, PALETTE, WORDMARK_SILHOUETTE, emblemSvg, mark, markDefs, wordmark, wordmarkSvg }
 
 export type PaletteKey = keyof typeof PALETTE
 

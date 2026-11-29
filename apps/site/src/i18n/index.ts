@@ -1,5 +1,5 @@
-import { en } from './en'
-import { pt, type Dict } from './pt'
+import { en } from './en.ts'
+import { pt, type Dict } from './pt.ts'
 
 export type Lang = 'pt' | 'en'
 export type { Dict }

@@ -1,5 +1,5 @@
 import { dict, type Lang } from '../i18n'
-import { pagePath } from '../seo/pages'
+import { hrefFor, pagePath } from '../seo/pages'
 
 export function Privacy({ lang }: { lang: Lang }) {
   const t = dict(lang).privacy
@@ -18,7 +18,7 @@ export function Privacy({ lang }: { lang: Lang }) {
           ))}
         </ul>
         <p className="section__more">
-          <a href={pagePath('privacyApp', lang)}>{t.appPrivacyLink}</a>
+          <a href={hrefFor(pagePath('privacyApp', lang))}>{t.appPrivacyLink}</a>
         </p>
       </div>
     </section>
