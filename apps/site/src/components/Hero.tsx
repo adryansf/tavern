@@ -1,6 +1,7 @@
 import { LINKS } from '../config'
 import { dict, fill, type Lang } from '../i18n'
 import { release } from '../release/data'
+import { DownloadButton } from './DownloadButton'
 import { Emblem } from './Emblem'
 import { Screenshot } from './Screenshot'
 
@@ -14,10 +15,7 @@ export function Hero({ lang }: { lang: Lang }) {
           <h1 className="hero__title">{t.hero.title}</h1>
           <p className="hero__lede">{t.hero.subtitle}</p>
           <div className="hero__actions">
-            {/* A Task 6 troca este link pelo botão do sistema detectado. */}
-            <a className="btn btn--primary" href="#download">
-              {t.download.download}
-            </a>
+            <DownloadButton lang={lang} location="hero" />
             <a className="btn btn--quiet" href={LINKS.discord}>
               {t.community.discord.cta}
             </a>
