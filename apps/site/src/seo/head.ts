@@ -75,6 +75,12 @@ export function pageHead(
   return extra?.jsonLd ? { meta, links, scripts: [jsonLdScript(extra.jsonLd)] } : { meta, links }
 }
 
+/** `<head>` da página 404 (prerenderizada em 404.html e mostrada em qualquer endereço desconhecido). */
+export const NOT_FOUND_META: HeadMeta[] = [
+  { title: 'Página não encontrada · Page not found — Tavern' },
+  { name: 'robots', content: 'noindex' },
+]
+
 /** Dados estruturados da home (`SoftwareApplication`). Sem release: sem versão e download em releases/latest. */
 export function softwareApplicationJsonLd(release: ReleaseInfo | null): object {
   return {

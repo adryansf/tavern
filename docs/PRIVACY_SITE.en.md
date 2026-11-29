@@ -36,12 +36,12 @@ If you allow it, only these events are sent, with these properties:
 | --- | --- | --- |
 | `$pageview` | when a page opens | `lang` (page language) |
 | `download_clicked` | when you click an installer | `os`, `arch`, `format`, `version`, `detected` (whether the system was detected automatically) |
-| `discord_clicked` | when you click a Discord link | `location` (part of the page: top, community, footer) |
+| `discord_clicked` | when you click a Discord link | `location` (part of the page: page hero, community, footer) |
 | `github_clicked` | when you click a GitHub link | `location` |
 | `support_clicked` | when you click a support link | `platform` (`kofi`, `livepix_unico` or `livepix_mensal`) |
 | `language_switched` | when you change the language | `to` (chosen language) |
 
-With each event, the PostHog SDK sends technical metadata: the page you came from (referrer), the UTM parameters of the link that brought you to the site, the browser and operating system type, and the screen size.
+With each event, the PostHog SDK sends technical metadata: the page address (URL, host and path), the page you came from (referrer), the UTM parameters of the link that brought you to the site, the browser's user agent (which gives the browser and operating system type), and the screen size. It also sends random identifiers (visitor, session and window) created when the page loads; they exist only while the page is open, are not stored, and disappear when you close or reload the page.
 
 What does **not** happen:
 

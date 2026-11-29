@@ -34,12 +34,12 @@ Se você permitir, são enviados apenas estes eventos, com estas propriedades:
 | --- | --- | --- |
 | `$pageview` | ao abrir uma página | `lang` (idioma da página) |
 | `download_clicked` | ao clicar num instalador | `os`, `arch`, `format`, `version`, `detected` (se o sistema foi detectado automaticamente) |
-| `discord_clicked` | ao clicar num link do Discord | `location` (parte da página: topo, comunidade, rodapé) |
+| `discord_clicked` | ao clicar num link do Discord | `location` (parte da página: início da página (hero), comunidade, rodapé) |
 | `github_clicked` | ao clicar num link do GitHub | `location` |
 | `support_clicked` | ao clicar num link de apoio | `platform` (`kofi`, `livepix_unico` ou `livepix_mensal`) |
 | `language_switched` | ao trocar o idioma | `to` (idioma escolhido) |
 
-Junto com cada evento, o SDK do PostHog envia metadados técnicos: a página de origem (*referrer*), os parâmetros UTM do link que trouxe você ao site, o tipo de navegador e de sistema operacional e o tamanho da tela.
+Junto com cada evento, o SDK do PostHog envia metadados técnicos: o endereço da página (URL, domínio e caminho), a página de origem (*referrer*), os parâmetros UTM do link que trouxe você ao site, o *user agent* do navegador (de onde saem o tipo de navegador e de sistema operacional) e o tamanho da tela. Ele também envia identificadores aleatórios (de visitante, de sessão e de janela) criados quando a página carrega; eles existem só enquanto a página está aberta, não são guardados e somem ao fechar ou recarregar a página.
 
 O que **não** acontece:
 

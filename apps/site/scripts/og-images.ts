@@ -15,14 +15,17 @@ const W = 1200
 const H = 630
 const FAMILY = 'Bricolage Grotesque'
 
-// O resvg não lê woff2: a fonte do site (o mesmo arquivo do @fontsource) é descompactada para TTF num diretório
-// temporário. Sem fontes do sistema, a imagem sai igual em qualquer máquina.
-const woff2 = require.resolve(
-  '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2',
-)
+// O resvg não lê woff2 nem aplica o eixo de peso de fontes variáveis: usamos os arquivos estáticos 400 e 700 da
+// mesma fonte do site (@fontsource), descompactados para TTF num diretório temporário. Sem fontes do sistema, a
+// imagem sai igual em qualquer máquina.
 const fontDir = mkdtempSync(join(tmpdir(), 'tavern-og-'))
-const fontFile = join(fontDir, 'bricolage-grotesque.ttf')
-writeFileSync(fontFile, await wawoff2.decompress(readFileSync(woff2)))
+const fontFiles: string[] = []
+for (const weight of [400, 700]) {
+  const woff2 = require.resolve(`@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-${weight}-normal.woff2`)
+  const file = join(fontDir, `bricolage-grotesque-${weight}.ttf`)
+  writeFileSync(file, await wawoff2.decompress(readFileSync(woff2)))
+  fontFiles.push(file)
+}
 
 const escapeXml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
@@ -77,7 +80,7 @@ function scene(lang: Lang): string {
   <g transform="translate(${mx} ${my}) scale(${ms})"><g fill="#000" filter="url(#shadow)">${MARK_SILHOUETTE}</g>${mark('m-')}</g>
   <g transform="translate(${wx} ${wy}) scale(${ws})"><g filter="url(#shadow)">${WORDMARK_SILHOUETTE}</g>${wordmark('m-')}</g>
   <text font-family="${FAMILY}" font-size="${titleSize}" font-weight="700" fill="url(#title)">${tspans(title, titleTop, titleSize * 1.15)}</text>
-  <text font-family="${FAMILY}" font-size="${subtitleSize}" fill="${P.cream}" fill-opacity=".82">${tspans(subtitle, subtitleTop, subtitleSize * 1.3)}</text>
+  <text font-family="${FAMILY}" font-size="${subtitleSize}" font-weight="400" fill="${P.cream}" fill-opacity=".82">${tspans(subtitle, subtitleTop, subtitleSize * 1.3)}</text>
   <text x="${textX}" y="${H - 64}" font-family="${FAMILY}" font-size="24" fill="${P.gold}">tavern.adryanfreitas.dev</text>
 </svg>`
 }
@@ -87,7 +90,7 @@ try {
   for (const lang of ['pt', 'en'] as const) {
     const png = new Resvg(scene(lang), {
       fitTo: { mode: 'original' },
-      font: { loadSystemFonts: false, fontFiles: [fontFile], defaultFontFamily: FAMILY },
+      font: { loadSystemFonts: false, fontFiles, defaultFontFamily: FAMILY },
     })
       .render()
       .asPng()

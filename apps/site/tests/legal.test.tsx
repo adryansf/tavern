@@ -51,7 +51,25 @@ describe('aviso de privacidade do site', () => {
     expect(html).toContain('contato@adryanfreitas.dev')
     expect(html).toContain('https://posthog.com/privacy')
     expect(html).toContain('https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement')
-    expect(html).toContain('1.0')
+    expect(html).toContain(
+      lang === 'pt'
+        ? '<strong>Versão:</strong> 1.0 · <strong>Atualizado em:</strong> 29 de novembro de 2026'
+        : '<strong>Version:</strong> 1.0 · <strong>Updated:</strong> November 29, 2026',
+    )
+  })
+  test.each(['pt', 'en'] as const)('%s cita URL, user agent e identificadores aleatórios não guardados', (lang) => {
+    const html = renderToString(<LegalPage id="privacy" lang={lang} />)
+    if (lang === 'pt') {
+      expect(html).toContain('o endereço da página (URL, domínio e caminho)')
+      expect(html).toContain('<em>user agent</em> do navegador')
+      expect(html).toContain('identificadores aleatórios (de visitante, de sessão e de janela)')
+      expect(html).toContain('nenhum identificador é guardado entre visitas')
+    } else {
+      expect(html).toContain('the page address (URL, host and path)')
+      expect(html).toContain('user agent (which gives the browser and operating system type)')
+      expect(html).toContain('random identifiers (visitor, session and window)')
+      expect(html).toContain('no identifier is kept between visits')
+    }
   })
   test('cada idioma linka o aviso do app do próprio idioma', () => {
     expect(renderToString(<LegalPage id="privacy" lang="pt" />)).toContain('href="/privacidade/app/"')
@@ -78,4 +96,6 @@ test('404 bilíngue com links para as duas páginas iniciais', () => {
   expect(html).toContain('Page not found')
   expect(html).toContain('href="/"')
   expect(html).toContain('href="/en/"')
+  expect(html).toContain('class="site-footer"')
+  expect(html).toContain('Preferências de privacidade')
 })

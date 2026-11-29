@@ -1,16 +1,20 @@
 import { HeadContent, Outlet, Scripts, createRootRoute, useRouterState } from '@tanstack/react-router'
 import type { CSSProperties, ReactNode } from 'react'
 import { paletteVars } from '../brand'
+import { NotFoundPage } from '../components/NotFoundPage'
 import { htmlLang, langFromPath } from '../i18n'
+import { NOT_FOUND_META } from '../seo/head'
 import appCss from '../styles/app.css?url'
 
 export const Route = createRootRoute({
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { name: 'color-scheme', content: 'dark' },
       { title: 'Tavern' },
+      // Endereço desconhecido (o GitHub Pages serve 404.html e o roteador não acha rota): só a raiz casa.
+      ...(matches.every((m) => m.routeId === '__root__') ? NOT_FOUND_META : []),
     ],
     links: [
       { rel: 'stylesheet', href: appCss },
@@ -19,6 +23,7 @@ export const Route = createRootRoute({
     ],
   }),
   component: RootComponent,
+  notFoundComponent: NotFoundPage,
 })
 
 function RootComponent() {

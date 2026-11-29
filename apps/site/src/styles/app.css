@@ -898,7 +898,7 @@ a:hover {
   display: grid;
   justify-items: center;
   gap: 2.5rem;
-  min-height: 100vh;
+  min-height: 75vh;
   align-content: center;
   padding-block: 3rem;
   text-align: center;
