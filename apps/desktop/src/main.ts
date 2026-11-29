@@ -3,7 +3,7 @@
  * and the browser-mode windows.
  */
 import {
-  BrowserWindow, Menu, MessageChannelMain, Tray, app, ipcMain, net, protocol, safeStorage, session, shell, utilityProcess,
+  BrowserWindow, Menu, MessageChannelMain, Tray, app, autoUpdater as nativeAutoUpdater, ipcMain, net, protocol, safeStorage, session, shell, utilityProcess,
   type IpcMainEvent, type IpcMainInvokeEvent, type UtilityProcess,
 } from "electron";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -20,6 +20,8 @@ import { PrivacyTelemetry } from "./privacy-telemetry.ts";
 import { withLongImageCache } from "./image-cache.ts";
 import { restrictPermissions } from "./session-policy.ts";
 import { RestartBackoff } from "./core-restart.ts";
+import { UpdateController, updaterIpcHandlers, type UpdateStatus, type UpdaterLike } from "./updater.ts";
+import { autoUpdater, DebUpdater } from "electron-updater";
 import type { CoreToMain, MainToCore } from "./ipc.ts";
 
 if (process.platform === "win32") app.setAppUserModelId(APP_ID);
@@ -63,6 +65,58 @@ type ResourceSnapshot = {
 let resourceAccounts: ResourceAccount[] = [];
 let latestResources: ResourceSnapshot = { sampledAt: Date.now(), games: [] };
 let resourceTimer: NodeJS.Timeout | null = null;
+
+// ---------------------------------------------------------------- atualizações (veja updater.ts)
+/**
+ * "auto": o atualizador da plataforma (NSIS no Windows, Squirrel no macOS, AppImage no Linux).
+ * "manual" (Linux .deb/.tar.gz): só procura a versão nova, nunca baixa nem instala; qualquer atualizador Linux que não
+ * dependa do AppImage serve para isso, então usa o do .deb com o download desligado.
+ */
+function createElectronUpdater(mode: "auto" | "manual"): UpdaterLike {
+  return (mode === "manual" && process.platform === "linux" ? new DebUpdater() : autoUpdater) as unknown as UpdaterLike;
+}
+
+// Injetada pelo build (build.mjs): o build do macOS foi assinado? Fora do build (testes) conta como assinado.
+declare const __TAVERN_MAC_SIGNED__: boolean;
+const macSigned = typeof __TAVERN_MAC_SIGNED__ !== "undefined" ? __TAVERN_MAC_SIGNED__ : true;
+
+let lastUpdateStatus: UpdateStatus | null = null;
+const updates = new UpdateController({
+  isPackaged: app.isPackaged,
+  macSigned,
+  currentVersion: app.getVersion(),
+  platform: process.platform,
+  env: process.env,
+  prefsFile: join(app.getPath("userData"), "updater.json"),
+  createUpdater: createElectronUpdater,
+  openExternal: (url) => void shell.openExternal(url),
+  // Só quando a instalação vai mesmo fechar o app: aí a janela pode fechar em vez de ir para a bandeja.
+  quitSignal: nativeAutoUpdater,
+  onQuitForUpdate: () => {
+    quitting = true;
+  },
+  onState: (state) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("updater:state", state);
+    // O menu da bandeja mostra "Reiniciar e atualizar" quando a versão nova está pronta.
+    if (state.status !== lastUpdateStatus) {
+      lastUpdateStatus = state.status;
+      tray?.setContextMenu(trayMenu());
+    }
+  },
+});
+
+/** "Verificar atualizações…" dos menus: abre a tela de configurações na parte de atualizações e procura agora. */
+function checkUpdatesFromMenu() {
+  showMain();
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("updater:show");
+  void updates.check();
+}
+
+function registerUpdaterIpc() {
+  for (const [channel, fn] of Object.entries(updaterIpcHandlers(updates))) {
+    ipcMain.handle(channel, (e, ...args: unknown[]) => (fromMain(e) ? fn(...args) : null));
+  }
+}
 
 const toCore = (m: MainToCore, transfer?: Electron.MessagePortMain[]) => core?.postMessage(m, transfer);
 
@@ -539,6 +593,7 @@ function createMainWindow() {
       connectRenderer(mainWindow);
       mainWindow.webContents.send("deck:state", browserHost.listDeckViews());
       mainWindow.webContents.send("bgames:state", browserGames.list());
+      mainWindow.webContents.send("updater:state", updates.state());
     }
   });
   browserHost.attachToMainWindow(mainWindow);
@@ -583,11 +638,26 @@ function showMain() {
 }
 
 function trayMenu() {
+  const update = updates.state();
   return Menu.buildFromTemplate([
     { label: tx({ pt: "Abrir o painel", en: "Open the dashboard", es: "Abrir el panel" }), click: showMain },
     { type: "separator" },
+    ...(update.status === "downloaded"
+      ? [{ label: tx({ pt: "Reiniciar e atualizar", en: "Restart and update", es: "Reiniciar y actualizar" }), click: () => void updates.installNow() }]
+      : update.status === "manual"
+        ? [{ label: tx({ pt: "Baixar a versão {v}…", en: "Download version {v}…", es: "Descargar la versión {v}…" }, { v: update.version ?? "" }), click: () => void updates.openDownload() }]
+        : []),
+    ...(update.status !== "disabled"
+      ? [{ label: tx({ pt: "Verificar atualizações…", en: "Check for Updates…", es: "Buscar actualizaciones…" }), click: checkUpdatesFromMenu }]
+      : []),
+    { type: "separator" },
     { label: tx({ pt: "Sair", en: "Quit", es: "Salir" }), click: () => app.quit() },
   ]);
+}
+
+/** Itens extras do menu do app (macOS). Sem atualizador (desenvolvimento), sem o "Verificar atualizações…". */
+function appMenuExtras() {
+  return updates.state().status === "disabled" ? {} : { onCheckUpdates: checkUpdatesFromMenu };
 }
 
 function createTray() {
@@ -601,6 +671,7 @@ app.on("second-instance", showMain);
 app.on("activate", showMain); // macOS: clique no ícone do Dock
 app.on("before-quit", () => {
   quitting = true;
+  updates.stop();
   if (resourceTimer) clearInterval(resourceTimer);
   if (restartTimer) clearTimeout(restartTimer);
   restartTimer = null;
@@ -616,15 +687,16 @@ app.whenReady().then(async () => {
   // Idioma da bandeja e do menu: o último escolhido na interface, ou o do sistema.
   initLang(join(app.getPath("userData"), "ui-lang.json"), app.getLocale());
   onLangChange(() => {
-    Menu.setApplicationMenu(applicationMenu());
+    Menu.setApplicationMenu(applicationMenu(process.platform, appMenuExtras()));
     tray?.setContextMenu(trayMenu());
   });
   ipcMain.on("ui:lang", (e, lang: unknown) => {
     if (fromMain(e)) setDesktopLang(lang);
   });
-  Menu.setApplicationMenu(applicationMenu());
+  Menu.setApplicationMenu(applicationMenu(process.platform, appMenuExtras()));
   registerDeckIpc();
   registerPrivacyIpc();
+  registerUpdaterIpc();
   registerBrowserGamesIpc();
   browserGames.load();
   startResourceSampler();
@@ -636,4 +708,5 @@ app.whenReady().then(async () => {
   createMainWindow();
   for (const host of allTabHosts()) host.start();
   createTray();
+  updates.start();
 });

@@ -27,6 +27,11 @@ const common = {
     __TAVERN_POSTHOG_KEY__: JSON.stringify(process.env.POSTHOG_PROJECT_KEY ?? ""),
     __TAVERN_POSTHOG_HOST__: JSON.stringify(process.env.POSTHOG_HOST ?? "https://us.i.posthog.com"),
     __TAVERN_SENTRY_DSN__: JSON.stringify(process.env.SENTRY_DSN ?? ""),
+    // macOS: o app só se atualiza sozinho se for assinado (o electron-builder assina com CSC_LINK/CSC_NAME; quem
+    // assina pelo chaveiro local avisa com TAVERN_MAC_SIGNED=1). Sem assinatura, o atualizador só avisa e dá o link.
+    __TAVERN_MAC_SIGNED__: JSON.stringify(
+      Boolean(process.env.CSC_LINK || process.env.CSC_NAME || process.env.TAVERN_MAC_SIGNED === "1"),
+    ),
   },
   logLevel: "info",
   // import.meta is empty in CJS bundles: fail the build instead of crashing at runtime.

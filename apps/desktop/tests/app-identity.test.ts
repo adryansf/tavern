@@ -33,4 +33,16 @@ describe("app-identity", () => {
     const roles = menus[0].flatMap((m: any) => m.submenu.map((i: any) => i.role)).filter(Boolean);
     expect(roles).toEqual(expect.arrayContaining(["copy", "paste", "selectAll", "quit"]));
   });
+
+  it("põe 'Verificar atualizações…' no menu do app só quando há atualizador", async () => {
+    const { mod } = await load();
+    const labels = (t: any[]) => t[0].submenu.map((i: any) => i.label);
+    expect(labels(mod.applicationMenuTemplate())).not.toContain("Verificar atualizações…");
+    const onCheckUpdates = vi.fn();
+    const appMenu = mod.applicationMenuTemplate({ onCheckUpdates })[0] as any;
+    const item = appMenu.submenu.find((i: any) => i.label === "Verificar atualizações…");
+    expect(item).toBeTruthy();
+    item.click();
+    expect(onCheckUpdates).toHaveBeenCalledOnce();
+  });
 });
