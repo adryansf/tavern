@@ -36,7 +36,7 @@ If you allow it, only these events are sent, with these properties:
 | --- | --- | --- |
 | `$pageview` | when a page opens | `lang` (page language) |
 | `download_clicked` | when you click an installer | `os`, `arch`, `format`, `version`, `detected` (whether the system was detected automatically) |
-| `discord_clicked` | when you click a Discord link | `location` (part of the page: header, page hero, community, footer) |
+| `discord_clicked` | when you click a Discord link | `location` (part of the page: header, page hero, games, community, footer) |
 | `github_clicked` | when you click a GitHub link | `location` |
 | `support_clicked` | when you click a support link | `platform` (`kofi`, `livepix_unico` or `livepix_mensal`) |
 | `language_switched` | when you change the language | `to` (chosen language) |

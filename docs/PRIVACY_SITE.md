@@ -34,7 +34,7 @@ Se você permitir, são enviados apenas estes eventos, com estas propriedades:
 | --- | --- | --- |
 | `$pageview` | ao abrir uma página | `lang` (idioma da página) |
 | `download_clicked` | ao clicar num instalador | `os`, `arch`, `format`, `version`, `detected` (se o sistema foi detectado automaticamente) |
-| `discord_clicked` | ao clicar num link do Discord | `location` (parte da página: cabeçalho, início da página (hero), comunidade, rodapé) |
+| `discord_clicked` | ao clicar num link do Discord | `location` (parte da página: cabeçalho, início da página (hero), jogos, comunidade, rodapé) |
 | `github_clicked` | ao clicar num link do GitHub | `location` |
 | `support_clicked` | ao clicar num link de apoio | `platform` (`kofi`, `livepix_unico` ou `livepix_mensal`) |
 | `language_switched` | ao trocar o idioma | `to` (idioma escolhido) |

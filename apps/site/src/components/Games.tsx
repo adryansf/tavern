@@ -1,3 +1,4 @@
+import { analytics } from '../privacy/analytics'
 import { LINKS } from '../config'
 import { AUTOMATED_GAMES } from '../games'
 import { dict, type Lang } from '../i18n'
@@ -48,7 +49,11 @@ export function Games({ lang }: { lang: Lang }) {
             <h3>{t.more.title}</h3>
             <p>{t.more.body}</p>
           </div>
-          <a className="btn btn--quiet" href={LINKS.discord}>
+          <a
+            className="btn btn--quiet"
+            href={LINKS.discord}
+            onClick={() => analytics.track('discord_clicked', { location: 'jogos' })}
+          >
             {t.more.cta}
           </a>
         </div>
