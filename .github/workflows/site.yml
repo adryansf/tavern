@@ -35,8 +35,9 @@ jobs:
       - name: Gerar o site
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          VITE_POSTHOG_SITE_KEY: ${{ vars.POSTHOG_SITE_KEY }}
-          VITE_POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
+          # Mesmo projeto PostHog do app (segredos já usados pelo release.yml).
+          VITE_POSTHOG_SITE_KEY: ${{ secrets.POSTHOG_PROJECT_KEY }}
+          VITE_POSTHOG_HOST: ${{ secrets.POSTHOG_HOST }}
         run: pnpm --dir apps/site build
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

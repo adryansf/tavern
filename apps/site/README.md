@@ -30,7 +30,7 @@ Para ver o resultado do build, sirva a pasta `SITE_OUT` com qualquer servidor es
 | `VITE_POSTHOG_SITE_KEY` | Chave do projeto PostHog (o mesmo projeto do app). Vazia = sem estatísticas. |
 | `VITE_POSTHOG_HOST` | Host do PostHog (US). |
 
-No CI, as duas últimas vêm das variáveis do repositório `POSTHOG_SITE_KEY` e `POSTHOG_HOST`.
+No CI, as duas últimas vêm dos segredos do repositório `POSTHOG_PROJECT_KEY` e `POSTHOG_HOST`, os mesmos do app.
 
 ## Deploy
 
@@ -54,10 +54,6 @@ Mergear na `main` publica o site imediatamente. Faça antes do merge:
 ## Demais passos manuais (uma vez)
 
 - [ ] **DNS:** registro `CNAME` de `tavern` para `adryansf.github.io`.
-- [ ] **PostHog:** o site usa o **mesmo projeto do app** (região US, "Discard client IP data" ligado, retenção de 1 ano, já configurados conforme `docs/TELEMETRY_SETUP.md`). Os eventos do site se distinguem pelo nome (`$pageview`, `download_clicked`…) e pelo `$host`. Cadastre a mesma chave pública do app:
-  ```sh
-  gh variable set POSTHOG_SITE_KEY --body "<chave do projeto>"
-  gh variable set POSTHOG_HOST --body "https://us.i.posthog.com"
-  ```
+- [ ] **PostHog:** o site usa o **mesmo projeto do app** (região US, "Discard client IP data" ligado, retenção de 1 ano, já configurados conforme `docs/TELEMETRY_SETUP.md`). Os eventos do site se distinguem pelo nome (`$pageview`, `download_clicked`…) e pelo `$host`. Não há nada a cadastrar: o `site.yml` lê os segredos `POSTHOG_PROJECT_KEY` e `POSTHOG_HOST`, os mesmos do build do app.
 - [ ] **Google Search Console:** criar uma propriedade de domínio, verificar por registro DNS TXT e enviar o sitemap https://tavern.adryanfreitas.dev/sitemap.xml.
 - [ ] **Discord:** depois do primeiro deploy, rode `node tools/discord/setup.mjs --atualizar-mensagens` para atualizar a mensagem de boas-vindas com o link do site.
