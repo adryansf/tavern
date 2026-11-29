@@ -13,22 +13,28 @@ export function Support({ lang }: { lang: Lang }) {
           </h2>
           <p>{t.intro}</p>
         </div>
-        <div className="support__ways">
-          <div className="panel">
-            <h3>{t.kofi.title}</h3>
-            <p>{t.kofi.body}</p>
-            <a
-              className="btn btn--quiet"
-              href={LINKS.kofi}
-              onClick={() => analytics.track('support_clicked', { platform: 'kofi' })}
-            >
-              {t.kofi.cta}
-            </a>
-          </div>
-          <div className="panel">
-            <h3>{t.livepix.title}</h3>
-            <p>{t.livepix.body}</p>
-            <div className="panel__actions">
+        <ul className="support__ways">
+          <li className="way">
+            <div>
+              <h3>{t.kofi.title}</h3>
+              <p>{t.kofi.body}</p>
+            </div>
+            <div className="way__actions">
+              <a
+                className="btn btn--quiet"
+                href={LINKS.kofi}
+                onClick={() => analytics.track('support_clicked', { platform: 'kofi' })}
+              >
+                {t.kofi.cta}
+              </a>
+            </div>
+          </li>
+          <li className="way">
+            <div>
+              <h3>{t.livepix.title}</h3>
+              <p>{t.livepix.body}</p>
+            </div>
+            <div className="way__actions">
               <a
                 className="btn btn--quiet"
                 href={LINKS.livepixUnico}
@@ -44,8 +50,8 @@ export function Support({ lang }: { lang: Lang }) {
                 {t.livepix.monthly}
               </a>
             </div>
-          </div>
-        </div>
+          </li>
+        </ul>
         <div className="support__perks">
           <h3>{t.perksTitle}</h3>
           <ul>

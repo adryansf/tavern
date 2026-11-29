@@ -58,103 +58,107 @@ export function Download({ lang }: { lang: Lang }) {
 
   return (
     <section id="download" className="section" aria-labelledby="download-title">
-      <div className="wrap">
-        <h2 id="download-title" className="section__title">
-          {t.title}
-        </h2>
-        <p className="section__lede">{t.subtitle}</p>
-        {mobile && <p className="note">{t.mobileNote}</p>}
+      <div className="wrap dl-layout">
+        <div className="dl-main">
+          <h2 id="download-title" className="section__title">
+            {t.title}
+          </h2>
+          <p className="section__lede">{t.subtitle}</p>
+          {mobile && <p className="note">{t.mobileNote}</p>}
 
-        {release ? (
-          <div className="dl">
-            <div className="dl__tabs" role="tablist" aria-label={t.title} onKeyDown={onKeyDown}>
-              {OSES.map((os) => (
-                <button
-                  key={os}
-                  ref={(el) => {
-                    tabRefs.current[os] = el
-                  }}
-                  type="button"
-                  role="tab"
-                  id={`dl-tab-${os}`}
-                  aria-selected={tab === os}
-                  aria-controls={`dl-panel-${os}`}
-                  tabIndex={tab === os ? 0 : -1}
-                  className="dl__tab"
-                  onClick={() => setTab(os)}
-                >
-                  {t.tabs[os]}
-                </button>
-              ))}
+          {release ? (
+            <div className="dl">
+              <div className="dl__tabs" role="tablist" aria-label={t.title} onKeyDown={onKeyDown}>
+                {OSES.map((os) => (
+                  <button
+                    key={os}
+                    ref={(el) => {
+                      tabRefs.current[os] = el
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`dl-tab-${os}`}
+                    aria-selected={tab === os}
+                    aria-controls={`dl-panel-${os}`}
+                    tabIndex={tab === os ? 0 : -1}
+                    className="dl__tab"
+                    onClick={() => setTab(os)}
+                  >
+                    {t.tabs[os]}
+                  </button>
+                ))}
+              </div>
+              {OSES.map((os) => {
+                const assets = release!.assets.filter((a) => a.os === os)
+                // secondaryFor com um "principal" inexistente devolve todos os assets do sistema, já ordenados
+                // do instalador preferido para o menos comum.
+                const list = assets.length ? secondaryFor(assets, { ...assets[0], name: '' }) : []
+                return (
+                  <div
+                    key={os}
+                    role="tabpanel"
+                    id={`dl-panel-${os}`}
+                    aria-labelledby={`dl-tab-${os}`}
+                    hidden={tab !== os}
+                    className="dl__panel"
+                  >
+                    {list.length === 0 ? (
+                      <p className="note">
+                        {t.tabEmpty} <a href={LINKS.releasesLatest}>{t.fallback}</a>
+                      </p>
+                    ) : (
+                      <ul className="dl__list">
+                        {list.map((a, i) => (
+                          <li key={a.name} className="dl__row">
+                            <a
+                              className={i === 0 ? 'btn btn--primary' : 'btn btn--quiet'}
+                              href={a.url}
+                              onClick={() =>
+                                analytics.track('download_clicked', downloadProps(a, release!.version, false))
+                              }
+                            >
+                              {optionLabel(a, t.labels)}
+                            </a>
+                            <span className="dl__size">{fill(t.size, { size: megabytes(a.size) })}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )
+              })}
+              <p className="dl__version">
+                {fill(dict(lang).hero.version, { version: release.version })} ·{' '}
+                <a href={LINKS.releasesLatest}>{t.fallback}</a>
+              </p>
             </div>
-            {OSES.map((os) => {
-              const assets = release!.assets.filter((a) => a.os === os)
-              // secondaryFor com um "principal" inexistente devolve todos os assets do sistema, já ordenados
-              // do instalador preferido para o menos comum.
-              const list = assets.length ? secondaryFor(assets, { ...assets[0], name: '' }) : []
-              return (
-                <div
-                  key={os}
-                  role="tabpanel"
-                  id={`dl-panel-${os}`}
-                  aria-labelledby={`dl-tab-${os}`}
-                  hidden={tab !== os}
-                  className="dl__panel"
-                >
-                  {list.length === 0 ? (
-                    <p className="note">
-                      {t.tabEmpty} <a href={LINKS.releasesLatest}>{t.fallback}</a>
-                    </p>
-                  ) : (
-                    <ul className="dl__list">
-                      {list.map((a, i) => (
-                        <li key={a.name} className="dl__row">
-                          <a
-                            className={i === 0 ? 'btn btn--primary' : 'btn btn--quiet'}
-                            href={a.url}
-                            onClick={() =>
-                              analytics.track('download_clicked', downloadProps(a, release!.version, false))
-                            }
-                          >
-                            {optionLabel(a, t.labels)}
-                          </a>
-                          <span className="dl__size">{fill(t.size, { size: megabytes(a.size) })}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )
-            })}
-            <p className="dl__version">
-              {fill(dict(lang).hero.version, { version: release.version })} ·{' '}
-              <a href={LINKS.releasesLatest}>{t.fallback}</a>
+          ) : (
+            <p className="section__more">
+              <a className="btn btn--primary" href={LINKS.releasesLatest}>
+                {t.fallback}
+              </a>
             </p>
-          </div>
-        ) : (
-          <p className="section__more">
-            <a className="btn btn--primary" href={LINKS.releasesLatest}>
-              {t.fallback}
-            </a>
-          </p>
-        )}
+          )}
+        </div>
 
-        <ul className="requirements" aria-label={t.requirements.title}>
-          <li>{t.requirements.windows}</li>
-          <li>{t.requirements.macos}</li>
-          <li>{t.requirements.linux}</li>
-        </ul>
+        <div className="dl-aside">
+          <ul className="requirements" aria-label={t.requirements.title}>
+            <li>{t.requirements.windows}</li>
+            <li>{t.requirements.macos}</li>
+            <li>{t.requirements.linux}</li>
+          </ul>
 
-        <div className="dl__warnings">
-          <div className="dl__warn">
-            <h3>{t.warning.windowsTitle}</h3>
-            <p>{t.warning.windowsBody}</p>
-            <p>{t.warning.windowsSteps}</p>
-          </div>
-          <div className="dl__warn">
-            <h3>{t.warning.macosTitle}</h3>
-            <p>{t.warning.macosBody}</p>
-            <p>{t.warning.macosSteps}</p>
+          <div className="dl__warnings">
+            <div className="dl__warn">
+              <h3>{t.warning.windowsTitle}</h3>
+              <p>{t.warning.windowsBody}</p>
+              <p>{t.warning.windowsSteps}</p>
+            </div>
+            <div className="dl__warn">
+              <h3>{t.warning.macosTitle}</h3>
+              <p>{t.warning.macosBody}</p>
+              <p>{t.warning.macosSteps}</p>
+            </div>
           </div>
         </div>
       </div>

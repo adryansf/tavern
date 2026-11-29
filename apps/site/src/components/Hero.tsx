@@ -9,9 +9,9 @@ export function Hero({ lang }: { lang: Lang }) {
   const t = dict(lang)
   return (
     <section className="hero">
-      <div className="wrap hero__grid">
-        <div className="hero__copy">
-          <h1 className="hero__title">{t.hero.title}</h1>
+      <div className="wrap hero__head">
+        <h1 className="hero__title">{t.hero.title}</h1>
+        <div className="hero__side">
           <p className="hero__lede">{t.hero.subtitle}</p>
           <div className="hero__actions">
             <DownloadButton lang={lang} location="hero" />
@@ -36,6 +36,8 @@ export function Hero({ lang }: { lang: Lang }) {
             </a>
           </p>
         </div>
+      </div>
+      <div className="wrap wrap--wide">
         <figure className="hero__shot frame">
           <Screenshot lang={lang} name="contas" alt={t.hero.screenshotAlt} eager />
           <figcaption>{t.hero.demoNote}</figcaption>

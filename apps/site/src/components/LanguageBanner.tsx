@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { dict } from '../i18n'
 import { analytics } from '../privacy/analytics'
 import { hrefFor, pagePath } from '../seo/pages'
+import { CloseIcon } from './CloseIcon'
 
 export const LANG_BANNER_KEY = 'tavern-site:lang-banner'
 /** Contêiner fixo no pé da tela (montado em __root) onde a faixa fica junto do aviso de consentimento. */
@@ -48,7 +49,7 @@ export function LanguageBanner() {
         {t.action}
       </a>
       <button type="button" onClick={dismiss} aria-label={t.dismiss} lang="pt-BR">
-        <span aria-hidden="true">×</span>
+        <CloseIcon />
       </button>
     </aside>
   )

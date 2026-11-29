@@ -11,7 +11,7 @@ export function Community({ lang }: { lang: Lang }) {
           {t.title}
         </h2>
         <div className="community">
-          <div className="panel panel--lead">
+          <div className="community__lead">
             <h3>{t.discord.title}</h3>
             <p>{t.discord.body}</p>
             <a
@@ -22,7 +22,7 @@ export function Community({ lang }: { lang: Lang }) {
               {t.discord.cta}
             </a>
           </div>
-          <div className="panel">
+          <div className="community__side">
             <h3>{t.github.title}</h3>
             <p>{t.github.body}</p>
             <a

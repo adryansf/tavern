@@ -12,6 +12,7 @@ import {
   type ConsentChoice,
 } from '../privacy/consent'
 import { hrefFor, pagePath } from '../seo/pages'
+import { CloseIcon } from './CloseIcon'
 
 /**
  * Aviso de consentimento das estatísticas (docs/PRIVACY_SITE.md). Decide tudo no cliente, num efeito: no HTML
@@ -125,7 +126,7 @@ export function ConsentBanner() {
       </div>
       {/* Fechar sem escolher = "Agora não" só nesta página: nada é gravado e o aviso volta na próxima. */}
       <button type="button" className="consent__close" onClick={close} aria-label={t.close}>
-        <span aria-hidden="true">×</span>
+        <CloseIcon />
       </button>
     </section>
   )

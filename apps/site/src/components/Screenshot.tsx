@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { dict, type Lang } from '../i18n'
+import { CloseIcon } from './CloseIcon'
 
 // Capturas de docs/images (modo de demonstração), copiadas para /images por scripts/copy-assets.ts. Todas têm 1440×900.
 export type Shot = 'contas' | 'navegador' | 'mapa' | 'pvp' | 'mercado' | 'colecao'
@@ -32,7 +33,7 @@ export function Screenshot({ lang, name, alt, eager = false }: { lang: Lang; nam
       >
         <img className="lightbox__img" src={src} width={1440} height={900} alt={alt} loading="lazy" decoding="async" />
         <button type="button" className="lightbox__close" aria-label={t.close} onClick={() => dialog.current?.close()}>
-          ×
+          <CloseIcon />
         </button>
       </dialog>
     </>
