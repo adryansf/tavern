@@ -926,22 +926,10 @@ a:hover {
   color: var(--text-muted);
 }
 
-.dl-primary {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.35rem;
-}
-
 .dl-primary__hint {
   margin-left: 0.5rem;
   font-weight: 500;
   opacity: 0.75;
-}
-
-.dl-primary__other {
-  font-size: 0.875rem;
-  color: var(--text-muted);
 }
 
 /* ---------------------------------------------------------------- páginas legais e 404 */

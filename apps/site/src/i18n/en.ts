@@ -104,7 +104,7 @@ export const en: Dict = {
     downloadFor: 'Download for {os}',
     download: 'Download',
     seeDownloads: 'See downloads',
-    otherOptions: 'Other options',
+    otherOptions: 'Other systems and formats',
     intelMac: 'Intel Mac? Download here',
     size: 'Size: {size}',
     unavailable: 'This file is not available in this release.',

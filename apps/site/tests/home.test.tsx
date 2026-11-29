@@ -74,3 +74,11 @@ test('capturas abrem ampliadas e o hero não repete o emblema', () => {
   expect(html.match(/<dialog class="lightbox"/g)).toHaveLength(6)
   expect(html).not.toContain('hero__crest')
 })
+
+test('"outros sistemas" fica na linha de baixo do hero, não colado ao botão de download', () => {
+  const html = renderToString(<HomePage lang="pt" />)
+  const meta = html.match(/<p class="hero__meta">([\s\S]*?)<\/p>/)?.[1] ?? ''
+  expect(meta).toContain('<a href="#download">Outros sistemas e formatos</a>')
+  const actions = html.match(/<div class="hero__actions">([\s\S]*?)<\/div>/)?.[1] ?? ''
+  expect(actions).not.toContain('Outros sistemas')
+})

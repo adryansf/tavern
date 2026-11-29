@@ -102,7 +102,7 @@ export const pt = {
     downloadFor: 'Baixar para {os}',
     download: 'Baixar',
     seeDownloads: 'Ver downloads',
-    otherOptions: 'Outras opções',
+    otherOptions: 'Outros sistemas e formatos',
     intelMac: 'Mac com Intel? Baixe aqui',
     size: 'Tamanho: {size}',
     unavailable: 'Este arquivo não está disponível nesta versão.',
