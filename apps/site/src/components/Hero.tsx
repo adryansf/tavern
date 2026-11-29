@@ -1,5 +1,6 @@
 import { LINKS } from '../config'
 import { dict, fill, type Lang } from '../i18n'
+import { analytics } from '../privacy/analytics'
 import { release } from '../release/data'
 import { DownloadButton } from './DownloadButton'
 import { Emblem } from './Emblem'
@@ -16,13 +17,23 @@ export function Hero({ lang }: { lang: Lang }) {
           <p className="hero__lede">{t.hero.subtitle}</p>
           <div className="hero__actions">
             <DownloadButton lang={lang} location="hero" />
-            <a className="btn btn--quiet" href={LINKS.discord}>
+            <a
+              className="btn btn--quiet"
+              href={LINKS.discord}
+              onClick={() => analytics.track('discord_clicked', { location: 'hero' })}
+            >
               {t.community.discord.cta}
             </a>
           </div>
           <p className="hero__meta">
-            {release && <a href={release.url}>{fill(t.hero.version, { version: release.version })}</a>}
-            <a href={LINKS.github}>{t.hero.github}</a>
+            {release && (
+              <a href={release.url} onClick={() => analytics.track('github_clicked', { location: 'hero' })}>
+                {fill(t.hero.version, { version: release.version })}
+              </a>
+            )}
+            <a href={LINKS.github} onClick={() => analytics.track('github_clicked', { location: 'hero' })}>
+              {t.hero.github}
+            </a>
           </p>
         </div>
         <figure className="hero__shot frame">

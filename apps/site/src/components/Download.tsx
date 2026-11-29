@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { LINKS } from '../config'
 import { dict, fill, type Dict, type Lang } from '../i18n'
+import { analytics } from '../privacy/analytics'
+import { downloadProps } from '../privacy/events'
 import type { DownloadAsset, OS } from '../release/classify'
 import { release } from '../release/data'
 import { readPlatform, secondaryFor } from '../release/detect'
@@ -107,7 +109,13 @@ export function Download({ lang }: { lang: Lang }) {
                     <ul className="dl__list">
                       {list.map((a, i) => (
                         <li key={a.name} className="dl__row">
-                          <a className={i === 0 ? 'btn btn--primary' : 'btn btn--quiet'} href={a.url}>
+                          <a
+                            className={i === 0 ? 'btn btn--primary' : 'btn btn--quiet'}
+                            href={a.url}
+                            onClick={() =>
+                              analytics.track('download_clicked', downloadProps(a, release!.version, false))
+                            }
+                          >
                             {optionLabel(a, t.labels)}
                           </a>
                           <span className="dl__size">{fill(t.size, { size: megabytes(a.size) })}</span>

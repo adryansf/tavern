@@ -1,5 +1,6 @@
 import { LINKS } from '../config'
 import { dict, type Lang } from '../i18n'
+import { analytics } from '../privacy/analytics'
 
 export function Support({ lang }: { lang: Lang }) {
   const t = dict(lang).support
@@ -16,7 +17,11 @@ export function Support({ lang }: { lang: Lang }) {
           <div className="panel">
             <h3>{t.kofi.title}</h3>
             <p>{t.kofi.body}</p>
-            <a className="btn btn--quiet" href={LINKS.kofi}>
+            <a
+              className="btn btn--quiet"
+              href={LINKS.kofi}
+              onClick={() => analytics.track('support_clicked', { platform: 'kofi' })}
+            >
               {t.kofi.cta}
             </a>
           </div>
@@ -24,10 +29,18 @@ export function Support({ lang }: { lang: Lang }) {
             <h3>{t.livepix.title}</h3>
             <p>{t.livepix.body}</p>
             <div className="panel__actions">
-              <a className="btn btn--quiet" href={LINKS.livepixUnico}>
+              <a
+                className="btn btn--quiet"
+                href={LINKS.livepixUnico}
+                onClick={() => analytics.track('support_clicked', { platform: 'livepix_unico' })}
+              >
                 {t.livepix.single}
               </a>
-              <a className="btn btn--quiet" href={LINKS.livepixMensal}>
+              <a
+                className="btn btn--quiet"
+                href={LINKS.livepixMensal}
+                onClick={() => analytics.track('support_clicked', { platform: 'livepix_mensal' })}
+              >
                 {t.livepix.monthly}
               </a>
             </div>

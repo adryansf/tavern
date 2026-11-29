@@ -1,4 +1,5 @@
 import { dict, type Lang } from '../i18n'
+import { analytics } from '../privacy/analytics'
 import { alternatePath, hrefFor, pagePath } from '../seo/pages'
 import { Emblem, Wordmark } from './Emblem'
 
@@ -35,6 +36,7 @@ export function Header({ lang, path = pagePath('home', lang) }: { lang: Lang; pa
           hrefLang={other === 'pt' ? 'pt-BR' : 'en'}
           lang={other === 'pt' ? 'pt-BR' : 'en'}
           aria-label={`${t.languageLabel}: ${other === 'pt' ? t.languagePt : t.languageEn}`}
+          onClick={() => analytics.track('language_switched', { to: other })}
         >
           {other === 'pt' ? 'PT' : 'EN'}
         </a>

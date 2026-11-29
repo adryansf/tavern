@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { LINKS } from '../config'
 import { dict, fill, type Lang } from '../i18n'
+import { downloadProps } from '../privacy/events'
+import { analytics } from '../privacy/analytics'
 import type { DownloadAsset } from '../release/classify'
 import { release } from '../release/data'
 import { pickPrimary, readPlatform } from '../release/detect'
@@ -40,7 +42,12 @@ export function DownloadButton({ lang, location }: { lang: Lang; location: 'hero
   const hint = primary.os === 'macos' ? (primary.arch === 'arm64' ? t.labels.appleSilicon : t.labels.intel) : null
   return (
     <span className="dl-primary">
-      <a className="btn btn--primary" href={primary.url} data-location={location}>
+      <a
+        className="btn btn--primary"
+        href={primary.url}
+        data-location={location}
+        onClick={() => analytics.track('download_clicked', downloadProps(primary, release!.version, true))}
+      >
         {fill(t.downloadFor, { os: OS_NAME[primary.os] })}
         {hint && <small className="dl-primary__hint">{hint}</small>}
       </a>

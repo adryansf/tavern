@@ -1,7 +1,9 @@
 import { HeadContent, Outlet, Scripts, createRootRoute, useRouterState } from '@tanstack/react-router'
 import type { CSSProperties, ReactNode } from 'react'
 import { paletteVars } from '../brand'
+import { ConsentBanner } from '../components/ConsentBanner'
 import { NotFoundPage } from '../components/NotFoundPage'
+import { BOTTOM_DOCK_ID } from '../components/LanguageBanner'
 import { htmlLang, langFromPath } from '../i18n'
 import { NOT_FOUND_META } from '../seo/head'
 import appCss from '../styles/app.css?url'
@@ -46,6 +48,10 @@ function RootDocument({ children }: { children: ReactNode }) {
       </head>
       <body>
         {children}
+        {/* Avisos fixos no pé da tela (consentimento e faixa de idioma), empilhados sem se sobrepor. */}
+        <div id={BOTTOM_DOCK_ID} className="bottom-dock">
+          <ConsentBanner />
+        </div>
         <Scripts />
       </body>
     </html>

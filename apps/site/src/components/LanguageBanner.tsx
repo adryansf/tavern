@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { dict } from '../i18n'
+import { analytics } from '../privacy/analytics'
 import { hrefFor, pagePath } from '../seo/pages'
 
 export const LANG_BANNER_KEY = 'tavern-site:lang-banner'
+/** Contêiner fixo no pé da tela (montado em __root) onde a faixa fica junto do aviso de consentimento. */
+export const BOTTOM_DOCK_ID = 'bottom-dock'
 
 /**
  * Oferece a versão em inglês na home em português a quem não tem o navegador em português.
@@ -34,9 +38,13 @@ export function LanguageBanner() {
     }
   }
 
-  return (
+  const banner = (
     <aside className="lang-banner" aria-label={t.text} lang="en">
-      <a href={hrefFor(pagePath('home', 'en'))} hrefLang="en">
+      <a
+        href={hrefFor(pagePath('home', 'en'))}
+        hrefLang="en"
+        onClick={() => analytics.track('language_switched', { to: 'en' })}
+      >
         {t.action}
       </a>
       <button type="button" onClick={dismiss} aria-label={t.dismiss} lang="pt-BR">
@@ -44,4 +52,6 @@ export function LanguageBanner() {
       </button>
     </aside>
   )
+  const dock = document.getElementById(BOTTOM_DOCK_ID)
+  return dock ? createPortal(banner, dock) : banner
 }
