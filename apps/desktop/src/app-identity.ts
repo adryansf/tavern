@@ -2,7 +2,7 @@
  * Identidade do app (nome, appId, ícones por plataforma).
  * O nome do produto em si vem de `productName` no package.json — é dele que o Electron tira a pasta de dados.
  */
-import { Menu, nativeImage, type NativeImage } from "electron";
+import { Menu, nativeImage, type MenuItemConstructorOptions, type NativeImage } from "electron";
 import { join } from "node:path";
 import { tx, type Msg } from "./i18n.ts";
 
@@ -24,6 +24,7 @@ export function trayImage(dir: string, platform: NodeJS.Platform = process.platf
 
 const MENU = {
   about: { pt: "Sobre o {app}", en: "About {app}", es: "Acerca de {app}" },
+  checkUpdates: { pt: "Verificar atualizações…", en: "Check for Updates…", es: "Buscar actualizaciones…" },
   hide: { pt: "Ocultar {app}", en: "Hide {app}", es: "Ocultar {app}" },
   hideOthers: { pt: "Ocultar outros", en: "Hide Others", es: "Ocultar otros" },
   unhide: { pt: "Mostrar tudo", en: "Show All", es: "Mostrar todo" },
@@ -46,14 +47,25 @@ const MENU = {
  * Menu da aplicação, no idioma atual. No Windows e no Linux não há menu (a interface tem a sua própria navegação).
  * No macOS ele é obrigatório na prática: sem o menu Editar, ⌘C/⌘V/⌘A param de funcionar nos campos de texto.
  */
-export function applicationMenu(platform: NodeJS.Platform = process.platform): Menu | null {
+export function applicationMenu(platform: NodeJS.Platform = process.platform, extras: AppMenuExtras = {}): Menu | null {
   if (platform !== "darwin") return null;
+  return Menu.buildFromTemplate(applicationMenuTemplate(extras));
+}
+
+/** Ações opcionais do menu do app. `onCheckUpdates` ausente = sem o item (ex.: em desenvolvimento). */
+export interface AppMenuExtras {
+  onCheckUpdates?: () => void;
+}
+
+export function applicationMenuTemplate(extras: AppMenuExtras = {}): MenuItemConstructorOptions[] {
   const t = (m: Msg) => tx(m, { app: APP_NAME });
-  return Menu.buildFromTemplate([
+  const onCheckUpdates = extras.onCheckUpdates;
+  return [
     {
       label: APP_NAME,
       submenu: [
         { role: "about", label: t(MENU.about) },
+        ...(onCheckUpdates ? [{ label: t(MENU.checkUpdates), click: () => onCheckUpdates() }] : []),
         { type: "separator" },
         { role: "hide", label: t(MENU.hide) },
         { role: "hideOthers", label: t(MENU.hideOthers) },
@@ -84,5 +96,5 @@ export function applicationMenu(platform: NodeJS.Platform = process.platform): M
         { role: "front", label: t(MENU.front) },
       ],
     },
-  ]);
+  ];
 }

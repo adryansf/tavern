@@ -2,13 +2,70 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag a publicar (por exemplo, v1.2.3)
+        required: true
+        type: string
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag existente a publicar (por exemplo, v1.2.3)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Confirmar que a tag e a versão são iguais
+        id: version
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+
+          const tag = process.env.RELEASE_TAG;
+          const version = JSON.parse(readFileSync("apps/desktop/package.json", "utf8")).version;
+          if (!/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(tag)) {
+            throw new Error(`Tag de release inválida: ${tag}`);
+          }
+          if (tag !== `v${version}`) {
+            throw new Error(`A tag ${tag} não corresponde à versão do app v${version}.`);
+          }
+          process.stdout.write(`tag=${tag}\nversion=${version}\n`);
+          NODE
+          {
+            echo "tag=$RELEASE_TAG"
+            node -p '"version=" + require("./apps/desktop/package.json").version'
+          } >> "$GITHUB_OUTPUT"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
   build:
+    needs: verify
     strategy:
       fail-fast: false
       matrix:
@@ -20,23 +77,24 @@ jobs:
           - os: ubuntu-latest
             target: linux
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.verify.outputs.tag }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test
-        if: matrix.target == 'linux'
       - run: pnpm --filter @tavern/desktop dist:${{ matrix.target }}
         env:
-          # Telemetria opcional (PostHog/Sentry): identificadores públicos de projeto, guardados como variables do
-          # repositório (Settings → Secrets and variables → Actions → Variables). Vazias = opção indisponível no app.
-          POSTHOG_PROJECT_KEY: ${{ vars.POSTHOG_PROJECT_KEY }}
-          POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
-          SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+          # Telemetria opcional: vazios = opção indisponível no app.
+          POSTHOG_PROJECT_KEY: ${{ secrets.POSTHOG_PROJECT_KEY }}
+          POSTHOG_HOST: ${{ secrets.POSTHOG_HOST }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           # Assinatura opcional: sem os segredos, o build sai sem assinatura.
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
@@ -57,20 +115,42 @@ jobs:
             apps/desktop/release/*.AppImage
             apps/desktop/release/*.deb
             apps/desktop/release/*.tar.gz
+            apps/desktop/release/latest*.yml
+            apps/desktop/release/*.blockmap
 
   release:
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify, build]
     runs-on: ubuntu-latest
     permissions:
-      contents: write # só este job cria o rascunho da release
+      contents: write # só este job publica a release e os seus assets
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
           merge-multiple: true
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      - name: Criar a release como rascunho com todos os assets
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
-          draft: true
+          tag_name: ${{ needs.verify.outputs.tag }}
+          draft: true # só é publicada depois que todos os assets existirem
+          prerelease: ${{ contains(needs.verify.outputs.version, '-') }}
           generate_release_notes: true
           files: artifacts/*
+      - name: Publicar a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$VERSION" == *-* ]]; then
+            # Pré-releases nunca são a "Latest".
+            gh release edit "$TAG" --draft=false --prerelease=true --latest=false
+            exit 0
+          fi
+          # Só a maior versão estável vira "Latest"; reexecutar uma tag antiga não a rebaixa.
+          highest="$({ gh release list --exclude-drafts --exclude-pre-releases --limit 200 --json tagName --jq '.[].tagName'; echo "$TAG"; } \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -uV | tail -n 1)"
+          if [[ "$highest" == "$TAG" ]]; then latest=true; else latest=false; fi
+          gh release edit "$TAG" --draft=false --prerelease=false --latest="$latest"

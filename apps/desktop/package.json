@@ -35,6 +35,7 @@
   "homepage": "https://github.com/adryansf/tavern",
   "dependencies": {
     "@sentry/electron": "^8.5.0",
+    "electron-updater": "^6.8.11",
     "posthog-node": "^6.2.0"
   }
 }

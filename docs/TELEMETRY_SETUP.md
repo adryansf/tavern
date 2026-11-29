@@ -28,15 +28,15 @@ atualize o aviso (e os textos de Configurações → Privacidade e do convite da
 
 ## 3. GitHub (builds de release)
 
-As três chaves são públicas por natureza (vão dentro do instalador), então ficam como **variables**, não secrets:
+As três chaves são configuradas como **secrets** do repositório:
 
 ```sh
-gh variable set POSTHOG_PROJECT_KEY --body "phc_..."
-gh variable set POSTHOG_HOST --body "https://us.i.posthog.com"
-gh variable set SENTRY_DSN --body "https://...@o....ingest.us.sentry.io/..."
+gh secret set POSTHOG_PROJECT_KEY --body "phc_..."
+gh secret set POSTHOG_HOST --body "https://us.i.posthog.com"
+gh secret set SENTRY_DSN --body "https://...@o....ingest.us.sentry.io/..."
 ```
 
-O workflow `Release` repassa essas variáveis ao build. Variável vazia = opção indisponível naquele instalador.
+O workflow `Release` repassa esses segredos ao build. Segredo vazio = opção indisponível naquele instalador.
 
 ## 4. Builds locais
 

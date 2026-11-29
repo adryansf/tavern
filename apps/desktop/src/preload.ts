@@ -91,6 +91,26 @@ contextBridge.exposeInMainWorld("tavern", {
     get: () => ipcRenderer.invoke("privacy:get"),
     update: (choices: { analytics: boolean; diagnostics: boolean }) => ipcRenderer.invoke("privacy:update", choices),
   },
+  /** Atualizações do app (veja updater.ts). */
+  updates: {
+    get: () => ipcRenderer.invoke("updater:get"),
+    check: () => ipcRenderer.invoke("updater:check"),
+    /** "Reiniciar e atualizar" (ou abre a página da versão, quando é para baixar manualmente). */
+    install: () => ipcRenderer.invoke("updater:install"),
+    download: () => ipcRenderer.invoke("updater:download"),
+    setPrefs: (patch: { autoCheck?: boolean; beta?: boolean }) => ipcRenderer.invoke("updater:prefs", patch),
+    onChange(cb: (state: unknown) => void) {
+      const listener = (_e: unknown, state: unknown) => cb(state);
+      ipcRenderer.on("updater:state", listener);
+      return () => ipcRenderer.removeListener("updater:state", listener);
+    },
+    /** O menu "Verificar atualizações…" pede para mostrar a parte de atualizações das configurações. */
+    onShow(cb: () => void) {
+      const listener = () => cb();
+      ipcRenderer.on("updater:show", listener);
+      return () => ipcRenderer.removeListener("updater:show", listener);
+    },
+  },
   subscribe(topic: string, cb: Cb) {
     if (typeof topic !== "string" || typeof cb !== "function") {
       throw new TypeError("invalid subscribe arguments");

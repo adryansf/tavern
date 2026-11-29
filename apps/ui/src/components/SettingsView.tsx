@@ -4,12 +4,13 @@ import { LanguageSection } from "@/components/LanguageSection";
 import { motion } from "framer-motion";
 import { useHideDeckViews } from "@/lib/deckOverlay";
 import { useScrollLock } from "@/lib/scrollLock";
-import { Heart, TriangleAlert, X } from "lucide-react";
+import { Download, Heart, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { authApi, call } from "@/lib/admin";
 import { isDesktop } from "@/lib/transport";
 import type { PrivacyTelemetryState } from "@/lib/transport";
 import { setRendererDiagnostics } from "@/lib/diagnostics";
+import { updates, useUpdates } from "@/lib/updates";
 import { msgs, tr, useT } from "@/lib/i18n";
 
 const m = msgs({
@@ -185,6 +186,66 @@ const m = msgs({
   idReferencia: { pt: "ID de referência para pedidos de privacidade", en: "Reference ID for privacy requests", es: "ID de referencia para solicitudes de privacidad" },
   salvoEm: { pt: "Escolha registrada em", en: "Choice saved on", es: "Elección guardada el" },
   falhaPrivacidade: { pt: "Não foi possível salvar sua escolha de privacidade.", en: "Could not save your privacy choice.", es: "No se pudo guardar tu elección de privacidad." },
+  verificacaoAtualizacoes: {
+    pt: "Verificação de atualizações: não é telemetria e não depende das opções acima. Para saber se há versão nova (e baixá-la), o app acessa o github.com e o servidor de arquivos do GitHub. Esses pedidos levam o endereço IP da conexão e o user agent do aplicativo, que informa a versão do Tavern e o sistema operacional; nenhum identificador, conta ou dado do jogo. Dá para desligar a verificação automática em Configurações → Atualizações.",
+    en: "Update checks: this is not telemetry and does not depend on the options above. To find out whether there is a new version (and download it), the app contacts github.com and GitHub's file servers. These requests carry the connection's IP address and the app's user agent, which states the Tavern version and operating system; no identifier, account or game data. You can turn automatic checks off in Settings → Updates.",
+    es: "Búsqueda de actualizaciones: no es telemetría y no depende de las opciones anteriores. Para saber si hay una versión nueva (y descargarla), la app accede a github.com y a los servidores de archivos de GitHub. Esas solicitudes llevan la dirección IP de la conexión y el user agent de la aplicación, que indica la versión de Tavern y el sistema operativo; ningún identificador, cuenta ni dato del juego. Puedes desactivar la búsqueda automática en Configuración → Actualizaciones.",
+  },
+
+  atualizacoes: { pt: "Atualizações", en: "Updates", es: "Actualizaciones" },
+  atualizacoesDesc: {
+    pt: "Versões novas vêm do GitHub do Tavern e são instaladas quando você reinicia o app.",
+    en: "New versions come from Tavern's GitHub and are installed when you restart the app.",
+    es: "Las versiones nuevas vienen del GitHub de Tavern y se instalan al reiniciar la app.",
+  },
+  versaoAtual: { pt: "Versão atual: {v}", en: "Current version: {v}", es: "Versión actual: {v}" },
+  verificadoEm: { pt: "Última verificação: {t}", en: "Last checked: {t}", es: "Última comprobación: {t}" },
+  stDisabled: {
+    pt: "A atualização automática só funciona no app instalado.",
+    en: "Automatic updates only work in the installed app.",
+    es: "La actualización automática solo funciona en la app instalada.",
+  },
+  stIdle: { pt: "Ainda não verificado.", en: "Not checked yet.", es: "Aún no comprobado." },
+  stChecking: { pt: "Verificando…", en: "Checking…", es: "Comprobando…" },
+  stUpToDate: { pt: "Você está na versão mais recente.", en: "You're on the latest version.", es: "Tienes la versión más reciente." },
+  stDownloading: { pt: "Baixando a versão {v}… {n}%", en: "Downloading version {v}… {n}%", es: "Descargando la versión {v}… {n}%" },
+  stDownloaded: {
+    pt: "Versão {v} pronta para instalar. Ela entra quando você reiniciar (ou na próxima vez que sair do app).",
+    en: "Version {v} is ready to install. It's applied when you restart (or the next time you quit the app).",
+    es: "La versión {v} está lista para instalar. Se aplica al reiniciar (o la próxima vez que salgas de la app).",
+  },
+  stManual: { pt: "Nova versão {v} disponível — baixe pelo site.", en: "New version {v} available — download it from the website.", es: "Nueva versión {v} disponible — descárgala desde el sitio." },
+  stError: { pt: "Não foi possível verificar atualizações agora.", en: "Couldn't check for updates right now.", es: "No se pudo comprobar si hay actualizaciones ahora." },
+  manualLinux: {
+    pt: "Esta instalação (.deb ou .tar.gz) não se atualiza sozinha. Quando houver versão nova, o Tavern avisa e abre a página de download no GitHub. Para atualizar automaticamente, use o AppImage.",
+    en: "This install (.deb or .tar.gz) can't update itself. When there's a new version, Tavern lets you know and opens the download page on GitHub. To update automatically, use the AppImage.",
+    es: "Esta instalación (.deb o .tar.gz) no se actualiza sola. Cuando haya una versión nueva, Tavern te avisa y abre la página de descarga en GitHub. Para actualizar automáticamente, usa el AppImage.",
+  },
+  manualMac: {
+    pt: "Esta cópia do Tavern para macOS não pode se atualizar sozinha (sem assinatura da Apple, ou aberta direto do .dmg). Quando houver versão nova, baixe pelo GitHub e arraste para Aplicativos.",
+    en: "This copy of Tavern for macOS can't update itself (not signed by Apple, or opened straight from the .dmg). When there's a new version, download it from GitHub and drag it to Applications.",
+    es: "Esta copia de Tavern para macOS no puede actualizarse sola (sin firma de Apple, o abierta directamente desde el .dmg). Cuando haya una versión nueva, descárgala desde GitHub y arrástrala a Aplicaciones.",
+  },
+  verificar: { pt: "Verificar atualizações", en: "Check for updates", es: "Buscar actualizaciones" },
+  reiniciarAtualizar: { pt: "Reiniciar e atualizar", en: "Restart and update", es: "Reiniciar y actualizar" },
+  baixarVersao: { pt: "Baixar versão {v}", en: "Download version {v}", es: "Descargar versión {v}" },
+  autoCheck: { pt: "Procurar atualizações automaticamente", en: "Check for updates automatically", es: "Buscar actualizaciones automáticamente" },
+  autoCheckDesc: {
+    pt: "Pouco depois de abrir e a cada 6 horas. Desligado, o app só procura quando você clicar em Verificar atualizações.",
+    en: "Shortly after opening and every 6 hours. When off, the app only checks when you click Check for updates.",
+    es: "Poco después de abrir y cada 6 horas. Desactivado, la app solo busca cuando hagas clic en Buscar actualizaciones.",
+  },
+  beta: { pt: "Receber versões beta", en: "Get beta versions", es: "Recibir versiones beta" },
+  betaDesc: {
+    pt: "Versões de teste chegam antes, mas podem ter mais falhas. Se você já está numa beta, continua recebendo as próximas betas.",
+    en: "Test versions arrive earlier but may have more bugs. If you're already on a beta, you keep getting the next betas.",
+    es: "Las versiones de prueba llegan antes, pero pueden tener más fallos. Si ya usas una beta, sigues recibiendo las siguientes.",
+  },
+  redeAtualizacoes: {
+    pt: "Para verificar e baixar, o app acessa o github.com, enviando o IP da conexão e o user agent do app (versão do Tavern e sistema). Nenhum identificador, conta ou dado do jogo vai junto.",
+    en: "To check and download, the app contacts github.com, sending the connection's IP and the app's user agent (Tavern version and system). No identifier, account or game data is included.",
+    es: "Para comprobar y descargar, la app accede a github.com, enviando la IP de la conexión y el user agent de la app (versión de Tavern y sistema). No se incluye ningún identificador, cuenta ni dato del juego.",
+  },
 });
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -482,6 +543,7 @@ function PrivacyDataGroup() {
             <p>{t(m.periodo)}</p>
             <p>{t(m.escolhaLivre)}</p>
             <p>{t(m.dadosLocais)}</p>
+            <p>{t(m.verificacaoAtualizacoes)}</p>
             <p>
               <a className="text-brand underline" href="https://posthog.com/privacy" target="_blank" rel="noreferrer">PostHog</a>
               {" · "}
@@ -501,7 +563,93 @@ function PrivacyDataGroup() {
   );
 }
 
-/** Configurações gerais do sistema (aparência, idioma, segurança, privacidade e sobre). */
+// ------------------------------------------------------------------ atualizações
+function UpdatesGroup() {
+  const t = useT();
+  const state = useUpdates();
+  if (!isDesktop() || !state) return null;
+
+  const { status, version } = state;
+  const v = version ?? "";
+  const statusText =
+    status === "disabled" ? t(m.stDisabled)
+    : status === "checking" ? t(m.stChecking)
+    : status === "up-to-date" ? t(m.stUpToDate)
+    : status === "downloading" ? t(m.stDownloading, { v, n: state.percent ?? 0 })
+    : status === "downloaded" ? t(m.stDownloaded, { v })
+    : status === "manual" ? t(m.stManual, { v })
+    : status === "error" ? t(m.stError)
+    : t(m.stIdle);
+  const busy = status === "checking" || status === "downloading";
+  const off = status === "disabled";
+  const details = [
+    t(m.versaoAtual, { v: state.currentVersion }),
+    state.lastCheckedAt ? t(m.verificadoEm, { t: new Date(state.lastCheckedAt).toLocaleString() }) : null,
+  ].filter(Boolean).join(" · ");
+
+  return (
+    <SettingsSection id="cfg-atualizacoes" title={t(m.atualizacoes)} description={t(m.atualizacoesDesc)}>
+      <div className="card divide-y divide-line">
+        <SettingRow
+          label={<span role="status">{statusText}</span>}
+          hint={<span className="tnum">{details}</span>}
+          side={
+            <>
+              {status === "downloaded" && (
+                <button className="btn" data-active="true" onClick={() => void updates.install()}>
+                  <RefreshCw className="size-4" aria-hidden />
+                  {t(m.reiniciarAtualizar)}
+                </button>
+              )}
+              {status === "manual" && version && (
+                <button className="btn" data-active="true" onClick={() => void updates.download()}>
+                  <Download className="size-4" aria-hidden />
+                  {t(m.baixarVersao, { v })}
+                </button>
+              )}
+              {!off && status !== "downloaded" && (
+                <button className="btn" disabled={busy} onClick={() => void updates.check()}>
+                  {busy ? t(m.stChecking) : t(m.verificar)}
+                </button>
+              )}
+            </>
+          }
+        >
+          {status === "downloading" && (
+            <div
+              className="h-1.5 w-full overflow-hidden rounded-full bg-raised"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={state.percent ?? 0}
+            >
+              <div className="h-full rounded-full bg-brand transition-[width] duration-300" style={{ width: `${state.percent ?? 0}%` }} />
+            </div>
+          )}
+          {status === "error" && state.error && <Notice tone="error">{state.error}</Notice>}
+        </SettingRow>
+        {state.manualReason && (
+          <div className="px-4 py-4 sm:px-5">
+            <Notice tone="warn">{state.manualReason === "linux-package" ? t(m.manualLinux) : t(m.manualMac)}</Notice>
+          </div>
+        )}
+        <SettingRow label={t(m.autoCheck)} hint={t(m.autoCheckDesc)}>
+          <Check2 checked={state.prefs.autoCheck} disabled={off} onChange={(value) => void updates.setPrefs({ autoCheck: value })}>
+            {t(m.autoCheck)}
+          </Check2>
+        </SettingRow>
+        <SettingRow label={t(m.beta)} hint={t(m.betaDesc)}>
+          <Check2 checked={state.prefs.beta} disabled={off} onChange={(value) => void updates.setPrefs({ beta: value })}>
+            {t(m.beta)}
+          </Check2>
+        </SettingRow>
+        <p className="px-4 py-3 text-xs leading-relaxed text-mute sm:px-5">{t(m.redeAtualizacoes)}</p>
+      </div>
+    </SettingsSection>
+  );
+}
+
+/** Configurações gerais do sistema (aparência, idioma, segurança, privacidade, atualizações e sobre). */
 export function SettingsView() {
   const t = useT();
   const [version, setVersion] = useState<string | null>(null);
@@ -524,6 +672,8 @@ export function SettingsView() {
       </SettingsSection>
 
       <PrivacyDataGroup />
+
+      <UpdatesGroup />
 
       <SettingsSection id="cfg-sobre" title={t(m.sobre)}>
         <div className="card flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">

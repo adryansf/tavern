@@ -152,6 +152,39 @@ export interface PrivacyBridge {
   update(choices: { analytics: boolean; diagnostics: boolean }): Promise<PrivacyTelemetryState | null>;
 }
 
+/** Estado da atualização do app (desktop; veja apps/desktop/src/updater.ts). */
+export type UpdateStatus = "disabled" | "idle" | "checking" | "up-to-date" | "downloading" | "downloaded" | "manual" | "error";
+
+export interface UpdatePrefs {
+  autoCheck: boolean;
+  beta: boolean;
+}
+
+export interface UpdateState {
+  status: UpdateStatus;
+  currentVersion: string;
+  version: string | null;
+  percent: number | null;
+  releaseUrl: string | null;
+  /** null = atualiza sozinho; senão, por que esta instalação só recebe o link para baixar. */
+  manualReason: "linux-package" | "mac-unsigned" | null;
+  error: string | null;
+  lastCheckedAt: number | null;
+  prefs: UpdatePrefs;
+}
+
+export interface UpdatesBridge {
+  get(): Promise<UpdateState | null>;
+  check(): Promise<UpdateState | null>;
+  /** "Reiniciar e atualizar" (ou abre a página da versão, se for para baixar manualmente). */
+  install(): Promise<boolean | null>;
+  download(): Promise<boolean | null>;
+  setPrefs(patch: Partial<UpdatePrefs>): Promise<UpdateState | null>;
+  onChange(cb: (state: UpdateState) => void): () => void;
+  /** O menu "Verificar atualizações…" pede para mostrar a parte de atualizações das configurações. */
+  onShow(cb: () => void): () => void;
+}
+
 export type NativeMenuItem =
   | { type: "separator" }
   | { type?: "normal" | "checkbox"; id: string; label: string; enabled?: boolean; checked?: boolean };
@@ -160,6 +193,7 @@ export interface TavernBridge {
   desktop: true;
   platform: string;
   privacy?: PrivacyBridge;
+  updates?: UpdatesBridge;
   subscribe(topic: string, cb: (msg: unknown) => void): () => void;
   /** Idioma do app (bandeja, menus e janelas do sistema seguem a interface). */
   setLang?(lang: "pt" | "en" | "es"): void;

@@ -41,6 +41,13 @@ electronFuses:
   onlyLoadAppFromAsar: true
   enableCookieEncryption: true
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+# Também gera resources/app-update.yml no aplicativo empacotado. Os comandos locais usam
+# --publish never; o CI anexa os artefatos ao GitHub Release numa etapa única.
+publish:
+  provider: github
+  owner: adryansf
+  repo: tavern
+  releaseType: release
 
 mac:
   target:

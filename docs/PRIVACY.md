@@ -1,8 +1,8 @@
 # Aviso de Privacidade do Tavern
 
-**Versão:** 1.1 · **Atualizado em:** 29 de novembro de 2026
+**Versão:** 1.2 · **Atualizado em:** 29 de novembro de 2026
 
-Este aviso explica o tratamento de dados feito pelo aplicativo desktop Tavern quando a pessoa habilita, de forma separada, estatísticas de uso ou relatórios de erros.
+Este aviso explica o tratamento de dados feito pelo aplicativo desktop Tavern quando a pessoa habilita, de forma separada, estatísticas de uso ou relatórios de erros, e o que a verificação de atualizações envia.
 
 ## Controlador e contato
 
@@ -19,6 +19,20 @@ O Tavern é destinado a **maiores de 18 anos**. Ele não é direcionado a crian�
 Tokens e credenciais das contas de jogos, dados de inventário, configurações, preferências e banco local do Tavern ficam no computador da pessoa. Esses dados não são enviados ao PostHog ou ao Sentry por esta funcionalidade de telemetria. O Tavern pode se conectar aos serviços de jogos e aos canais de notificação que a própria pessoa configurar; essas conexões são distintas da telemetria descrita aqui.
 
 No banco local, tokens, identificadores de dispositivo e segredos de notificação ficam cifrados com a senha-mestra. As páginas de jogo abertas dentro do app (contas no modo navegador e jogos adicionados pelo endereço) guardam login, cookies e armazenamento local no perfil de navegador do Tavern, como um navegador comum faria: os cookies são cifrados com a chave do sistema operacional, mas o armazenamento local de cada site (onde, por exemplo, o PokéIdle mantém a sessão) não passa pela senha-mestra. Quem tiver acesso à pasta de dados do Tavern nesta conta do computador consegue ler esse conteúdo.
+
+## Verificação de atualizações
+
+O app instalado procura versões novas nas [páginas de versões do Tavern no GitHub](https://github.com/adryansf/tavern/releases): pouco depois de abrir, depois a cada 6 horas e quando a pessoa clica em **Verificar atualizações**. Quando há versão nova, ela é baixada do servidor de arquivos do GitHub e instalada ao reiniciar o app. A finalidade é entregar correções e versões novas. Isto não é telemetria e não depende das opções de coleta abaixo.
+
+Esses pedidos vão para o **GitHub, Inc.** (github.com e os endereços de download dele) e levam, como qualquer acesso a um site:
+
+- o endereço IP da conexão;
+- o *user agent* do aplicativo, que informa a versão do Tavern, do Electron e o sistema operacional;
+- a versão procurada e o arquivo baixado (fazem parte do endereço pedido).
+
+Não vão junto identificador da instalação, contas, nick, credenciais nem dados do jogo, e o Tavern não usa token ou login do GitHub. O tratamento desses dados de conexão pelo GitHub segue a [declaração de privacidade do GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
+
+A verificação automática pode ser desligada em **Configurações → Atualizações**; o app então só procura quando a pessoa pede. Na mesma tela fica a opção **Receber versões beta** (desligada por padrão). Em instalações que não se atualizam sozinhas (Linux .deb e .tar.gz, macOS sem assinatura), o app só avisa que há versão nova e abre a página da versão no navegador do sistema. A versão de desenvolvimento (não instalada) não faz nenhuma verificação.
 
 ## Coleta opcional
 

@@ -16,6 +16,7 @@ import { PassView } from "@/components/PassView";
 import { PvpView } from "@/components/PvpView";
 import { SettingsView } from "@/components/SettingsView";
 import { PrivacyPrompt } from "@/components/PrivacyPrompt";
+import { UpdateBanner } from "@/components/UpdateBanner";
 import { SetupGuideModal } from "@/components/SetupGuideModal";
 import { ResourceMonitor } from "@/components/ResourceMonitor";
 import { SummaryBar } from "@/components/SummaryBar";
@@ -461,6 +462,17 @@ export default function App() {
     setTab(t);
   };
 
+  // "Verificar atualizações…" da bandeja ou do menu do macOS: abre as configurações na parte de atualizações.
+  useEffect(
+    () =>
+      window.tavern?.updates?.onShow(() => {
+        location.hash = "config";
+        setTab("config");
+        window.setTimeout(() => document.getElementById("cfg-atualizacoes")?.scrollIntoView({ block: "start" }), 50);
+      }),
+    [],
+  );
+
   const [moreOpen, setMoreOpen] = useState(false);
   useHideDeckViews(moreOpen);
   const onboarding = useOnboardingState();
@@ -566,6 +578,7 @@ export default function App() {
           </nav>
         </LayoutGroup>
         <div className="flex flex-col gap-2 border-t border-line px-4 py-3 rail:items-center rail:px-2">
+          <UpdateBanner />
           <ConnectionIndicator />
           {!browserOnly && <p className="text-xs text-mute rail:hidden">
             <span className="tnum font-semibold text-fg">

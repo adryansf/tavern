@@ -163,6 +163,7 @@ function createElectronMock(opts: {
     MessageChannelMain: MockMessageChannelMain,
     nativeImage: { createFromPath: vi.fn(() => ({ isEmpty: () => true })), createEmpty: vi.fn(() => ({})) },
     shell: { openExternal: vi.fn() },
+    autoUpdater: new EventEmitter(), // autoUpdater nativo (só o evento before-quit-for-update é usado)
     ipcMain,
     protocol: {
       registerSchemesAsPrivileged: vi.fn(),
