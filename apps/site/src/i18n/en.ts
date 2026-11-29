@@ -17,6 +17,8 @@ export const en: Dict = {
     languagePt: 'Português',
     languageEn: 'English',
     menu: 'Menu',
+    openMenu: 'Open menu',
+    closeMenu: 'Close menu',
     github: 'Tavern on GitHub',
     discord: 'Tavern Discord',
   },

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { dict, type Lang } from '../i18n'
 import { analytics } from '../privacy/analytics'
 import { LINKS } from '../config'
@@ -24,16 +25,34 @@ export function Header({ lang, path = pagePath('home', lang) }: { lang: Lang; pa
   const home = pagePath('home', lang)
   const anchorBase = path === home ? '' : hrefFor(home)
   const other: Lang = lang === 'pt' ? 'en' : 'pt'
+  // Menu recolhível no celular. No desktop o CSS mostra a navegação sempre e esconde o botão.
+  const [open, setOpen] = useState(false)
+  const headerRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    const onPointer = (e: PointerEvent) => {
+      if (!headerRef.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPointer)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onPointer)
+    }
+  }, [open])
   return (
-    <header className="site-header">
+    <header className="site-header" ref={headerRef}>
       <div className="wrap site-header__inner">
         <a className="brand" href={hrefFor(home)}>
           <Emblem size={30} />
           <Wordmark height={17} alt="Tavern" />
         </a>
-        <nav className="site-nav" aria-label={t.menu}>
+        <nav id="site-nav" className={open ? 'site-nav is-open' : 'site-nav'} aria-label={t.menu}>
           {ANCHORS.map(([id, key]) => (
-            <a key={id} href={`${anchorBase}#${id}`}>
+            <a key={id} href={`${anchorBase}#${id}`} onClick={() => setOpen(false)}>
               {t[key]}
             </a>
           ))}
@@ -72,6 +91,22 @@ export function Header({ lang, path = pagePath('home', lang) }: { lang: Lang; pa
         >
           {other === 'pt' ? 'PT' : 'EN'}
         </a>
+        <button
+          type="button"
+          className="menu-toggle"
+          aria-expanded={open}
+          aria-controls="site-nav"
+          aria-label={open ? t.closeMenu : t.openMenu}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+            {open ? (
+              <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            ) : (
+              <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            )}
+          </svg>
+        </button>
       </div>
     </header>
   )

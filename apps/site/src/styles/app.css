@@ -259,18 +259,78 @@ a:hover {
   letter-spacing: 0.04em;
 }
 
-@media (max-width: 44rem) {
+.menu-toggle {
+  display: none;
+}
+
+/* Celular e tablet: a navegação vira um painel recolhível abaixo do cabeçalho; ícones e idioma ficam na barra.
+   O limite é a largura em que menu, ícones e idioma deixam de caber numa linha. */
+@media (max-width: 58rem) {
+  .site-header__inner {
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+  }
+
+  .menu-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-right: -0.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--cream);
+    cursor: pointer;
+  }
+
+  .menu-toggle[aria-expanded='true'] {
+    color: var(--gold-hi);
+  }
+
   .site-nav {
-    order: 3;
-    width: 100%;
-    justify-content: space-between;
-    gap: 0.25rem 0.6rem;
-    padding-top: 0.25rem;
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    gap: 0;
+    padding: 0.25rem 1rem 0.75rem;
+    background: var(--bg-edge);
+    border-bottom: 1px solid var(--rule-strong);
+    box-shadow: 0 1.5rem 2rem -1rem rgb(0 0 0 / 0.6);
+  }
+
+  .site-nav.is-open {
+    display: flex;
   }
 
   .site-nav a {
-    font-size: 0.875rem;
-    padding-block: 0.35rem;
+    padding-block: 0.85rem;
+    font-size: 1.0625rem;
+    border-top: 1px solid var(--rule);
+  }
+
+  .site-nav a:first-child {
+    border-top: 0;
+  }
+
+  .icon-link {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .lang-switch {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    margin-left: 0.25rem;
+  }
+
+  .brand img:last-child {
+    height: 15px;
+    width: auto;
   }
 }
 
@@ -1283,4 +1343,75 @@ a:hover {
 /* Capturas clicáveis: o filete acende ao passar o mouse, antes do zoom. */
 .shot-btn:hover .shot {
   border-color: var(--gold);
+}
+
+/* ---------------------------------------------------------------- celular */
+
+@media (max-width: 44rem) {
+  /* Cabeçalho de uma linha só: a rolagem para âncoras precisa de menos folga. */
+  html {
+    scroll-padding-top: 4.25rem;
+  }
+
+  /* Áreas de toque de pelo menos ~44px nos links soltos em texto. */
+  .hero__meta a,
+  .site-footer__links a {
+    display: inline-block;
+    padding-block: 0.6rem;
+  }
+
+  .hero__meta,
+  .site-footer__links {
+    row-gap: 0;
+  }
+}
+
+/* Botões principais do hero ocupam a largura toda no celular. */
+@media (max-width: 30rem) {
+  .hero__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hero__actions .btn {
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+/* Zoom no celular: tela cheia, imagem maior que a tela e rolável (também dá para usar o gesto de pinça). */
+@media (max-width: 40rem) {
+  .lightbox {
+    width: 100vw;
+    height: 100dvh;
+    max-width: 100vw;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .lightbox__img {
+    max-width: none;
+    max-height: none;
+    width: 1100px;
+    height: auto;
+    margin-block: max(0px, calc((100dvh - 1100px * 900 / 1440) / 2));
+    border-radius: 0;
+  }
+
+  .lightbox__close {
+    position: fixed;
+    top: max(0.5rem, env(safe-area-inset-top));
+    right: 0.5rem;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
+/* Avisos fixos respeitam a barra de gestos do iPhone. */
+.bottom-dock {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }

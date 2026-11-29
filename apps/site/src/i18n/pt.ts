@@ -15,6 +15,8 @@ export const pt = {
     languagePt: 'Português',
     languageEn: 'English',
     menu: 'Menu',
+    openMenu: 'Abrir menu',
+    closeMenu: 'Fechar menu',
     github: 'Tavern no GitHub',
     discord: 'Discord do Tavern',
   },
