@@ -1,0 +1,40 @@
+{
+  "name": "@tavern/desktop",
+  "productName": "Tavern",
+  "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "description": "Tavern — central dos seus jogos de navegador e idle: várias contas, abas com sessão própria e automação opcional",
+  "main": "dist/main.cjs",
+  "desktopName": "tavern.desktop",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "bundle": "node build.mjs",
+    "dev:ui": "pnpm --filter @tavern/ui dev",
+    "dev": "pnpm --filter @tavern/ui build && node build.mjs && electron .",
+    "icons": "node scripts/gen-icons.mjs",
+    "build": "pnpm --filter @tavern/ui build && node build.mjs --prod && electron-builder --config electron-builder.yml --publish never",
+    "dist:mac": "pnpm --filter @tavern/ui build && node build.mjs --prod && electron-builder --config electron-builder.yml --mac --publish never",
+    "dist:win": "pnpm --filter @tavern/ui build && node build.mjs --prod && electron-builder --config electron-builder.yml --win --publish never",
+    "dist:linux": "pnpm --filter @tavern/ui build && node build.mjs --prod && electron-builder --config electron-builder.yml --linux --publish never",
+    "pack": "pnpm --filter @tavern/ui build && node build.mjs --prod && electron-builder --config electron-builder.yml --dir --publish never",
+    "smoke": "node build.mjs && node scripts/smoke-core.cjs"
+  },
+  "devDependencies": {
+    "@tavern/core": "workspace:*",
+    "@tavern/host": "workspace:*",
+    "@tavern/pokeidle": "workspace:*",
+    "electron": "^45.4.1",
+    "electron-builder": "^26.0.0",
+    "esbuild": "^0.25.12"
+  },
+  "author": {
+    "name": "Adryan Freitas"
+  },
+  "homepage": "https://github.com/adryansf/tavern",
+  "dependencies": {
+    "@sentry/electron": "^8.5.0",
+    "posthog-node": "^6.2.0"
+  }
+}

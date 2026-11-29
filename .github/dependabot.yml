@@ -1,0 +1,7 @@
+# Mantém as GitHub Actions (fixadas por SHA nos workflows) atualizadas.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

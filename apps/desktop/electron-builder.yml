@@ -1,0 +1,122 @@
+# Empacotamento do Tavern para macOS, Windows e Linux.
+# Ícones e imagens dos instaladores ficam em build/ e são gerados por `pnpm --filter @tavern/desktop icons`.
+#
+#   pnpm --filter @tavern/desktop dist:mac     → .dmg + .zip (Apple Silicon e Intel)
+#   pnpm --filter @tavern/desktop dist:win     → instalador .exe (x64 e ARM64)
+#   pnpm --filter @tavern/desktop dist:linux   → .AppImage, .deb e .tar.gz (x64 e ARM64)
+#
+# Assinatura (opcional, por variáveis de ambiente; sem elas o build sai sem assinatura):
+#   macOS:   CSC_LINK + CSC_KEY_PASSWORD (certificado Developer ID) e, para notarizar,
+#            APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID
+#   Windows: WIN_CSC_LINK + WIN_CSC_KEY_PASSWORD
+appId: app.tavern.desktop
+productName: Tavern
+copyright: Copyright © 2026 Adryan Freitas
+# O package.json do workspace se chama "@tavern/desktop"; no app empacotado o nome vira "tavern" (pacote .deb, pastas).
+extraMetadata:
+  name: tavern
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - package.json
+asar: true
+# Licença do Tavern (GPL-3.0) e avisos dos pacotes de terceiros embutidos, ao lado do executável (gerados pelo
+# build.mjs). O electron-builder já acrescenta LICENSE.electron.txt e LICENSES.chromium.html.
+extraFiles:
+  - from: dist/LICENSE.txt
+    to: LICENSE.txt
+  - from: dist/THIRD_PARTY_NOTICES.txt
+    to: THIRD_PARTY_NOTICES.txt
+# Electron Fuses (https://github.com/electron/fuses): desliga os jeitos de rodar outro código com o binário do app.
+#   runAsNode / NODE_OPTIONS / --inspect: o executável assinado não vira um Node genérico nem aceita depurador.
+#   onlyLoadAppFromAsar + integridade do asar: só carrega o app.asar empacotado (validado no macOS e Windows).
+#   enableCookieEncryption: cookies das sessões dos jogos cifrados em disco com a chave do sistema.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  enableCookieEncryption: true
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  icon: build/icon.icns
+  category: public.app-category.games
+  minimumSystemVersion: "12.0"
+  darkModeSupport: true
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+dmg:
+  title: ${productName} ${version}
+  background: build/background.png
+  icon: build/icon.icns
+  iconSize: 96
+  window:
+    width: 540
+    height: 380
+  contents:
+    - x: 140
+      y: 170
+    - x: 400
+      y: 170
+      type: link
+      path: /Applications
+
+win:
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+  icon: build/icon.ico
+  executableName: Tavern
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  installerSidebar: build/installerSidebar.bmp
+  uninstallerSidebar: build/uninstallerSidebar.bmp
+  installerHeader: build/installerHeader.bmp
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Tavern
+  uninstallDisplayName: Tavern
+  installerLanguages: [pt_BR, en_US, es_ES]
+  multiLanguageInstaller: true
+  # Desinstalar não apaga o cofre nem as contas (ficam em %APPDATA%\Tavern).
+  deleteAppDataOnUninstall: false
+
+linux:
+  target:
+    - target: AppImage
+      arch: [x64, arm64]
+    - target: deb
+      arch: [x64, arm64]
+    - target: tar.gz
+      arch: [x64, arm64]
+  icon: build/icons
+  category: Game
+  executableName: tavern
+  syncDesktopName: true
+  synopsis: Central dos seus jogos de navegador e idle
+  description: Várias contas lado a lado, abas de navegador com sessão própria e automação opcional para jogos idle.
+  maintainer: Adryan Freitas
+  desktop:
+    entry:
+      Name: Tavern
+      Comment[en]: Several game accounts side by side, browser tabs with their own session and optional automation for idle games.
+      Comment[es]: Varias cuentas lado a lado, pestañas de navegador con sesión propia y automatización opcional para juegos idle.
+      Keywords: games;idle;browser;jogos;
+deb:
+  packageName: tavern

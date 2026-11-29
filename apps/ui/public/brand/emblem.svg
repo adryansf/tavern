@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="60 22 392 472" width="392" height="472" fill="none">
+  <defs>
+    <linearGradient id="em-stone" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#27221D"/><stop offset="55%" stop-color="#1B1714"/><stop offset="100%" stop-color="#12100E"/>
+    </linearGradient>
+    <linearGradient id="em-bronze" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D9AB60"/><stop offset="48%" stop-color="#8C622B"/><stop offset="100%" stop-color="#593A15"/>
+    </linearGradient>
+    <linearGradient id="em-gold" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#F8DC94"/><stop offset="46%" stop-color="#CE9849"/><stop offset="84%" stop-color="#9A6626"/><stop offset="100%" stop-color="#764B1B"/>
+    </linearGradient>
+    <linearGradient id="em-edge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF5D4" stop-opacity=".9"/><stop offset="50%" stop-color="#E3B363" stop-opacity=".4"/><stop offset="100%" stop-color="#4A2B0A" stop-opacity=".3"/>
+    </linearGradient>
+    <linearGradient id="em-wgold" x1="0" y1="98" x2="0" y2="222" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAE09B"/><stop offset="46%" stop-color="#CE9849"/><stop offset="84%" stop-color="#9A6626"/><stop offset="100%" stop-color="#744A19"/>
+    </linearGradient>
+    <linearGradient id="em-wedge" x1="0" y1="98" x2="0" y2="222" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF6D6" stop-opacity=".72"/><stop offset="50%" stop-color="#E0AE5B" stop-opacity=".18"/><stop offset="100%" stop-color="#4A2B0A" stop-opacity=".35"/>
+    </linearGradient>
+    <filter id="em-shadow" x="-16%" y="-14%" width="132%" height="136%"><feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#080706" flood-opacity=".6"/></filter>
+  </defs>
+  <g filter="url(#em-shadow)">
+    <path d="M256 36 L432 256 L256 476 L80 256 Z" fill="url(#em-stone)" stroke="url(#em-bronze)" stroke-width="11" stroke-linejoin="miter"/>
+    <path d="M256 61 L412 256 L256 451 L100 256 Z" stroke="#B68542" stroke-opacity=".32" stroke-width="2.5" fill="none"/>
+    <path d="M76 96 H436 L420 174 L380 154 H296 V330 L320 354 L256 434 L192 354 L216 330 V154 H132 L92 174 Z" fill="#161310" stroke="#161310" stroke-width="12" stroke-linejoin="miter" stroke-miterlimit="3"/>
+    <path d="M76 96 H436 L420 174 L380 154 H296 V330 L320 354 L256 434 L192 354 L216 330 V154 H132 L92 174 Z" fill="url(#em-gold)"/>
+    <path d="M76 96 H436 L420 110 H92 Z" fill="#FFF3CC" fill-opacity=".62"/>
+    <path d="M76 96 L92 110 L102 154 L92 174 Z" fill="#FCE7AE" fill-opacity=".34"/>
+    <path d="M216 154 L230 140 V335.5 L210 355.5 L192 354 L216 330 Z" fill="#FCE7AE" fill-opacity=".28"/>
+    <path d="M436 96 L420 174 L410 154 L420 110 Z" fill="#4D2D0B" fill-opacity=".44"/>
+    <path d="M92 174 L102 154 L130 140 H230 L216 154 H132 Z" fill="#52300C" fill-opacity=".42"/>
+    <path d="M420 174 L380 154 H296 L282 140 H382 L410 154 Z" fill="#4A2A0A" fill-opacity=".48"/>
+    <path d="M296 154 L282 140 V335.5 L302 355.5 L256 413 V434 L320 354 L296 330 Z" fill="#4A2A0A" fill-opacity=".46"/>
+    <path d="M192 354 L210 355.5 L256 413 V434 Z" fill="#5C3610" fill-opacity=".28"/>
+    <path d="M92 110 H420 L410 154 L382 140 H282 V335.5 L302 355.5 L256 413 L210 355.5 L230 335.5 V140 H130 L102 154 Z" stroke="url(#em-edge)" stroke-width="2.5" stroke-linejoin="miter" fill="none"/>
+    <path d="M256 107 L272 125 L256 143 L240 125 Z" fill="#161310"/>
+    <path d="M240 125 L256 143 L272 125" stroke="#FFF0C2" stroke-opacity=".48" stroke-width="2" fill="none"/></g>
+</svg>
