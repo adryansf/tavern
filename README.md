@@ -77,10 +77,18 @@ Baixe o instalador da sua plataforma na página de **Releases** do repositório:
 | macOS 12+ (Apple Silicon e Intel) | `.dmg` |
 | Linux (x64 e ARM64) | `.AppImage`, `.deb` ou `.tar.gz` |
 
-Enquanto os instaladores não forem assinados, o Windows e o macOS mostram um aviso na primeira abertura.
+Enquanto os instaladores não forem assinados, o Windows e o macOS mostram um aviso na primeira abertura:
+
+- **Windows (SmartScreen):** clique em **Mais informações** → **Executar assim mesmo**.
+- **macOS (Gatekeeper):** abra pelo Finder com **Control + clique → Abrir**, ou libere em **Ajustes do Sistema → Privacidade e Segurança**.
 
 Os dados do app ficam na pasta de dados do usuário: `%APPDATA%\Tavern`, `~/Library/Application Support/Tavern` ou
 `~/.config/Tavern`.
+
+## Releases
+
+Para quem mantém o projeto: o procedimento de versionamento, pré-releases, segredos e reversão está em
+[docs/RELEASING.md](docs/RELEASING.md).
 
 ## Idiomas
 
@@ -119,12 +127,12 @@ docs/           arquitetura, i18n, telemetria, privacidade e termos
 | Linux | `pnpm --filter @tavern/desktop dist:linux` | `.AppImage`, `.deb` e `.tar.gz` |
 
 Cada sistema empacota melhor na própria plataforma (o `.dmg` só sai no macOS). Ao publicar uma tag `v*`, o workflow
-`.github/workflows/release.yml` gera os três em paralelo e cria um rascunho de release. A assinatura é opcional e vem
-dos segredos do repositório (veja o cabeçalho de `apps/desktop/electron-builder.yml`).
+`.github/workflows/release.yml` gera os três em paralelo e publica a release com os metadados de atualização. A
+assinatura é opcional e vem dos segredos do repositório (veja o cabeçalho de `apps/desktop/electron-builder.yml`).
 
 ### Telemetria nos builds
 
-As chaves do PostHog e do Sentry vêm das *variables* do repositório no CI, ou do `.env.local` (modelo em
+As chaves do PostHog e do Sentry vêm dos *secrets* do repositório no CI, ou do `.env.local` (modelo em
 `.env.example`) em builds locais. Sem as chaves, as opções ficam indisponíveis no app. Passo a passo em
 [docs/TELEMETRY_SETUP.md](docs/TELEMETRY_SETUP.md).
 
