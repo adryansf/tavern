@@ -3,6 +3,7 @@ import { Community } from './Community'
 import { Download } from './Download'
 import { Features } from './Features'
 import { Footer } from './Footer'
+import { Games } from './Games'
 import { Header } from './Header'
 import { Hero } from './Hero'
 import { LanguageBanner } from './LanguageBanner'
@@ -17,6 +18,7 @@ export function HomePage({ lang }: { lang: Lang }) {
       <main>
         <Hero lang={lang} />
         <Features lang={lang} />
+        <Games lang={lang} />
         <Privacy lang={lang} />
         <Download lang={lang} />
         <Community lang={lang} />

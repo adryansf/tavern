@@ -4,6 +4,7 @@ import fixture from './fixtures/release-v0.1.1.json'
 import { toReleaseInfo, type ReleaseInfo } from '../src/release/classify.ts'
 import { LINKS } from '../src/config.ts'
 import { HomePage } from '../src/components/HomePage.tsx'
+import { AUTOMATED_GAMES } from '../src/games.ts'
 import { LanguageBanner } from '../src/components/LanguageBanner.tsx'
 import { langFromPath } from '../src/i18n/index.ts'
 
@@ -21,7 +22,7 @@ beforeEach(() => {
 test.each(['pt', 'en'] as const)('home %s tem todos os links externos e seções', (lang) => {
   const html = renderToString(<HomePage lang={lang} />)
   for (const url of Object.values(LINKS)) expect(html).toContain(url.replace(/&/g, '&amp;'))
-  for (const id of ['recursos', 'download', 'comunidade', 'apoie']) expect(html).toContain(`id="${id}"`)
+  for (const id of ['recursos', 'jogos', 'download', 'comunidade', 'apoie']) expect(html).toContain(`id="${id}"`)
   expect(html).toContain('0.1.1')
   expect(html).not.toMatch(/fonts\.googleapis|cdn\./)
 })
@@ -81,4 +82,18 @@ test('"outros sistemas" fica na linha de baixo do hero, não colado ao botão de
   expect(meta).toContain('<a href="#download">Outros sistemas e formatos</a>')
   const actions = html.match(/<div class="hero__actions">([\s\S]*?)<\/div>/)?.[1] ?? ''
   expect(actions).not.toContain('Outros sistemas')
+})
+
+test.each(['pt', 'en'] as const)('seção de jogos (%s): uma entrada por jogo e convite para pedir o próximo no Discord', (lang) => {
+  const html = renderToString(<HomePage lang={lang} />)
+  const section = html.match(/<section id="jogos"[\s\S]*?<\/section>/)?.[0] ?? ''
+  expect(section.match(/<li class="game">/g)).toHaveLength(AUTOMATED_GAMES.length)
+  for (const game of AUTOMATED_GAMES) expect(section).toContain(`>${game.name}</h3>`)
+  expect(section).toContain(`href="${LINKS.discord}"`)
+  // As capturas da automação ficam só aqui, não repetidas em Recursos.
+  const features = html.match(/<section id="recursos"[\s\S]*?<\/section>/)?.[0] ?? ''
+  for (const shot of AUTOMATED_GAMES.flatMap((g) => g.shots)) {
+    expect(section).toContain(`/images/${shot.name}.png`)
+    expect(features).not.toContain(`/images/${shot.name}.png`)
+  }
 })

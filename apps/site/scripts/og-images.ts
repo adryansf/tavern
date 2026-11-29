@@ -50,8 +50,8 @@ function scene(lang: Lang): string {
     lines.map((line, i) => `<tspan x="${textX}" y="${top + i * step}">${escapeXml(line)}</tspan>`).join('')
   const title = wrap(t.hero.title, 21)
   const titleTop = 290
-  // Uma frase por linha.
-  const subtitle = t.hero.subtitle.split(/(?<=\.)\s+/).flatMap((sentence) => wrap(sentence, 38))
+  // Subtítulo corrido, no máximo duas linhas, para não encostar no endereço.
+  const subtitle = wrap(t.hero.subtitle, 42)
   const subtitleTop = titleTop + (title.length - 1) * titleSize * 1.15 + 58
   // Emblema no quadro de 512 (conteúdo em y 22–494) e wordmark (x 322–1148, y 96–224), com sombras à parte:
   // filtro sobre gradiente cria degraus no resvg.

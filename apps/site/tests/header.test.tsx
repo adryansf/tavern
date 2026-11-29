@@ -12,3 +12,13 @@ test.each([
   expect(html).toContain(`href="${LINKS.discord}" aria-label="${discord}"`)
   expect(html.match(/<svg [^>]*aria-hidden="true"/g)).toHaveLength(2)
 })
+
+test.each([
+  ['pt', 'Jogos'],
+  ['en', 'Games'],
+] as const)('cabeçalho %s leva às seções da home, incluindo a de jogos', (lang, games) => {
+  const html = renderToString(<Header lang={lang} />)
+  const anchors = [...html.matchAll(/<a href="#([a-z]+)">/g)].map((m) => m[1])
+  expect(anchors).toEqual(['recursos', 'jogos', 'download', 'comunidade', 'apoie'])
+  expect(html).toContain(`<a href="#jogos">${games}</a>`)
+})

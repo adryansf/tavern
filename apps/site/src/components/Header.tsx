@@ -12,6 +12,7 @@ const DISCORD_PATH =
 
 const ANCHORS = [
   ['recursos', 'features'],
+  ['jogos', 'games'],
   ['download', 'download'],
   ['comunidade', 'community'],
   ['apoie', 'support'],

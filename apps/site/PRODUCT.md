@@ -13,7 +13,7 @@ web
 ## Users
 
 - **Jogadores de jogos de navegador e idle** que chegam por posts em redes sociais ou pelo Google, em português ou
-  em inglês, quase sempre sem conhecer o projeto. Muitos jogam o PokéIdle com mais de uma conta.
+  em inglês, quase sempre sem conhecer o projeto. Muitos jogam com mais de uma conta.
 - Situação típica: abriram um link no celular ou no computador e decidem em segundos se aquilo é sério, seguro e
   serve para eles.
 - Trabalho, em ordem: entender o que é o Tavern → baixar o instalador certo para o sistema → entrar no Discord
@@ -27,10 +27,17 @@ sistema ou a arquitetura, e encontra a comunidade.
 
 ## Positioning
 
-- Até 4 contas lado a lado, cada uma com login isolado, num painel desktop — o motivo principal de existir.
-- Automação opcional do PokéIdle, sempre desligada até a pessoa ativar em cada conta.
-- Qualquer jogo de navegador entra pelo endereço (sem automação).
-- Gratuito de verdade (sem plano pago nem recurso bloqueado), código aberto, dados só no computador.
+O assunto do site é o **Tavern**, não um jogo específico.
+
+- Jogos de navegador e idle num só lugar, num app desktop.
+- Até 4 contas lado a lado, cada uma com perfil e login isolados — o motivo principal de existir.
+- Qualquer jogo de navegador entra pelo endereço.
+- Alertas no Discord e no Telegram; cofre local criptografado; telemetria só com permissão.
+- Gratuito de verdade (sem plano pago nem recurso bloqueado) e código aberto.
+- Automação opcional em alguns jogos (hoje só o PokéIdle), sempre desligada até a pessoa ativar em cada conta. Os
+  detalhes de cada jogo ficam na seção "Jogos com automação", que é uma lista feita para crescer com os pedidos e
+  enquetes da comunidade no Discord. Hero, Recursos, Privacidade, meta description e imagem de prévia falam do
+  Tavern.
 
 ## Operating Context
 
@@ -58,8 +65,10 @@ sistema ou a arquitetura, e encontra a comunidade.
 
 ## Evidence on Hand
 
-- Capturas reais do modo de demonstração (contas e dados fictícios) em `docs/images`: `contas`, `navegador`, `mapa`,
-  `pvp`, `mercado`, `colecao` (1440×900).
+- Capturas reais do modo de demonstração (contas e dados fictícios) em `docs/images` (1440×900): `contas` e
+  `navegador` mostram o Tavern; `mapa`, `pvp`, `mercado` e `colecao` são da automação do PokéIdle e só aparecem na
+  seção de jogos.
+- Jogos com automação: `apps/site/src/games.ts` (um jogo novo = uma entrada nova).
 - Versão e arquivos da última release, lidos da API do GitHub no build.
 - Não existem e não devem ser inventados: depoimentos, número de usuários ou downloads, avaliações, imprensa,
   capturas de outros jogos além do PokéIdle, vídeo.

@@ -2,11 +2,12 @@ export const pt = {
   meta: {
     title: 'Tavern — jogos de navegador e idle num só lugar',
     description:
-      'Central desktop dos seus jogos de navegador e idle: várias contas lado a lado, cada uma com seu login, e automação opcional do PokéIdle. Grátis e open source.',
+      'Central desktop dos seus jogos de navegador e idle: até 4 contas lado a lado com logins isolados, qualquer jogo pelo endereço e alertas no Discord. Grátis.',
     ogAlt: 'Tavern, central desktop de jogos de navegador e idle',
   },
   nav: {
     features: 'Recursos',
+    games: 'Jogos',
     download: 'Download',
     community: 'Comunidade',
     support: 'Apoie',
@@ -29,34 +30,37 @@ export const pt = {
   },
   hero: {
     title: 'Seus jogos de navegador e idle num só lugar',
-    subtitle: 'Várias contas lado a lado. Grátis e open source.',
+    subtitle: 'Até 4 contas lado a lado, cada uma com seu login. Grátis e open source.',
     version: 'Versão {version}',
     github: 'Ver no GitHub',
-    screenshotAlt: 'Painel de contas do Tavern com quatro contas do PokéIdle',
+    screenshotAlt: 'Painel de contas do Tavern com quatro contas abertas',
     demoNote: 'Capturas do modo de demonstração, com contas e dados fictícios.',
   },
   features: {
-    title: 'Recursos',
+    title: 'Feito para quem joga com várias contas',
     accounts: {
       title: 'Várias contas, lado a lado',
-      body: 'Até 4 contas do PokéIdle com perfis isolados, em grade 2×2, colunas, linhas ou foco. Cada conta escolhe como se conecta: pelo navegador (o jogo de verdade, numa janela embutida) ou por conexão direta, sem janela e com poucos MB por conta.',
-      imageAlt: 'Navegador com quatro contas lado a lado',
-    },
-    automation: {
-      title: 'Automação do PokéIdle (opcional)',
-      body: 'Hunt, captura, loja, rotinas, coleção, passe de batalha e PVP. A automação começa sempre desligada e só age depois que você a ativa em cada conta.',
-      mapAlt: 'Mapa com as melhores hunts para o Pokémon da conta',
-      pvpAlt: 'Painel de PVP com rank e fila de cada conta',
-      marketAlt: 'Mercado com menor preço, média de 7 dias e desconto',
-      collectionAlt: 'Critérios da coleção automática',
+      body: 'Até 4 contas do mesmo jogo, cada uma com perfil e login isolados, em grade 2×2, colunas, linhas ou foco. Zoom, som e janela destacável por conta.',
+      imageAlt: 'Navegador do Tavern com quatro contas lado a lado',
     },
     otherGames: {
-      title: 'Outros jogos de navegador',
-      body: 'Adicione qualquer jogo pelo endereço. Ele ganha o mesmo painel de até 4 contas lado a lado, cada uma com sessão própria. Esses jogos não têm automação.',
+      title: 'Qualquer jogo pelo endereço',
+      body: 'Cole o endereço de um jogo de navegador. Ele entra no seletor de jogos com o ícone do site e ganha o mesmo painel de até 4 contas, cada uma com sessão própria.',
     },
     notifications: {
       title: 'Alertas no Discord e no Telegram',
-      body: 'Avisos de capturas raras, compras, quedas de conexão e relatório diário no Discord e no Telegram.',
+      body: 'Avisos de capturas raras, compras, quedas de conexão e relatório diário, no Discord e no Telegram.',
+    },
+  },
+  games: {
+    title: 'Jogos com automação',
+    intro:
+      'Em alguns jogos o Tavern também cuida das tarefas repetitivas. A automação é opcional: começa sempre desligada e só age depois que você a ativa em cada conta.',
+    automates: 'O que é automatizado',
+    more: {
+      title: 'Qual jogo vem depois?',
+      body: 'A lista cresce com a comunidade. Peça um jogo e vote nas enquetes do Discord.',
+      cta: 'Pedir um jogo no Discord',
     },
   },
   privacy: {
@@ -137,9 +141,9 @@ export const pt = {
   support: {
     title: 'Apoie o projeto',
     intro: 'O Tavern é e continua gratuito, sem plano pago nem recurso bloqueado. Se quiser ajudar, apoie com o valor que preferir.',
-    kofi: { title: '☕ Ko-fi', body: 'Cartão ou PayPal.', cta: 'Apoiar no Ko-fi' },
+    kofi: { title: 'Ko-fi', body: 'Cartão ou PayPal.', cta: 'Apoiar no Ko-fi' },
     livepix: {
-      title: '💠 LivePix',
+      title: 'LivePix',
       body: 'Pagamento por Pix.',
       single: 'Apoio único',
       monthly: 'Apoio mensal',
