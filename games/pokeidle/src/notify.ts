@@ -45,6 +45,70 @@ export const GOLD = 0xf1c40f;
 export const BLUE = 0x3498db;
 export const TELEGRAM_API_BASE = "https://api.telegram.org";
 
+/** Limites de embed do Discord: passar de qualquer um faz o webhook responder 400 e a mensagem some só lá. */
+export const DISCORD_LIMITS = { title: 256, description: 4096, fieldName: 256, fieldValue: 1024, fields: 25, total: 6000 };
+/** Limite de texto de uma mensagem do Telegram. */
+export const TELEGRAM_MAX_TEXT = 4096;
+
+function clip(text: unknown, max: number): string {
+  const s = String(text ?? "");
+  return s.length > max ? s.slice(0, max - 1) + "…" : s;
+}
+
+/**
+ * Embed dentro das regras do Discord: campos com nome/valor vazios viram "—" (vazio dá 400), textos cortados no limite,
+ * no máximo 25 campos e 6000 caracteres no total, descrição vazia omitida e thumbnail só com URL http(s).
+ */
+export function discordSafeEmbed(embed: Dict): Dict {
+  const L = DISCORD_LIMITS;
+  const out: Dict = { ...embed };
+  let budget = L.total;
+  const take = (text: unknown, max: number): string => {
+    const v = clip(text, Math.max(1, Math.min(max, budget)));
+    budget -= v.length;
+    return v;
+  };
+  const title = String(embed.title ?? "").trim();
+  if (title) out.title = take(title, L.title);
+  else delete out.title;
+  const desc = String(embed.description ?? "").trim();
+  if (desc && budget > 0) out.description = take(desc, L.description);
+  else delete out.description;
+  if (Array.isArray(embed.fields) && embed.fields.length > 0) {
+    const fields: Dict[] = [];
+    for (const f of embed.fields.slice(0, L.fields)) {
+      if (budget < 2) break;
+      const name = take(String(f?.name ?? "").trim() || "—", L.fieldName);
+      const value = take(String(f?.value ?? "").trim() || "—", L.fieldValue);
+      fields.push({ name, value, inline: Boolean(f?.inline) });
+    }
+    out.fields = fields;
+  } else {
+    delete out.fields;
+  }
+  const thumb = out.thumbnail?.url;
+  if (thumb !== undefined) {
+    try {
+      const u = new URL(String(thumb));
+      if (u.protocol === "http:" || u.protocol === "https:") out.thumbnail = { url: u.toString() };
+      else delete out.thumbnail;
+    } catch {
+      delete out.thumbnail;
+    }
+  }
+  return out;
+}
+
+/** Resumo curto da resposta de erro de um gateway, para o log (sem segredos: só o corpo da resposta). */
+function errorSnippet(r: { text: () => string }): string {
+  try {
+    const t = r.text().replace(/\s+/g, " ").trim();
+    return t ? `: ${t.slice(0, 200)}` : "";
+  } catch {
+    return "";
+  }
+}
+
 
 export function fmtDuration(seconds: number): string {
   const s = Math.trunc(Math.max(seconds, 0));
@@ -90,7 +154,22 @@ export function embedToTelegramHtml(embed: Dict): string {
       }
     }
   }
-  return lines.join("\n").trim();
+  const text = lines.join("\n").trim();
+  // Corta no limite sem quebrar uma tag/entidade no meio: se o corte cair dentro de uma, volta para antes dela.
+  if (text.length <= TELEGRAM_MAX_TEXT) return text;
+  let cut = text.slice(0, TELEGRAM_MAX_TEXT - 64); // folga para fechar tags abertas e o "…"
+  const lt = cut.lastIndexOf("<");
+  if (lt > cut.lastIndexOf(">")) cut = cut.slice(0, lt);
+  const amp = cut.lastIndexOf("&");
+  if (amp > cut.lastIndexOf(";")) cut = cut.slice(0, amp);
+  return _closeTgTags(cut) + "…";
+}
+
+/** Fecha <b> aberto que sobrou depois de cortar a mensagem do Telegram (HTML inválido = 400). */
+function _closeTgTags(html: string): string {
+  const opens = (html.match(/<b>/g) ?? []).length;
+  const closes = (html.match(/<\/b>/g) ?? []).length;
+  return opens > closes ? html + "</b>".repeat(opens - closes) : html;
 }
 
 export class AsyncQueue<T> {
@@ -261,15 +340,11 @@ export class Notifier {
     }
     if (targets === null) {
       if (!this.enabled) return;
-    } else {
-      if (
-        targets.has("discord") &&
-        !this.discordConfigured &&
-        targets.has("telegram") &&
-        !this.telegramConfigured
-      ) {
-        return;
-      }
+    } else if (
+      !(targets.has("discord") && this.discordConfigured) &&
+      !(targets.has("telegram") && this.telegramConfigured)
+    ) {
+      return; // nenhum dos destinos pedidos está configurado (antes só desistia se pedisse os dois)
     }
     const embed: Dict = {
       title,
@@ -294,14 +369,19 @@ export class Notifier {
     }
   }
 
-  async _postDiscord(embeds: Dict[], signal?: AbortSignal): Promise<void> {
-    if (!this.url) return;
-    const body = JSON.stringify({ embeds });
+  /** POST com nova tentativa em 429 (espera o retry_after), 5xx e erro de rede; 4xx é definitivo (só registra). */
+  async _post(
+    gateway: string,
+    url: string,
+    body: string,
+    retryAfter: (j: any) => unknown,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
-        const r = await httpRequest(this.url, {
+        const r = await httpRequest(url, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)) },
           body,
           timeout: 15,
           signal,
@@ -309,30 +389,43 @@ export class Notifier {
         if (r.status === 429) {
           let retry = 1.0;
           try {
-            retry = pyFloat(r.json().retry_after ?? 1, 1);
+            retry = pyFloat(retryAfter(r.json()) ?? r.headers["retry-after"] ?? 1, 1);
           } catch {
             // ignore
           }
-          await sleep(retry + 0.2, signal);
+          await sleep(Math.min(Math.max(retry, 0), 60) + 0.2, signal);
+          continue;
+        }
+        if (r.status >= 500) {
+          log.warn(`${gateway} respondeu HTTP ${r.status}, tentativa ${attempt + 1}`);
+          await sleep(2 * (attempt + 1), signal);
           continue;
         }
         if (r.status >= 400) {
-          log.warn(`webhook Discord respondeu HTTP ${r.status}`);
+          log.warn(`${gateway} respondeu HTTP ${r.status}${errorSnippet(r)}`);
+          return false;
         }
-        break;
+        return true;
       } catch (e) {
         if (isAbort(e)) throw e;
         const name = e instanceof Error ? e.name : typeof e;
-        log.warn(`falha ao enviar webhook Discord (${name}), tentativa ${attempt + 1}`);
+        log.warn(`falha ao enviar ${gateway} (${name}), tentativa ${attempt + 1}`);
         await sleep(2 * (attempt + 1), signal);
       }
     }
+    return false;
   }
 
-  async _postTelegram(embeds: Dict[], signal?: AbortSignal): Promise<void> {
-    if (!this.telegramToken || !this.telegramChatId || embeds.length === 0) return;
+  async _postDiscord(embeds: Dict[], signal?: AbortSignal): Promise<boolean> {
+    if (!this.url || embeds.length === 0) return false;
+    const body = JSON.stringify({ embeds: embeds.slice(0, 10).map(discordSafeEmbed) });
+    return this._post("webhook Discord", this.url, body, (j) => j?.retry_after, signal);
+  }
+
+  async _postTelegram(embeds: Dict[], signal?: AbortSignal): Promise<boolean> {
+    if (!this.telegramToken || !this.telegramChatId || embeds.length === 0) return false;
     const text = embedToTelegramHtml(embeds[0]!);
-    if (!text) return;
+    if (!text) return false;
     const apiUrl = `${TELEGRAM_API_BASE}/bot${this.telegramToken}/sendMessage`;
     const body = JSON.stringify({
       chat_id: this.telegramChatId,
@@ -340,66 +433,51 @@ export class Notifier {
       parse_mode: "HTML",
       disable_web_page_preview: true,
     });
-    for (let attempt = 0; attempt < 4; attempt++) {
-      try {
-        const r = await httpRequest(apiUrl, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body,
-          timeout: 15,
-          signal,
-        });
-        if (r.status === 429) {
-          let retry = 1.0;
-          try {
-            const j = r.json();
-            retry = pyFloat(j?.parameters?.retry_after ?? j?.retry_after ?? 1, 1);
-          } catch {
-            // ignore
-          }
-          await sleep(retry + 0.2, signal);
-          continue;
-        }
-        if (r.status >= 400) {
-          log.warn(`Telegram respondeu HTTP ${r.status}`);
-        }
-        break;
-      } catch (e) {
-        if (isAbort(e)) throw e;
-        const name = e instanceof Error ? e.name : typeof e;
-        log.warn(`falha ao enviar Telegram (${name}), tentativa ${attempt + 1}`);
-        await sleep(2 * (attempt + 1), signal);
-      }
-    }
+    return this._post("Telegram", apiUrl, body, (j) => j?.parameters?.retry_after ?? j?.retry_after, signal);
+  }
+
+  /** Para quais gateways esta mensagem vai, conforme a configuração no momento do envio. */
+  _gatewaysFor(item: Dict): Array<"discord" | "telegram"> {
+    const targets: Set<string> | null = "_targets" in item ? new Set(item._targets) : null;
+    const out: Array<"discord" | "telegram"> = [];
+    if (targets !== null ? targets.has("discord") && this.discordConfigured : this.discordActive) out.push("discord");
+    if (targets !== null ? targets.has("telegram") && this.telegramConfigured : this.telegramActive) out.push("telegram");
+    return out;
   }
 
   /**
    * Worker: esvazia a fila para sempre (rodar em paralelo com o bot).
-   * Fica de pé mesmo sem gateway configurado: eles podem ser definidos depois, pelo painel.
+   * Cada gateway tem a sua fila e o seu ritmo: um Discord lento, fora do ar ou em rate limit não atrasa nem derruba o
+   * Telegram (e vice-versa). Fica de pé mesmo sem gateway configurado: eles podem ser definidos depois, pelo painel.
    */
   async run(signal?: AbortSignal): Promise<void> {
-    while (!signal?.aborted) {
-      const item = await this._queue.get(signal);
-      const embeds: Dict[] = item.embeds || [];
-      const targets: Set<string> | null = "_targets" in item ? new Set(item._targets) : null;
-      const tasks: Promise<void>[] = [];
-      if (
-        (targets !== null && targets.has("discord") && this.discordConfigured) ||
-        (targets === null && this.discordActive)
-      ) {
-        tasks.push(this._postDiscord(embeds, signal));
+    const lanes = {
+      discord: new AsyncQueue<Dict[]>(200),
+      telegram: new AsyncQueue<Dict[]>(200),
+    };
+    const lane = async (gw: "discord" | "telegram") => {
+      const q = lanes[gw];
+      while (!signal?.aborted) {
+        const embeds = await q.get(signal);
+        if (gw === "discord") await this._postDiscord(embeds, signal);
+        else await this._postTelegram(embeds, signal);
+        await sleep(0.5, signal); // espaçamento entre mensagens do mesmo gateway
       }
-      if (
-        (targets !== null && targets.has("telegram") && this.telegramConfigured) ||
-        (targets === null && this.telegramActive)
-      ) {
-        tasks.push(this._postTelegram(embeds, signal));
+    };
+    const dispatch = async () => {
+      while (!signal?.aborted) {
+        const item = await this._queue.get(signal);
+        const embeds: Dict[] = item.embeds || [];
+        for (const gw of this._gatewaysFor(item)) {
+          try {
+            lanes[gw].putNowait(embeds);
+          } catch {
+            log.warn(`fila do ${gw} cheia; mensagem descartada`);
+          }
+        }
       }
-      if (tasks.length > 0) {
-        await Promise.allSettled(tasks);
-        await sleep(0.5, signal); // espaçamento entre mensagens
-      }
-    }
+    };
+    await Promise.all([dispatch(), lane("discord"), lane("telegram")]);
   }
 }
 

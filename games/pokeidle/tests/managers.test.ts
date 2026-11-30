@@ -17,7 +17,8 @@ import {
 import { HuntManager } from "../src/hunt.ts";
 import { InventoryView } from "../src/inventory.ts";
 import { MarketClient, MarketError } from "../src/market.ts";
-import { DailyStats, embedToTelegramHtml, fmtDuration, GOLD, GREEN, Notifier } from "../src/notify.ts";
+import { DailyStats, discordSafeEmbed, embedToTelegramHtml, fmtDuration, GOLD, GREEN, Notifier, TELEGRAM_MAX_TEXT } from "../src/notify.ts";
+import http from "node:http";
 import { AccountManager } from "../src/manager.ts";
 import { Store } from "../src/store.ts";
 import {
@@ -649,5 +650,109 @@ describe("AccountManager lembra a automação entre aberturas do app", () => {
     expect(mgr.get(id)!.automationPaused).toBe(true); // …e isso também fica salvo
 
     await mgr._stop(id);
+  });
+});
+
+describe("Notifier gateways", () => {
+  const TG = { telegramToken: "123456:ABCDEF1234567890abcdef", telegramChatId: "-100999" };
+
+  it("keeps Discord embeds within the API limits (empty field values used to make the webhook answer 400)", () => {
+    const e = discordSafeEmbed({
+      title: "x".repeat(300),
+      description: "",
+      color: 1,
+      fields: [
+        { name: "Motivo", value: "", inline: false },
+        { name: "", value: "ok", inline: true },
+        ...Array.from({ length: 30 }, (_, i) => ({ name: `c${i}`, value: "v".repeat(2000), inline: true })),
+      ],
+      thumbnail: { url: "assets/sem-dominio.png" },
+    });
+    expect(e.title).toHaveLength(256);
+    expect("description" in e).toBe(false);
+    expect("thumbnail" in e).toBe(false);
+    expect(e.fields[0].value).toBe("—");
+    expect(e.fields[1].name).toBe("—");
+    expect(e.fields.length).toBeLessThanOrEqual(25);
+    for (const f of e.fields) expect(f.value.length).toBeLessThanOrEqual(1024);
+    const total = e.title.length + e.fields.reduce((n: number, f: any) => n + f.name.length + f.value.length, 0);
+    expect(total).toBeLessThanOrEqual(6000);
+    expect(discordSafeEmbed({ title: "t", thumbnail: { url: "https://pokeidle.io/a b.png" } }).thumbnail.url)
+      .toBe("https://pokeidle.io/a%20b.png");
+  });
+
+  it("clips long Telegram messages without leaving broken HTML", () => {
+    const html = embedToTelegramHtml({ title: "T", description: "**" + "a".repeat(5000) + "**" });
+    expect(html.length).toBeLessThanOrEqual(TELEGRAM_MAX_TEXT);
+    expect((html.match(/<b>/g) ?? []).length).toBe((html.match(/<\/b>/g) ?? []).length);
+  });
+
+  it("delivers every message to Discord and Telegram at the same time, and a stuck Discord does not hold Telegram back", async () => {
+    const n = new Notifier("https://discord.com/api/webhooks/1/x", TG);
+    const discord: string[] = [];
+    const telegram: string[] = [];
+    let releaseDiscord!: () => void;
+    const discordBlocked = new Promise<void>((r) => (releaseDiscord = r));
+    n._postDiscord = async (embeds) => {
+      await discordBlocked; // Discord em rate limit / lento
+      discord.push(embeds[0]!.title);
+      return true;
+    };
+    n._postTelegram = async (embeds) => {
+      telegram.push(embeds[0]!.title);
+      return true;
+    };
+    const ac = new AbortController();
+    const running = n.run(ac.signal).catch(() => {});
+    n.send("a", "1");
+    n.send("b", "2");
+    await vi.waitFor(() => expect(telegram).toEqual(["a", "b"]), { timeout: 3000 });
+    expect(discord).toEqual([]);
+    releaseDiscord();
+    await vi.waitFor(() => expect(discord).toEqual(["a", "b"]), { timeout: 3000 });
+    ac.abort();
+    await running;
+  });
+
+  it("targets only skip when none of the requested gateways is configured", () => {
+    const n = new Notifier("https://discord.com/api/webhooks/1/x"); // só Discord
+    n.send("t", "x", GREEN, null, null, { targets: ["telegram"] });
+    expect(n._queue.length).toBe(0);
+    n.send("t", "x", GREEN, null, null, { targets: ["discord"] });
+    expect(n._queue.length).toBe(1);
+    // Destino desligado no painel continua fora da entrega comum, mas o teste do gateway (targets) passa.
+    const off = new Notifier("https://discord.com/api/webhooks/1/x", { discordEnabled: false, ...TG });
+    expect(off._gatewaysFor({ embeds: [] })).toEqual(["telegram"]);
+    expect(off._gatewaysFor({ embeds: [], _targets: ["discord"] })).toEqual(["discord"]);
+  });
+
+  it("retries on 429 using retry_after and does not retry a 400", async () => {
+    const hits: number[] = [];
+    const replies = [
+      [429, JSON.stringify({ retry_after: 0.01 })],
+      [204, ""],
+      [400, JSON.stringify({ message: "Invalid Form Body" })],
+    ] as const;
+    const server = http.createServer((req, res) => {
+      let len = 0;
+      req.on("data", (c) => (len += c.length));
+      req.on("end", () => {
+        hits.push(len);
+        const [code, body] = replies[Math.min(hits.length - 1, replies.length - 1)]!;
+        res.writeHead(code, { "content-type": "application/json" }).end(body);
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const url = `http://127.0.0.1:${(server.address() as any).port}/hook`;
+    try {
+      const n = new Notifier(url);
+      expect(await n._postDiscord([{ title: "oi", description: "", fields: [["a", "", true]] }])).toBe(true);
+      expect(hits).toHaveLength(2);
+      expect(await n._postDiscord([{ title: "oi" }])).toBe(false);
+      expect(hits).toHaveLength(3);
+      expect(hits.every((len) => len > 0)).toBe(true);
+    } finally {
+      server.close();
+    }
   });
 });

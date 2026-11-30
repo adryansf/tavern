@@ -116,9 +116,36 @@ it.each([true,false])("records confirmed captures, deduplicates shiny alerts, an
     [{k:"autoVendaDepot",ativo:true}],[{k:"marketVendido",descricao:"Rattata Nv 50",valor:900,moeda:"orb"}]]) events.onFrameIn(JSON.stringify({t:"batalha",ev}));
   events.onSocketClose(1000,"done");await expect(conn._recvLoop(transport)).rejects.toThrow(ConnectionClosedError);
   expect(conn.onCapture).toHaveBeenCalledTimes(4);
+  // As capturas esperam o `capturado` com os dados completos; só o aviso do mercado já saiu.
+  expect(conn.notifier._queue.getNowait().embeds[0].description).toContain("Rattata");
+  expect(conn.notifier._queue.length).toBe(0);
+  conn._flushCaptureNotes(); // sem ele, sai a versão simples
   expect(conn.shinies.captured).toBe(1);if(telegramEnabled){const entry=conn.notifier._queue.getNowait();expect(entry._targets).toEqual(["telegram"]);expect(JSON.stringify(entry.embeds[0])).toMatch(/Gastly.*20.*Poké Ball.*Pokémon Tower/);}
   const entry=conn.notifier._queue.getNowait();expect(entry._targets).toBeUndefined();expect(entry.embeds[0].description).toContain("shiny **Haunter**");
   expect(conn.estado.automation.autoVendaDepot).toBe(true);expect(conn.features.feed.map(f=>f.kind)).toEqual(["marketVendido","autoVenda"]);
+});
+it("enriches capture notifications with the Pokémon data from the `capturado` event",async()=>{
+  const {Notifier}=await import("../src/notify.ts");
+  conn.notifier=new Notifier("https://discord.example/api/webhooks/1/x",{telegramToken:"test",telegramChatId:"12345"});
+  conn.estado.huntSlug="tower";conn.hunts.push({slug:"tower",nome:"Pokémon Tower"});
+  const pokemon={id:99,nome:"Gastly",speciesId:92,level:20,nota:7.42,quality:1.35,potencia:4,poder:12345,tipos:["ghost","poison"],
+    ivs:{hp:31,atk:20,def:10,spAtk:30,spDef:5,speed:25},shiny:false};
+  conn._recordCaptures({t:"batalha",ev:[{k:"bola",slot:2,nome:"Gastly",sucesso:true,level:20,ballId:1,chance:0.42},{k:"capturado",pokemon,paraDepot:true}]});
+  expect(conn._captureNotes).toHaveLength(0);
+  const entry=conn.notifier._queue.getNowait();
+  expect(entry._targets).toEqual(["telegram"]);
+  const fields=Object.fromEntries(entry.embeds[0].fields.map((f:any)=>[f.name,f.value]));
+  expect(fields["Nota"]).toMatch(/7,42.*\/ 10 · mítico/);
+  expect(fields["IV total"]).toBe("121 / 192");
+  expect(fields["IVs"]).toBe("HP 31 · Atk 20 · Def 10 · SpA 30 · SpD 5 · Spe 25");
+  expect(fields["Qualidade"]).toBe("1,35");
+  expect(fields["Potência"]).toBe("4 / 5");
+  expect(fields["Destino"]).toBe("Depot");
+  expect(fields["Pokébola"]).toBeTruthy();expect(fields["Chance"]).toBe("42%");expect(fields["Hunt"]).toBe("Pokémon Tower");
+  expect(entry.embeds[0].thumbnail.url).toMatch(/\/92\.png$/);
+  // A bola que chegar depois do `capturado` não gera um segundo aviso.
+  conn._recordCaptures({t:"batalha",ev:[{k:"bola",slot:2,nome:"Gastly",sucesso:true,level:20}]});
+  expect(conn._captureNotes).toHaveLength(0);
 });
 it("enters cooldown on an external login and cancels the sleeping supervisor",async()=>{
   vi.spyOn(conn,"_session").mockRejectedValue(new ConnectionClosedError(4001));

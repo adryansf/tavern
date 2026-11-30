@@ -49,6 +49,17 @@ import { podeResgatar, PASSE_NIVEL_MIN } from "./battle-pass.ts";
 import { SessionItems, SessionStore, ShinyTracker, ITEM_LABELS, TRACKED } from "./session-stats.ts";
 import { itemName } from "./item-labels.ts";
 import { BALL_NAMES } from "./data/game-data.ts";
+import { captureFields, captureThumb } from "./capture-notify.ts";
+/** Quanto a notificação de captura espera pelo evento `capturado` (dados completos) antes de sair sem eles. */
+export const CAPTURE_DETAIL_WAIT_MS = 2500;
+interface CaptureNote {
+  name: string;
+  shiny: boolean;
+  level: unknown;
+  extra: Array<[string, string, boolean]>;
+  timer: ReturnType<typeof setTimeout>;
+}
+
 const log = createLogger("conn");
 const m = msgs({
   sessaoInvalida: {
@@ -134,11 +145,11 @@ const m = msgs({
     es: "🎫 **Pase de Batalla:** ¡día **{dia}** reclamado automáticamente!",
   },
   contaOffline: { pt: "conta offline", en: "account offline", es: "cuenta desconectada" },
-  shinyCapturou: { pt: "✨ capturou um shiny{label}!", en: "✨ caught a shiny{label}!", es: "✨ ¡capturó un shiny{label}!" },
   shinyEncontrou: { pt: "✨ encontrou um shiny{label}!", en: "✨ found a shiny{label}!", es: "✨ ¡encontró un shiny{label}!" },
   selvagem: { pt: "Selvagem #{slot}", en: "Wild #{slot}", es: "Salvaje #{slot}" },
   nivel: { pt: "Nível", en: "Level", es: "Nivel" },
   pokebola: { pt: "Pokébola", en: "Poké Ball", es: "Poké Ball" },
+  chance: { pt: "Chance", en: "Chance", es: "Probabilidad" },
   capturouShiny: { pt: "✨ Capturou um shiny **{name}**!", en: "✨ Caught a shiny **{name}**!", es: "✨ ¡Capturó un shiny **{name}**!" },
   capturou: { pt: "🎯 Capturou **{name}**!", en: "🎯 Caught **{name}**!", es: "🎯 ¡Capturó **{name}**!" },
   pegou: { pt: "💎 pegou **{n}× {label}**", en: "💎 got **{n}× {label}**", es: "💎 consiguió **{n}× {label}**" },
@@ -369,6 +380,12 @@ export class AccountConnection {
   _lastPassClaimAt = -Infinity;
   _autoPassClaiming = false;
   _centerReturnSlug: string | null = null;
+  /** Já pediu `centro.curar` nesta visita ao Centro (zera ao sair da praça e a cada conexão). */
+  _centerHealSent = false;
+  /** Capturas esperando o evento `capturado` (dados completos) antes de notificar; sem ele, sai a versão simples. */
+  _captureNotes: CaptureNote[] = [];
+  /** Capturas já notificadas pelo `capturado` (nome + quando), para a bola que chegar depois não duplicar. */
+  _captureSent: Array<{ name: string; at: number }> = [];
   _NOT_RARE_CATEGORIES = new Set(["stone", "heal", "revive"]);
   automationGeneration = 0;
   _automaticActions = new AbortController();
@@ -660,6 +677,8 @@ export class AccountConnection {
       this.onAuthStatus?.(this.acc.index, "ok", "");
       this.hunt.onWelcome();
       for (const manager of [this.hunt, this.balls, this.shop, this.market, this.pvp]) manager.bind(ws);
+      this._centerHealSent = false;
+      await this._healOnCenterArrival(); // antes de qualquer hunt.select: quem entra já no Centro sai curado
       if (!this.automationPaused) {
         if (this._savedAutoVoltarHunt && !this.farmPaused && !this.manualPaused) {
           try {
@@ -694,6 +713,7 @@ export class AccountConnection {
       background.spawn("pvp", (s) => this.pvp.runForever(s, () => Number(this.estado.level || 0)));
       await this._recvLoop(ws);
     } finally {
+      this._flushCaptureNotes();
       this._activeWs = null;
       this._automaticActions.abort();
       this._automaticActions = new AbortController();
@@ -725,6 +745,7 @@ export class AccountConnection {
       if (String(msg.t ?? "").startsWith("chat")) this.onChat?.(this, msg);
       this._trackShinies(msg);
       this.hunt.handleFrame(msg);
+      await this._healOnCenterArrival();
       this.balls.handleFrame(msg);
       this._recordCaptures(msg);
       for (const m of [this.shop, this.market, this.pvp, this.features]) m.handleFrame(msg);
@@ -984,8 +1005,12 @@ export class AccountConnection {
         if (truthy(!truthy(name) && contains(this.shinies.encounters, event.slot ?? null))) {
           name = this.shinies.encounters.get(event.slot)!.name ?? null;
         }
+        if (truthy(captured)) {
+          this._queueCaptureNote({ name: name || "Pokémon", shiny: true, level: event.level ?? null, extra: [] });
+          continue;
+        }
         const label = truthy(name) ? ` **${name}**` : "";
-        this.notifier.send(this.acc.nick, tx(truthy(captured) ? m.shinyCapturou : m.shinyEncontrou, { label }), GOLD);
+        this.notifier.send(this.acc.nick, tx(m.shinyEncontrou, { label }), GOLD);
       }
     }
   }
@@ -997,6 +1022,10 @@ export class AccountConnection {
     const slug =
       (this.hunt.session?.slug ?? null) || this.estado.huntSlug || "";
     for (const ev of msg.ev ?? []) {
+      if (ev.k === "capturado" && isDict(ev.pokemon)) {
+        this._onCapturado(ev);
+        continue;
+      }
       if (truthy((ev.k ?? null) !== "bola" || (!truthy(this.onCapture) && !truthy(ev.sucesso ?? null)))) {
         continue;
       }
@@ -1019,25 +1048,15 @@ export class AccountConnection {
       name = name || (slot !== null ? tx(m.selvagem, { slot: String(slot) }) : "Pokémon");
       const shiny = truthy(ev.shiny || ((ls || {}).shiny ?? null));
       if (truthy((ev.sucesso ?? null) && !truthy((ev.shiny ?? null) === true && slot !== null))) {
-        if (truthy(shiny || this.notifier.telegramActive)) {
-          const fields:any[] = [];
-          if (level !== null) {
-            fields.push([tx(m.nivel), String(level), true]);
-          }
+        if (truthy(shiny || this.notifier.telegramActive) && !this._captureAlreadySent(name)) {
+          const extra: Array<[string, string, boolean]> = [];
           if ((ev.ballId ?? null) !== null) {
             const ballId = ev.ballId;
-            fields.push([tx(m.pokebola), (BALL_NAMES[ballId] ?? null) || tx(m.bola, { id: ballId }), true]);
+            extra.push([tx(m.pokebola), (BALL_NAMES[ballId] ?? null) || tx(m.bola, { id: ballId }), true]);
           }
-          if (truthy(slug)) {
-            fields.push(["Hunt", ((hunt || {}).nome ?? null) || slug, false]);
-          }
-          if (truthy(shiny)) {
-            this.notifier.send(this.acc.nick, tx(m.capturouShiny, { name }), GOLD, fields);
-          } else {
-            this.notifier.send(this.acc.nick, tx(m.capturou, { name }), GREEN, fields, null, {
-              targets: new Set(["telegram"]),
-            });
-          }
+          if ((ev.chance ?? null) !== null) extra.push([tx(m.chance), `${pyRound((ev.chance || 0) * 100, 1)}%`, true]);
+          if (truthy(slug)) extra.push(["Hunt", ((hunt || {}).nome ?? null) || slug, true]);
+          this._queueCaptureNote({ name, shiny, level, extra });
         }
       }
       if (!truthy(this.onCapture)) {
@@ -1062,6 +1081,58 @@ export class AccountConnection {
       } catch (err) {
         log.debug("[%s] erro ao gravar histórico de captura", this.acc.name);
       }
+    }
+  }
+  /** Segura a notificação da captura por até 2,5 s esperando o `capturado` com os dados do Pokémon. */
+  _queueCaptureNote(note: Omit<CaptureNote, "timer">): void {
+    const full = note as CaptureNote;
+    full.timer = setTimeout(() => {
+      const i = this._captureNotes.indexOf(full);
+      if (i === -1) return;
+      this._captureNotes.splice(i, 1);
+      this._sendBasicCaptureNote(full);
+    }, CAPTURE_DETAIL_WAIT_MS);
+    this._captureNotes.push(full);
+  }
+  /** Sem o `capturado`: nível, bola, chance e hunt (o que a bola trouxe). */
+  _sendBasicCaptureNote(note: CaptureNote): void {
+    const fields: Array<[string, string, boolean]> = [];
+    if (note.level !== null && note.level !== undefined) fields.push([tx(m.nivel), String(note.level), true]);
+    this._sendCaptureNote(note.name, note.shiny, [...fields, ...note.extra], null);
+  }
+  /** Envia já o que estiver esperando (fim da sessão): nenhuma captura fica sem aviso. */
+  _flushCaptureNotes(): void {
+    for (const note of this._captureNotes.splice(0)) {
+      clearTimeout(note.timer);
+      this._sendBasicCaptureNote(note);
+    }
+  }
+  _captureAlreadySent(name: string): boolean {
+    const cutoff = Date.now() - 5000;
+    this._captureSent = this._captureSent.filter((x) => x.at >= cutoff);
+    const key = name.trim().toLowerCase();
+    return this._captureSent.some((x) => x.name === key);
+  }
+  /** `capturado`: junta os dados do Pokémon (nota, IVs, qualidade...) aos da bola e notifica. */
+  _onCapturado(ev: Dict): void {
+    const p: Dict = ev.pokemon;
+    const name = String(p.nome || "Pokémon").trim();
+    const key = name.toLowerCase();
+    let idx = this._captureNotes.findIndex((n) => n.name.trim().toLowerCase() === key);
+    if (idx === -1 && this._captureNotes.length > 0) idx = 0;
+    const note = idx !== -1 ? this._captureNotes.splice(idx, 1)[0]! : null;
+    if (note) clearTimeout(note.timer);
+    const shiny = truthy(p.shiny) || !!note?.shiny;
+    if (!note && !(shiny || this.notifier.telegramActive)) return;
+    this._captureSent.push({ name: key, at: Date.now() });
+    this._sendCaptureNote(name, shiny, [...captureFields(p, ev), ...(note?.extra ?? [])], captureThumb(p));
+  }
+  _sendCaptureNote(name: string, shiny: boolean, fields: Array<[string, string, boolean]>, thumb: string | null): void {
+    if (shiny) {
+      this.notifier.send(this.acc.nick, tx(m.capturouShiny, { name }), GOLD, fields, thumb);
+    } else {
+      // Captura comum só vai para o Telegram (no Discord seria spam); a Central do app registra todas.
+      this.notifier.send(this.acc.nick, tx(m.capturou, { name }), GREEN, fields, { thumbnail: thumb, targets: ["telegram"] });
     }
   }
   _rareCounts(): Record<number,number> {
@@ -1186,6 +1257,28 @@ export class AccountConnection {
       } catch (e) {
         log.debug("[%s] safety_loop erro ignorado: %r", this.acc.name, e);
       }
+    }
+  }
+  /** Na praça do Centro (não dentro da casa), onde o cliente oficial mostra o botão "Curar" da Enfermeira Joy. */
+  isInCenterPlaza(): boolean {
+    return this.isInCenter() && !(isDict(this.estado.casa) && this.estado.casa.dentro);
+  }
+  /**
+   * Chegar ao Centro não cura a equipe: o jogo só cura com `centro.curar`. Pede a cura uma vez por visita, seja qual
+   * for o caminho até lá (Auto-Centro, botão do painel, Escape Rope, desistência, morte ou já conectar no Centro).
+   */
+  async _healOnCenterArrival(): Promise<void> {
+    if (!this.isInCenterPlaza()) {
+      this._centerHealSent = false;
+      return;
+    }
+    if (this._centerHealSent || !this.canSend) return;
+    this._centerHealSent = true;
+    try {
+      await this.hunt.healAtCenter();
+    } catch (e) {
+      this._centerHealSent = false;
+      log.debug("[%s] centro.curar falhou: %r", this.acc.name, e);
     }
   }
   /** True quando o servidor confirma que a conta está no Centro Pokémon (`estado.noCentro` ou `campo.init`). */
