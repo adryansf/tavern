@@ -128,9 +128,9 @@ const M = msgs({
   grpCombate: { pt: "Combate", en: "Combat", es: "Combate" },
   curaJogo: { pt: "Cura automática no jogo (≤ {pct}% HP)", en: "In-game auto heal (≤ {pct}% HP)", es: "Curación automática en el juego (≤ {pct}% HP)" },
   curaJogoDesc: {
-    pt: "Usa a poção escolhida acima quando o HP cair abaixo da %.",
-    en: "Uses the potion chosen above when HP drops below the %.",
-    es: "Usa la poción elegida arriba cuando el HP baja del %.",
+    pt: "Usa a poção escolhida acima quando o HP do Pokémon cair abaixo do limite.",
+    en: "Uses the potion chosen above when the Pokémon's HP drops below the limit.",
+    es: "Usa la poción elegida arriba cuando el HP del Pokémon baja del límite.",
   },
   precisaOnline: { pt: "Precisa da conta online.", en: "Requires the account to be online.", es: "Necesita la cuenta en línea." },
   reviveLabel: { pt: "Usar Revive ao desmaiar (jogo)", en: "Use Revive when fainted (game)", es: "Usar Revive al desmayarse (juego)" },
@@ -988,7 +988,9 @@ export function AccountDetailModal({
                             <EquipPicker kind="revive" accId={accId} label={t(M.reviveEq)} item={eq?.revive} options={eq?.options?.revive} />
                           </div>
                         </div>
-                        <div className="grid items-start gap-2.5 sm:grid-cols-2">
+                        {/* Uma coluna, como a Loja: em duas colunas os cards com campo de % ficavam mais altos e a grade ficava torta.
+                            Ordem por assunto: poção (cura e reserva), revive, Centro. */}
+                        <div className="space-y-2">
                           <ToggleRow
                             label={t(M.curaJogo, { pct: auto.hpLimiarPct ?? 40 })}
                             desc={online ? t(M.curaJogoDesc) : t(M.precisaOnline)}
@@ -1007,18 +1009,18 @@ export function AccountDetailModal({
                             />
                           </ToggleRow>
                           <ToggleRow
-                            label={t(M.reviveLabel)}
-                            desc={online ? t(M.reviveDesc, { nome: reviveName }) : t(M.precisaOnline)}
-                            checked={Boolean(auto.gameAutoRevive)}
-                            disabled={busyKey === "gameAutoRevive" || !online}
-                            onToggle={flip("gameAutoRevive")}
-                          />
-                          <ToggleRow
                             label={t(M.fallback)}
                             desc={t(M.fallbackDesc)}
                             checked={auto.autoPotionFallback}
                             disabled={busyKey === "autoPotionFallback"}
                             onToggle={flip("autoPotionFallback")}
+                          />
+                          <ToggleRow
+                            label={t(M.reviveLabel)}
+                            desc={online ? t(M.reviveDesc, { nome: reviveName }) : t(M.precisaOnline)}
+                            checked={Boolean(auto.gameAutoRevive)}
+                            disabled={busyKey === "gameAutoRevive" || !online}
+                            onToggle={flip("gameAutoRevive")}
                           />
                           <ToggleRow
                             label={t(M.autoCentro, { pct: auto.autoCenterHpPct })}
