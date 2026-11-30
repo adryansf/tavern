@@ -1,6 +1,7 @@
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "framer-motion";
 import { Bell, BookmarkCheck, BookOpen, PanelLeftClose, PanelLeftOpen, Layers, LayoutDashboard, Map as MapIcon, Menu, MessagesSquare, Monitor, Package, RotateCcw, Settings, SlidersHorizontal, Store, Swords, Target, Ticket } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { OverflowMenu } from "@/components/OverflowMenu";
 import { AccountCard, type CardDrag, type CardMode } from "@/components/AccountCard";
 import { BulkActionsModal } from "@/components/BulkActionsModal";
 import { CapturesView } from "@/components/CapturesView";
@@ -46,9 +47,9 @@ const m = msgs({
   carregandoContas: { pt: "Carregando as contas", en: "Loading accounts", es: "Cargando las cuentas" },
   carregando: { pt: "Carregando…", en: "Loading…", es: "Cargando…" },
   nenhuma: {
-    pt: "Nenhuma conta por aqui ainda. Cadastre suas contas nos Ajustes do jogo.",
-    en: "No accounts here yet. Add your accounts in Game settings.",
-    es: "Todavía no hay cuentas aquí. Registra tus cuentas en Ajustes del juego.",
+    pt: "Nenhuma conta por aqui ainda. Cadastre suas contas em Contas e jogo.",
+    en: "No accounts here yet. Add your accounts in Accounts & game.",
+    es: "Todavía no hay cuentas aquí. Registra tus cuentas en Cuentas y juego.",
   },
   gerenciar: { pt: "Gerenciar contas", en: "Manage accounts", es: "Gestionar cuentas" },
   erroZerar: { pt: "Não foi possível zerar a sessão.", en: "Couldn't reset the session.", es: "No se pudo reiniciar la sesión." },
@@ -73,6 +74,7 @@ const m = msgs({
   expandir: { pt: "Expandir menu", en: "Expand menu", es: "Expandir menú" },
   recolher: { pt: "Recolher menu", en: "Collapse menu", es: "Contraer menú" },
   contasConectadas: { pt: "contas conectadas", en: "accounts connected", es: "cuentas conectadas" },
+  maisAcoes: { pt: "Mais ações", en: "More actions", es: "Más acciones" },
   configSistema: { pt: "Configurações do sistema", en: "System settings", es: "Configuración del sistema" },
   ate4: { pt: "Até 4 contas lado a lado", en: "Up to 4 accounts side by side", es: "Hasta 4 cuentas lado a lado" },
   zerarConfirm: { pt: "Zerar a sessão das contas?", en: "Reset the accounts' session?", es: "¿Reiniciar la sesión de las cuentas?" },
@@ -98,7 +100,7 @@ const TABS: { id: Tab; label: StrMsg; Icon: typeof Package }[] = [
   { id: "mercado", label: { pt: "Mercado", en: "Market", es: "Mercado" }, Icon: Store },
   { id: "passe", label: { pt: "Passe", en: "Pass", es: "Pase" }, Icon: Ticket },
   { id: "pvp", label: { pt: "PVP", en: "PvP", es: "PvP" }, Icon: Swords },
-  { id: "ajustes", label: { pt: "Ajustes", en: "Game settings", es: "Ajustes del juego" }, Icon: SlidersHorizontal },
+  { id: "ajustes", label: { pt: "Contas e jogo", en: "Accounts & game", es: "Cuentas y juego" }, Icon: SlidersHorizontal },
   { id: "config", label: { pt: "Configurações", en: "Settings", es: "Configuración" }, Icon: Settings },
 ];
 /** Celular: quatro atalhos fixos + "Mais", que abre a lista completa. */
@@ -137,7 +139,7 @@ const TITLES: Record<Tab, StrMsg> = {
   mercado: { pt: "Mercado", en: "Market", es: "Mercado" },
   passe: { pt: "Passe de Batalha", en: "Battle Pass", es: "Pase de Batalla" },
   pvp: { pt: "PVP", en: "PvP", es: "PvP" },
-  ajustes: { pt: "Ajustes", en: "Game settings", es: "Ajustes del juego" },
+  ajustes: { pt: "Contas e jogo", en: "Accounts & game", es: "Cuentas y juego" },
   config: { pt: "Configurações", en: "Settings", es: "Configuración" },
   chat: { pt: "Chat", en: "Chat", es: "Chat" },
 };
@@ -519,19 +521,28 @@ export default function App() {
       <DeckToolbar onOpenBulk={() => setBulkOpen(true)} onOpenResources={() => setResourcesOpen(true)} />
     ) : tab === "dashboard" ? (
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-        <button type="button" aria-label={t(m.emMassaAria)} className="btn" onClick={() => setBulkOpen(true)} title={t(m.emMassaTitle)}>
+        <button type="button" aria-label={t(m.emMassaAria)} className="btn hidden md:inline-flex" onClick={() => setBulkOpen(true)} title={t(m.emMassaTitle)}>
           <Layers className="size-4" aria-hidden />
-          <span className="hidden md:inline">{t(m.emMassa)}</span>
+          <span>{t(m.emMassa)}</span>
         </button>
         <button type="button" aria-label={t(m.notificacoes)} className="btn relative" onClick={() => setNotifyOpen(true)} title={t(m.notificacoesTitle)}>
           <Bell className="size-4" aria-hidden />
           <span className="hidden md:inline">{t(m.notificacoes)}</span>
           {unreadAlerts > 0 && <span className="tnum -mr-1 rounded-full bg-danger px-1.5 py-0.5 text-[10px] font-black leading-none text-void">{unreadAlerts > 99 ? "99+" : unreadAlerts}</span>}
         </button>
-        <button type="button" aria-label={t(m.zerar)} className="btn" onClick={() => setResetOpen(true)} title={t(m.zerarTitle)}>
+        <button type="button" aria-label={t(m.zerar)} className="btn hidden md:inline-flex" onClick={() => setResetOpen(true)} title={t(m.zerarTitle)}>
           <RotateCcw className="size-4" aria-hidden />
-          <span className="hidden md:inline">{t(m.zerar)}</span>
+          <span>{t(m.zerar)}</span>
         </button>
+        {/* Celular: sem espaço para rótulos, as ações menos usadas vão para um menu com nome escrito (só ícone não dizia o que faziam). */}
+        <OverflowMenu
+          className="md:hidden"
+          label={t(m.maisAcoes)}
+          items={[
+            { icon: Layers, label: t(m.emMassa), hint: t(m.emMassaTitle), onSelect: () => setBulkOpen(true) },
+            { icon: RotateCcw, label: t(m.zerar), hint: t(m.zerarTitle), onSelect: () => setResetOpen(true) },
+          ]}
+        />
       </div>
     ) : tab === "inventario" || tab === "colecao" || tab === "capturas" ? (
       <AccountSelect value={account} onChange={setAccount} />
@@ -764,7 +775,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <nav aria-label={t(m.navegacao)} className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t border-line bg-void/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
+      <nav aria-label={t(m.navegacao)} className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-void/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
         {MOBILE_MAIN.map((id) => {
           const d = tabDef(id);
           return <MobileTabButton key={id} {...d} label={MOBILE_SHORT[id] ?? d.label} active={tab === id && !moreOpen} onGo={goMobile} />;

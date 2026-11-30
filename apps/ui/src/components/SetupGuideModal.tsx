@@ -39,7 +39,7 @@ const m = msgs({
     es: (v: { n: number }) => <>Cuentas registradas en este equipo: <b>{v.n} / 4</b>.</>,
   },
   adicionarAgora: { pt: "Adicionar conta agora", en: "Add account now", es: "Añadir cuenta ahora" },
-  abrirAjustes: { pt: "Abrir Ajustes das contas", en: "Open account game settings", es: "Abrir Ajustes del juego de las cuentas" },
+  abrirAjustes: { pt: "Abrir Contas e jogo", en: "Open Accounts & game", es: "Abrir Cuentas y juego" },
   p2: {
     pt: "Passo 2 — Revise itens equipados, hunt e automações antes de ligar",
     en: "Step 2 — Review equipped items, hunt and automations before turning on",
@@ -110,7 +110,7 @@ const m = msgs({
     es: () => <>Puedes recibir avisos en <b className="text-fg">Discord</b> o <b className="text-fg">Telegram</b> cuando encuentres shinies, caídas, ventas en el mercado o el informe diario, además de ajustar el tiempo de espera si abres la cuenta fuera de la aplicación.</>,
   },
   configNotif: { pt: "Configurar notificações", en: "Set up notifications", es: "Configurar notificaciones" },
-  verAjustes: { pt: "Ver Ajustes do PokéIdle", en: "See PokéIdle game settings", es: "Ver Ajustes del juego de PokéIdle" },
+  verAjustes: { pt: "Ver Contas e jogo do PokéIdle", en: "See PokéIdle Accounts & game", es: "Ver Cuentas y juego de PokéIdle" },
   pular: { pt: "Pular guia", en: "Skip guide", es: "Saltar guía" },
   anterior: { pt: "Anterior", en: "Previous", es: "Anterior" },
   proximo: { pt: "Próximo", en: "Next", es: "Siguiente" },

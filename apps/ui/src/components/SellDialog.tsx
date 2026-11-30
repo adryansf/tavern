@@ -10,6 +10,7 @@ import { liquidoVenda, PRECO_MIN, type Moeda } from "@/lib/marketFees";
 import type { PokemonRow } from "@/lib/types";
 import { fmtInt } from "@/lib/utils";
 import { msgs, tr, useT } from "@/lib/i18n";
+import { useEscape } from "@/lib/escape";
 
 const m = msgs({
   naEquipe: { pt: "Está na equipe: tire da equipe antes.", en: "It's on the team: remove it from the team first.", es: "Está en el equipo: sácalo del equipo antes." },
@@ -120,12 +121,7 @@ export function SellDialog({
     };
   }, [open, account, isPk, initialMode]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, busy, onClose]);
+  useEscape(() => !busy && onClose(), open);
 
   useEffect(() => setArmed(false), [mode, moeda, preco, qtd, dias]);
 

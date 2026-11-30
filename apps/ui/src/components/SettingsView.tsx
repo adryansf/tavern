@@ -4,14 +4,16 @@ import { LanguageSection } from "@/components/LanguageSection";
 import { motion } from "framer-motion";
 import { useHideDeckViews } from "@/lib/deckOverlay";
 import { useScrollLock } from "@/lib/scrollLock";
-import { Download, Heart, RefreshCw, TriangleAlert, X } from "lucide-react";
+import { CircleCheck, Download, Heart, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { authApi, call } from "@/lib/admin";
 import { isDesktop } from "@/lib/transport";
 import type { PrivacyTelemetryState } from "@/lib/transport";
 import { setRendererDiagnostics } from "@/lib/diagnostics";
 import { updates, useUpdates } from "@/lib/updates";
 import { msgs, tr, useT } from "@/lib/i18n";
+import { useEscape } from "@/lib/escape";
 
 const m = msgs({
   erroInesperado: { pt: "Erro inesperado", en: "Unexpected error", es: "Error inesperado" },
@@ -255,14 +257,11 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
   const t = useT();
   useScrollLock();
   useHideDeckViews(true);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
+  useEscape(onClose);
+  // No body: dentro de um container com espaçamento (space-y) o overlay herdava margem e deixava o topo descoberto.
+  return createPortal(
     <motion.div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-3 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center sm:p-4"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -277,7 +276,8 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.25, ease: EASE }}
         onClick={(e) => e.stopPropagation()}
-        className={`dialog my-auto w-full p-4 sm:p-5 ${wide ? "max-w-2xl" : "max-w-lg"}`}
+        // A própria janela rola (não o fundo): o cabeçalho fixo fica colado no topo, sem conteúdo aparecendo acima dele.
+        className={`dialog my-auto max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-5 ${wide ? "max-w-2xl" : "max-w-lg"}`}
       >
         {/* Cabeçalho fixo no topo: o X continua à mão mesmo rolando uma janela comprida (celular). */}
         <div className="sticky top-0 z-10 -mx-4 -mt-4 flex items-center justify-between gap-3 rounded-t-[14px] border-b border-line bg-surface px-4 py-2.5 sm:-mx-5 sm:-mt-5 sm:px-5">
@@ -288,7 +288,8 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
         </div>
         <div className="mt-4 space-y-4">{children}</div>
       </motion.div>
-    </motion.div>
+    </motion.div>,
+    document.body,
   );
 }
 
@@ -301,7 +302,7 @@ export function Notice({ tone, children }: { tone: "warn" | "error" | "ok"; chil
         : "bg-warning/10 text-warning";
   return (
     <div className={`flex gap-2 rounded-lg px-3 py-2.5 text-sm ${cls}`} role={tone === "error" ? "alert" : undefined}>
-      <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+      {tone === "ok" ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
       <div className="min-w-0 break-words">{children}</div>
     </div>
   );

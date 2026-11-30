@@ -218,7 +218,7 @@ const dm = msgs({
   retomarConta: { pt: "Retomar conta", en: "Resume account", es: "Reanudar cuenta" },
   retomarAtivar: { pt: "Retomar e ativar automação", en: "Resume and turn on automation", es: "Reanudar y activar la automatización" },
   contaBloqueada: { pt: "Conta bloqueada", en: "Account blocked", es: "Cuenta bloqueada" },
-  abrirAjustes: { pt: "Abrir Ajustes", en: "Open Game settings", es: "Abrir Ajustes del juego" },
+  abrirAjustes: { pt: "Abrir Contas e jogo", en: "Open Accounts & game", es: "Abrir Cuentas y juego" },
   janelaDestacada: { pt: "Janela destacada", en: "Popped-out window", es: "Ventana desacoplada" },
   janelaPropria: {
     pt: "Esta conta está rodando em uma janela própria fora da grade.",

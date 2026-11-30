@@ -6,6 +6,7 @@ import { totalUnread, useChat } from "@/lib/chat";
 import { useHideDeckViews } from "@/lib/deckOverlay";
 import { msgs, tr, useT } from "@/lib/i18n";
 import { closeChatWindow, openChatWindow, popoutKind, useChatWindow } from "@/lib/popout";
+import { useEscape } from "@/lib/escape";
 
 const m = msgs({
   fechar: { pt: "Fechar o chat", en: "Close chat", es: "Cerrar el chat" },
@@ -127,12 +128,7 @@ export function ChatDock({ mode }: { mode: Exclude<DockMode, "mobile"> }) {
   const wide = mode === "wide";
   useHideDeckViews(!wide && open);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDockOpen(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  useEscape(() => setDockOpen(false), open);
 
   // Na gaveta, tocar fora fecha (na coluna larga o conteúdo continua em uso ao lado).
   useEffect(() => {

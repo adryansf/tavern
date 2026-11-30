@@ -23,6 +23,7 @@ import { useAccount } from "@/lib/telemetry";
 import { usePauseToggle } from "@/lib/usePauseToggle";
 import { fmtDuration, fmtShort } from "@/lib/utils";
 import { msgs, tr, useT, type StrMsg, type Translate } from "@/lib/i18n";
+import { useEscape } from "@/lib/escape";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -56,6 +57,11 @@ const m = msgs({
     pt: "🧪 Fallback de poção: trocou para {name}{qty}",
     en: "🧪 Potion fallback: switched to {name}{qty}",
     es: "🧪 Poción de respaldo: cambió a {name}{qty}",
+  },
+  curado: {
+    pt: "💖 Equipe curada pela Enfermeira Joy",
+    en: "💖 Team healed by Nurse Joy",
+    es: "💖 Equipo curado por la Enfermera Joy",
   },
   centroMorte: {
     pt: "🏥 Foi ao Centro Pokémon (Pokémon derrotado)",
@@ -372,6 +378,8 @@ function formatLiveEvent(ev: LiveEvent, t: Translate): string {
       return ev.manual
         ? t(m.centroManual)
         : t(m.centroAuto, { name: ev.name || "Pokémon", pct: ev.hpPct ?? "?" });
+    case "healed":
+      return t(m.curado);
     default:
       return `${ev.kind}: ${target}`;
   }
@@ -390,6 +398,8 @@ function eventTone(ev: LiveEvent) {
     case "potion":
     case "center":
       return "text-info";
+    case "healed":
+      return "bg-success/10 text-success";
     case "hunt":
       return "text-brand";
     default:
@@ -430,15 +440,9 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
     if (!open) return;
     void fetchLive();
     const timer = window.setInterval(() => void fetchLive(), 800);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCloseRef.current();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("keydown", onKey);
-    };
+    return () => window.clearInterval(timer);
   }, [open, fetchLive]);
+  useEscape(() => onCloseRef.current(), open);
 
   const sendToCenter = async (force?: "rope" | "forfeit") => {
     setCenterBusy(true);

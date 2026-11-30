@@ -6,6 +6,7 @@ import { tintOf } from "@/components/FormDialog";
 import { useHideDeckViews } from "@/lib/deckOverlay";
 import { GAME_UI, setCurrentGame, siteHost, useCurrentGame, useGames, type GameInfo } from "@/lib/games";
 import { msgs, useT } from "@/lib/i18n";
+import { useEscape } from "@/lib/escape";
 
 const m = msgs({
   jogos: { pt: "Jogos", en: "Games", es: "Juegos" },
@@ -124,18 +125,16 @@ export function GameSwitcher() {
   const t = useT();
   const cur = useCurrentGame();
   const [open, setOpen] = useState(false);
+  useEscape(() => setOpen(false), open);
   useHideDeckViews(open);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
     };
   }, [open]);
 

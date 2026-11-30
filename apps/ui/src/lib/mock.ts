@@ -44,7 +44,7 @@ export function startMock(emit: (m: SnapshotMessage) => void, setState: (s: Conn
     equipped: {
       potion: { id: 70070, name: ["Golden Potion", "Super Potion", "Hyper Potion", "Potion"][i], qty: 120 - i * 10, icon: "/img/itens/golden-potion.png" },
       ball: { id: 4, name: ["Ultra Ball", "Great Ball", "Poké Ball", "Master Ball"][i], qty: 500 - i * 40, icon: "/assets/site/assets/ui/ball-poke.png" },
-      revive: { id: i % 2 === 0 ? 205 : 206, name: i % 2 === 0 ? "Revive" : "Max Revive", qty: i % 2 === 0 ? 12 : 3, icon: "/assets/site/assets/items/revive.png" },
+      revive: { id: i % 2 === 0 ? 205 : 206, name: i % 2 === 0 ? "Revive" : "Max Revive", qty: i % 2 === 0 ? 12 : 3, icon: i % 2 === 0 ? "/assets/site/assets/markitems/revive.png" : "/assets/site/assets/markitems/max_revive.png" },
     },
     session: { startedAt: Date.now() - (3600 + i * 1700) * 1000, items: { boss: i, key: 2 + i, shinyStone: i % 2, bike: 1 } },
   }));
@@ -53,6 +53,12 @@ export function startMock(emit: (m: SnapshotMessage) => void, setState: (s: Conn
 
   // Opções do seletor de poção/bola dos cards + hunt atual de cada conta.
   const POTIONS = [[200, "Small Potion"], [201, "Great Potion"], [202, "Ultra Potion"], [203, "Hyper Potion"], [204, "Ultimate Potion"], [70070, "Golden Potion"]] as const;
+  // Mesmos caminhos que o core manda (item-labels.ts): antes a demo usava arquivos que não existem e mostrava "?".
+  const ICON: Record<number, string> = {
+    200: `${S}/markitems/small_potion.png`, 201: `${S}/markitems/great_potion.png`, 202: `${S}/markitems/ultra_potion.png`,
+    203: `${S}/markitems/hyper_potion.png`, 204: `${S}/markitems/ultimate_potion.png`, 70070: "/img/itens/golden-potion.png",
+    205: `${S}/markitems/revive.png`, 206: `${S}/markitems/max_revive.png`,
+  };
   const BALLS = [[1, "Poké Ball"], [2, "Great Ball"], [3, "Super Ball"], [4, "Ultra Ball"], [5, "Beast Ball"]] as const;
   const REVIVES = [[205, "Revive"], [206, "Max Revive"]] as const;
   const stock = (i: number, id: number) => (id % 3 === 0 ? 0 : 40 + ((id * 7 + i * 13) % 900));
@@ -61,9 +67,9 @@ export function startMock(emit: (m: SnapshotMessage) => void, setState: (s: Conn
     a.hunt = { slug: ["bellsprout", "caterpie", "geodude", "magikarp"][i], kills: Math.round((mins / 60) * (780 + i * 65)), minutes: mins };
     a.huntName = ["Bellsprout", "Caterpie", "Geodude", "Magikarp"][i];
     a.equipped!.options = {
-      potion: POTIONS.map(([id, name]) => ({ id, name, qty: stock(i, id), icon: `${S}/items/potion.png` })),
+      potion: POTIONS.map(([id, name]) => ({ id, name, qty: stock(i, id), icon: ICON[id] })),
       ball: BALLS.map(([id, name]) => ({ id, name, qty: stock(i, id), icon: `${S}/ui/ball-poke.png` })),
-      revive: REVIVES.map(([id, name]) => ({ id, name, qty: stock(i, id), icon: `${S}/items/revive.png` })),
+      revive: REVIVES.map(([id, name]) => ({ id, name, qty: stock(i, id), icon: ICON[id] })),
     };
   });
   installMockApi(accs);
@@ -76,7 +82,7 @@ export function startMock(emit: (m: SnapshotMessage) => void, setState: (s: Conn
   (window as unknown as { __mockLock: typeof lockUntil }).__mockLock = lockUntil;
 
   const shared = [
-    { id: 70070, name: "Golden Potion", category: "heal", icon: `${S}/items/potion.png` },
+    { id: 70070, name: "Golden Potion", category: "heal", icon: "/img/itens/golden-potion.png" },
     { id: 200, name: "Small Potion", category: "heal", icon: `${S}/markitems/small_potion.png` },
     { id: 70000, name: "Bronze Boss Token", category: "special", rare: true, icon: `${S}/items/bronze_boss_token.png` },
     { id: 70012, name: "Fragmento de Shiny Stone", category: "special", rare: true, icon: "/img/itens/shiny-stone.png" },

@@ -18,6 +18,7 @@ import {
 import { effectiveness, TYPES } from "@/lib/typeChart";
 import { ivStatColor, percentilQualidade } from "@/lib/selos";
 import { locale, msgs, tr, useT, type StrMsg } from "@/lib/i18n";
+import { useEscape } from "@/lib/escape";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const VIOLET = "#b66bff";
@@ -956,11 +957,7 @@ export function PokemonSheet({ source, onClose }: { source: SheetSource; onClose
   }, [JSON.stringify(source)]);
 
   useScrollLock();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscape(onClose);
 
   const tabs = [["pokemon", "Pokémon"], ["species", t(m.tabEspecie)], ...(data?.calc ? [["calc", t(m.tabCalc)] as const] : [])] as const;
   return (

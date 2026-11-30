@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ControlPanel, ModeBadge } from "@/components/AccountControl";
 import { FeaturesTab } from "@/components/FeaturesTab";
+import { EquipPicker } from "@/components/EquipPopover";
 import { TeamManager } from "@/components/TeamManager";
 import { PokemonSprite, ShinyMark } from "@/components/Sprites";
 import { StatusPill } from "@/components/StatusPill";
@@ -33,6 +34,7 @@ import type { AccountAutomation } from "@/lib/types";
 import { usePauseToggle } from "@/lib/usePauseToggle";
 import { fmtShort } from "@/lib/utils";
 import { msgs, useT, type StrMsg } from "@/lib/i18n";
+import { useEscape } from "@/lib/escape";
 
 const M = msgs({
   tabGeral: { pt: "Visão geral", en: "Overview", es: "Resumen" },
@@ -121,9 +123,9 @@ const M = msgs({
   grpCombate: { pt: "Combate", en: "Combat", es: "Combate" },
   curaJogo: { pt: "Cura automática no jogo (≤ {pct}% HP)", en: "In-game auto heal (≤ {pct}% HP)", es: "Curación automática en el juego (≤ {pct}% HP)" },
   curaJogoDesc: {
-    pt: "Usa a poção equipada quando o HP cair abaixo da % (ajuste em Avançado).",
-    en: "Uses the equipped potion when HP drops below the % (adjust in Advanced).",
-    es: "Usa la poción equipada cuando el HP baja del % (ajústalo en Avanzado).",
+    pt: "Usa a poção escolhida acima quando o HP cair abaixo da %.",
+    en: "Uses the potion chosen above when HP drops below the %.",
+    es: "Usa la poción elegida arriba cuando el HP baja del %.",
   },
   precisaOnline: { pt: "Precisa da conta online.", en: "Requires the account to be online.", es: "Necesita la cuenta en línea." },
   reviveLabel: { pt: "Usar Revive ao desmaiar (jogo)", en: "Use Revive when fainted (game)", es: "Usar Revive al desmayarse (juego)" },
@@ -149,15 +151,25 @@ const M = msgs({
   semPiso: { pt: "Sem piso de gold (Avançado).", en: "No gold floor (Advanced).", es: "Sin mínimo de oro (Avanzado)." },
   reporPocoes: { pt: "Repor poções", en: "Restock potions", es: "Reponer pociones" },
   compraDesc: {
-    pt: "Compra {qtd} un. quando o estoque ficar abaixo de {min}.",
-    en: "Buys {qtd} when stock drops below {min}.",
-    es: "Compra {qtd} u. cuando el stock baje de {min}.",
+    pt: "Compra {qtd} un. de {nome} quando o estoque ficar abaixo de {min}.",
+    en: "Buys {qtd} {nome} when stock drops below {min}.",
+    es: "Compra {qtd} u. de {nome} cuando el stock baje de {min}.",
   },
+  itensUsados: { pt: "Itens usados e repostos", en: "Items used and restocked", es: "Objetos usados y repuestos" },
+  itensUsadosDesc: {
+    pt: "Toque para trocar. A cura, o revive e a captura usam estes itens, e a reposição compra mais deles.",
+    en: "Tap to change. Healing, revive and catching use these items, and restocking buys more of them.",
+    es: "Toca para cambiar. La curación, el revive y la captura usan estos objetos, y la reposición compra más.",
+  },
+  pocaoEq: { pt: "Poção", en: "Potion", es: "Poción" },
+  bolaEq: { pt: "Pokébola", en: "Poké Ball", es: "Poké Ball" },
+  reviveEq: { pt: "Revive", en: "Revive", es: "Revive" },
+  aPocao: { pt: "a poção equipada", en: "the equipped potion", es: "la poción equipada" },
+  aBola: { pt: "a bola equipada", en: "the equipped ball", es: "la ball equipada" },
   reporAbaixo: { pt: "Repor abaixo de", en: "Restock below", es: "Reponer por debajo de" },
   comprarQtd: { pt: "Comprar (qtd)", en: "Buy (qty)", es: "Comprar (cant.)" },
   reporBolas: { pt: "Repor Pokébolas", en: "Restock Poké Balls", es: "Reponer Poké Balls" },
-  reporNome: { pt: "Repor {nome}", en: "Restock {nome}", es: "Reponer {nome}" },
-  reviveUsar: { pt: "Revive (usar e comprar)", en: "Revive (use and buy)", es: "Revive (usar y comprar)" },
+  reporRevive: { pt: "Repor Revive", en: "Restock Revive", es: "Reponer Revive" },
   grpOutros: { pt: "Outros", en: "Other", es: "Otros" },
   capturaAuto: { pt: "Captura automática", en: "Auto catch", es: "Captura automática" },
   capturaDesc: {
@@ -174,15 +186,15 @@ const M = msgs({
   pvp: { pt: "PVP Ranqueado automático", en: "Automatic ranked PvP", es: "PvP clasificatorio automático" },
   pvpDesc: { pt: "Entra sozinho na fila do PVP ranqueado.", en: "Joins the ranked PvP queue on its own.", es: "Entra solo en la cola de PvP clasificatorio." },
   avancado: { pt: "Avançado", en: "Advanced", es: "Avanzado" },
-  curaAbaixo: { pt: "Cura no jogo abaixo de", en: "In-game heal below", es: "Curación en el juego por debajo de" },
+  curaAbaixo: { pt: "Curar abaixo de", en: "Heal below", es: "Curar por debajo de" },
   curaSoOnline: { pt: "Cura no jogo (só online)", en: "In-game heal (online only)", es: "Curación en el juego (solo en línea)" },
   curaAgora: { pt: "Cura automática agora em {n}% de HP.", en: "Auto heal now at {n}% HP.", es: "Curación automática ahora en {n}% de HP." },
-  centroAbaixo: { pt: "Auto-Centro abaixo de", en: "Auto-Center below", es: "Auto-Centro por debajo de" },
+  centroAbaixo: { pt: "Centro abaixo de", en: "Center below", es: "Centro por debajo de" },
   reservaGold: { pt: "Reserva mínima de gold", en: "Minimum gold reserve", es: "Reserva mínima de oro" },
   avancadoNota: {
-    pt: <>Cura no jogo: 10% a 95% (gatilho oficial <code>hpLimiar</code>). Auto-Centro: 5% a 80%. Reserva de gold: 0 = sem piso; abaixo dela o bot não compra nada.</>,
-    en: <>In-game heal: 10% to 95% (official trigger <code>hpLimiar</code>). Auto-Center: 5% to 80%. Gold reserve: 0 = no floor; below it the bot buys nothing.</>,
-    es: <>Curación en el juego: 10% a 95% (disparador oficial <code>hpLimiar</code>). Auto-Centro: 5% a 80%. Reserva de oro: 0 = sin mínimo; por debajo de ella el bot no compra nada.</>,
+    pt: <>Reserva de gold: 0 = sem piso; abaixo dela o bot não compra nada.</>,
+    en: <>Gold reserve: 0 = no floor; below it the bot buys nothing.</>,
+    es: <>Reserva de oro: 0 = sin mínimo; por debajo de ella el bot no compra nada.</>,
   },
   voltar: { pt: "Voltar automático à hunt (jogo)", en: "Auto return to hunt (game)", es: "Volver automáticamente a la hunt (juego)" },
   voltarDesc: {
@@ -257,7 +269,8 @@ function ToggleRow({
           />
         </button>
       </div>
-      {children && <div className="mt-3 grid grid-cols-2 gap-2.5 border-t border-line pt-3 sm:grid-cols-3">{children}</div>}
+      {/* Os ajustes só aparecem com a automação ligada: desligada, eles não fazem nada e só alongavam o modal. */}
+      {children && checked && <div className="mt-3 grid grid-cols-2 gap-2.5 border-t border-line pt-3 sm:grid-cols-3">{children}</div>}
     </div>
   );
 }
@@ -555,14 +568,7 @@ export function AccountDetailModal({
     }
   }, [open, initialTab]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  useEscape(onClose, open);
 
   if (typeof document === "undefined" || !acc) return null;
 
@@ -615,7 +621,10 @@ export function AccountDetailModal({
     }
   };
 
-  const reviveName = auto?.reviveId === 206 ? "Max Revive" : "Revive";
+  const eq = acc?.equipped;
+  const reviveName = eq?.revive?.name ?? (auto?.reviveId === 206 ? "Max Revive" : "Revive");
+  const potionName = eq?.potion?.name ?? t(M.aPocao);
+  const ballName = eq?.ball?.name ?? t(M.aBola);
 
   return createPortal(
     <AnimatePresence>
@@ -902,14 +911,33 @@ export function AccountDetailModal({
                       </AutoGroup>
 
                       <AutoGroup title={t(M.grpCombate)}>
-                        <div className="grid gap-2.5 sm:grid-cols-2">
+                        <div className="mb-2.5 rounded-lg bg-tile px-3.5 py-3">
+                          <div className="text-sm font-semibold leading-tight text-fg">{t(M.itensUsados)}</div>
+                          <div className="mt-0.5 text-xs text-mute">{t(M.itensUsadosDesc)}</div>
+                          <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                            <EquipPicker kind="potion" accId={accId} label={t(M.pocaoEq)} item={eq?.potion} options={eq?.options?.potion} />
+                            <EquipPicker kind="ball" accId={accId} label={t(M.bolaEq)} item={eq?.ball} options={eq?.options?.ball} />
+                            <EquipPicker kind="revive" accId={accId} label={t(M.reviveEq)} item={eq?.revive} options={eq?.options?.revive} />
+                          </div>
+                        </div>
+                        <div className="grid items-start gap-2.5 sm:grid-cols-2">
                           <ToggleRow
                             label={t(M.curaJogo, { pct: auto.hpLimiarPct ?? 40 })}
                             desc={online ? t(M.curaJogoDesc) : t(M.precisaOnline)}
                             checked={auto.gameAutoPotion}
                             disabled={busyKey === "gameAutoPotion" || !online}
                             onToggle={flip("gameAutoPotion")}
-                          />
+                          >
+                            <NumField
+                              label={online ? t(M.curaAbaixo) : t(M.curaSoOnline)}
+                              value={auto.hpLimiarPct ?? (auto.hpLimiar != null ? Math.round(auto.hpLimiar * 100) : 40)}
+                              min={10}
+                              max={95}
+                              suffix="%"
+                              disabled={!online}
+                              onCommit={(n) => void applyAuto("hpLimiarPct", { hpLimiarPct: n }, t(M.curaAgora, { n }))}
+                            />
+                          </ToggleRow>
                           <ToggleRow
                             label={t(M.reviveLabel)}
                             desc={online ? t(M.reviveDesc, { nome: reviveName }) : t(M.precisaOnline)}
@@ -930,7 +958,9 @@ export function AccountDetailModal({
                             checked={auto.autoCenter}
                             disabled={busyKey === "autoCenter"}
                             onToggle={flip("autoCenter")}
-                          />
+                          >
+                            <NumField label={t(M.centroAbaixo)} value={auto.autoCenterHpPct} min={5} max={80} suffix="%" onCommit={(n) => void applyAuto("autoCenterHpPct", { autoCenterHpPct: n })} />
+                          </ToggleRow>
                         </div>
                       </AutoGroup>
 
@@ -941,7 +971,7 @@ export function AccountDetailModal({
                         <div className="space-y-2">
                           <ToggleRow
                             label={t(M.reporPocoes)}
-                            desc={t(M.compraDesc, { qtd: auto.potionQty, min: auto.potionThreshold })}
+                            desc={t(M.compraDesc, { qtd: auto.potionQty, min: auto.potionThreshold, nome: potionName })}
                             checked={auto.autoPotion}
                             disabled={busyKey === "autoPotion"}
                             onToggle={flip("autoPotion")}
@@ -951,7 +981,7 @@ export function AccountDetailModal({
                           </ToggleRow>
                           <ToggleRow
                             label={t(M.reporBolas)}
-                            desc={t(M.compraDesc, { qtd: auto.ballQty, min: auto.ballThreshold })}
+                            desc={t(M.compraDesc, { qtd: auto.ballQty, min: auto.ballThreshold, nome: ballName })}
                             checked={auto.autoBallRestock}
                             disabled={busyKey === "autoBallRestock"}
                             onToggle={flip("autoBallRestock")}
@@ -960,24 +990,12 @@ export function AccountDetailModal({
                             <NumField label={t(M.comprarQtd)} value={auto.ballQty} min={1} onCommit={(n) => void applyAuto("ballQty", { ballQty: n })} />
                           </ToggleRow>
                           <ToggleRow
-                            label={t(M.reporNome, { nome: reviveName })}
-                            desc={t(M.compraDesc, { qtd: auto.reviveQty ?? 20, min: auto.reviveThreshold ?? 5 })}
+                            label={t(M.reporRevive)}
+                            desc={t(M.compraDesc, { qtd: auto.reviveQty ?? 20, min: auto.reviveThreshold ?? 5, nome: reviveName })}
                             checked={Boolean(auto.autoReviveRestock)}
                             disabled={busyKey === "autoReviveRestock"}
                             onToggle={flip("autoReviveRestock")}
                           >
-                            <label className="block min-w-0 space-y-1">
-                              <span className="block truncate text-xs font-medium text-mute">{t(M.reviveUsar)}</span>
-                              <select
-                                className="field w-full text-sm"
-                                value={String(auto.reviveId ?? 205)}
-                                disabled={busyKey === "reviveId"}
-                                onChange={(e) => void applyAuto("reviveId", { reviveId: Number(e.target.value) })}
-                              >
-                                <option value="205">Revive (×{fmtShort(auto.reviveStock?.["205"] ?? 0)})</option>
-                                <option value="206">Max Revive (×{fmtShort(auto.reviveStock?.["206"] ?? 0)})</option>
-                              </select>
-                            </label>
                             <NumField label={t(M.reporAbaixo)} value={auto.reviveThreshold ?? 5} min={0} onCommit={(n) => void applyAuto("reviveThreshold", { reviveThreshold: n })} />
                             <NumField label={t(M.comprarQtd)} value={auto.reviveQty ?? 20} min={1} onCommit={(n) => void applyAuto("reviveQty", { reviveQty: n })} />
                           </ToggleRow>
@@ -1014,16 +1032,6 @@ export function AccountDetailModal({
                         <summary className="cursor-pointer font-display text-[15px] font-bold text-fg">{t(M.avancado)}</summary>
                         <div className="mt-3 space-y-2.5">
                           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                            <NumField
-                              label={online ? t(M.curaAbaixo) : t(M.curaSoOnline)}
-                              value={auto.hpLimiarPct ?? (auto.hpLimiar != null ? Math.round(auto.hpLimiar * 100) : 40)}
-                              min={10}
-                              max={95}
-                              suffix="%"
-                              disabled={!online}
-                              onCommit={(n) => void applyAuto("hpLimiarPct", { hpLimiarPct: n }, t(M.curaAgora, { n }))}
-                            />
-                            <NumField label={t(M.centroAbaixo)} value={auto.autoCenterHpPct} min={5} max={80} suffix="%" onCommit={(n) => void applyAuto("autoCenterHpPct", { autoCenterHpPct: n })} />
                             <NumField label={t(M.reservaGold)} value={auto.goldReserve} min={0} onCommit={(n) => void applyAuto("goldReserve", { goldReserve: n })} />
                           </div>
                           <p className="text-[11px] text-mute">

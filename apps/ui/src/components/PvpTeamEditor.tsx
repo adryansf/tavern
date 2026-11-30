@@ -10,6 +10,7 @@ import { fillHouses, rangeBadge, TEAM_MAX, teamApi, type RosterPage, type Roster
 import { TYPE_NAME, TYPES } from "@/lib/typeChart";
 import { usePref } from "@/lib/prefs";
 import { msgs, useLocale, useT, type StrMsg } from "@/lib/i18n";
+import { useEscape } from "@/lib/escape";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const PAGE = 60;
@@ -147,11 +148,7 @@ export function PvpTeamEditor({ account, nick, levelMin, onClose, onSaved }: { a
   }, [account, remember]);
   useEffect(() => { void loadList(debounced, 0); }, [debounced, loadList]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !sheet && !saving && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, sheet, saving]);
+  useEscape(() => !sheet && !saving && onClose());
 
   const rangeOf = (id: number) => members.get(id)?.range ?? 1;
   const auto = useCallback((list: number[], keep: Placement = {}) => {

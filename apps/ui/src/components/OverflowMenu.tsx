@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useHideDeckViews } from "@/lib/deckOverlay";
 import type { NativeMenuItem } from "@/lib/transport";
 import { msgs, useT } from "@/lib/i18n";
+import { useEscape } from "@/lib/escape";
 
 const m = msgs({
   mais: { pt: "Mais opções", en: "More options", es: "Más opciones" },
@@ -44,12 +45,15 @@ export function OverflowMenu({
   className = "",
   triggerClassName,
   align = "end",
+  trigger,
 }: {
   items: (MenuItem | false | null | undefined)[];
   label?: string;
   className?: string;
   triggerClassName?: string;
   align?: "start" | "end";
+  /** Conteúdo do botão no lugar do "⋯" (ex.: ícone + rótulo, quando o menu é uma ação principal). */
+  trigger?: React.ReactNode;
 }) {
   const t = useT();
   const label = labelProp ?? t(m.mais);
@@ -57,7 +61,11 @@ export function OverflowMenu({
   const [pos, setPos] = useState<{ top: number; left: number; up: boolean } | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  useHideDeckViews(open && !window.tavern?.menu); // o menu nativo não precisa esconder o jogo
+  useHideDeckViews(open && !window.tavern?.menu);
+  useEscape(() => {
+    setOpen(false);
+    btn.current?.focus();
+  }, open && !window.tavern?.menu); // o menu nativo não precisa esconder o jogo
   const list = items.filter(Boolean) as MenuItem[];
   const nativeMenu = typeof window !== "undefined" ? window.tavern?.menu : undefined;
 
@@ -106,18 +114,10 @@ export function OverflowMenu({
       const t = e.target as Node;
       if (!menu.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        btn.current?.focus();
-      }
-    };
     document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("keydown", onKey);
     menu.current?.querySelector<HTMLElement>("[role=menuitem]:not([disabled])")?.focus();
     return () => {
       document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("keydown", onKey);
     };
   }, [open, nativeMenu]);
 
@@ -138,11 +138,16 @@ export function OverflowMenu({
         aria-expanded={open}
         aria-label={label}
         title={label}
-        onClick={() => (nativeMenu ? void openNative() : setOpen((v) => !v))}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (nativeMenu) void openNative();
+          else setOpen((v) => !v);
+        }}
         className={triggerClassName ?? `btn ${className}`}
         data-active={open || undefined}
       >
-        <MoreHorizontal className="size-4" aria-hidden />
+        {trigger ?? <MoreHorizontal className="size-4" aria-hidden />}
       </button>
       {createPortal(
         <AnimatePresence>

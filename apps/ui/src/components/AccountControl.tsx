@@ -203,7 +203,8 @@ export function useAccountControl(accId: string) {
 export function AutomationGateButton({ accId, nick }: { accId: string; nick: string }) {
   const c = useAccountControl(accId);
   const t = useT();
-  if (!c.control) return null;
+  // Pausada, quem ativa é a faixa do card (motivo + botão): dois botões iguais no mesmo card confundiam.
+  if (!c.control || c.control.paused) return null;
   const label = c.paused ? (c.control.reason === "user-input" ? t(m.retomar) : t(m.ativar)) : t(m.pausar);
   return (
     <button
@@ -216,12 +217,12 @@ export function AutomationGateButton({ accId, nick }: { accId: string; nick: str
         e.stopPropagation();
         void c.toggleAutomation();
       }}
-      className={`inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-medium transition-colors active:scale-95 disabled:opacity-50 ${
+      className={`inline-flex min-h-7 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-medium leading-none sm:h-7 sm:flex-row sm:gap-1 sm:rounded-full sm:py-0 sm:text-xs transition-colors active:scale-95 disabled:opacity-50 ${
         c.paused ? "bg-brand/10 text-brand hover:bg-brand/20" : "text-mute hover:bg-raised hover:text-fg"
       }`}
     >
       {c.busy === "automation" ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Hand className="size-3.5" aria-hidden />}
-      <span className="hidden lg:inline">{c.paused ? (c.control.reason === "user-input" ? t(m.retomar) : t(m.ativar)) : t(m.automacao)}</span>
+      <span>{c.paused ? (c.control.reason === "user-input" ? t(m.retomar) : t(m.ativar)) : t(m.automacao)}</span>
     </button>
   );
 }
@@ -233,7 +234,7 @@ export function AutomationPausedStrip({ accId }: { accId: string }) {
   if (!c.control?.paused) return null;
   return (
     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-well bg-brand/10 px-3 py-2 text-xs text-brand">
-      <span className="min-w-0 flex-1 truncate">✋ {t(m.emEspera, { r: c.reasonText })}</span>
+      <span className="min-w-0 flex-1 leading-snug">✋ {t(m.emEspera, { r: c.reasonText })}</span>
       <button
         type="button"
         disabled={c.busy === "automation"}

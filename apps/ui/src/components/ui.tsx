@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useHideDeckViews } from "@/lib/deckOverlay";
 import { fmtShort } from "@/lib/utils";
 import { msgs, useT } from "@/lib/i18n";
+import { useEscape } from "@/lib/escape";
 
 const m = msgs({
   confirmar: { pt: "Confirmar", en: "Confirm", es: "Confirmar" },
@@ -55,12 +56,7 @@ export function ConfirmDialog({
 }) {
   const t = useT();
   useHideDeckViews(open);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onCancel();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, busy, onCancel]);
+  useEscape(() => !busy && onCancel(), open);
 
   return (
     <AnimatePresence>

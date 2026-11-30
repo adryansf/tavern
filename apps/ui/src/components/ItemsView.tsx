@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Store } from "lucide-react";
+import { Store, Users } from "lucide-react";
 import { SellDialog } from "@/components/SellDialog";
 import { ItemSprite } from "@/components/Sprites";
 import { AnimatedNumber, Coin } from "@/components/ui";
@@ -15,10 +15,12 @@ const m = msgs({
   verPorConta: { pt: "{nome}: ver quantidade por conta", en: "{nome}: see quantity per account", es: "{nome}: ver cantidad por cuenta" },
   raro: { pt: "Item raro", en: "Rare item", es: "Ítem raro" },
   gemasCada: {
-    pt: "≈ {n} Gemas cada (média de 7 dias)",
-    en: "≈ {n} Gems each (7-day average)",
-    es: "≈ {n} Gemas cada uno (promedio de 7 días)",
+    pt: "Valor total estimado: {total} Gemas ({n} cada, média de 7 dias)",
+    en: "Estimated total value: {total} Gems ({n} each, 7-day average)",
+    es: "Valor total estimado: {total} Gemas ({n} cada uno, promedio de 7 días)",
   },
+  emContas: { pt: "Em {n} contas", en: "In {n} accounts", es: "En {n} cuentas" },
+  quantidade: { pt: "Quantidade", en: "Quantity", es: "Cantidad" },
   anunciar: { pt: "Anunciar {nome} no mercado", en: "List {nome} on the market", es: "Anunciar {nome} en el mercado" },
   total: { pt: "Total", en: "Total", es: "Total" },
   buscar: { pt: "Buscar item", en: "Search item", es: "Buscar ítem" },
@@ -127,7 +129,11 @@ function ItemTile({
         </span>
       )}
       {multi && (
-        <span aria-hidden className="tnum absolute left-1.5 top-1.5 rounded-full bg-surface px-1.5 text-[10px] font-medium leading-4 text-mute sm:text-[11px]">
+        <span
+          title={t(m.emContas, { n: row.per.length })}
+          className="tnum absolute left-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full bg-surface px-1.5 text-[10px] font-medium leading-4 text-mute sm:text-[11px]"
+        >
+          <Users className="size-2.5 sm:size-3" aria-hidden />
           {row.per.length}
         </span>
       )}
@@ -138,12 +144,13 @@ function ItemTile({
       <div className="mt-1.5 line-clamp-2 min-h-[2rem] break-words text-xs font-medium leading-tight text-mute sm:mt-2 sm:min-h-[2.5rem] sm:text-sm">
         {row.name}
       </div>
-      <div className="tnum font-display text-lg font-bold leading-none tracking-tight sm:text-2xl">
+      <div className="tnum font-display text-lg font-bold leading-none tracking-tight sm:text-2xl" title={t(m.quantidade)}>
+        <span className="mr-0.5 font-sans text-sm font-semibold text-mute sm:text-base">×</span>
         <AnimatedNumber value={row.qty} format={fmtShort} />
       </div>
       {row.unit ? (
-        <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-mute tnum sm:text-xs" title={t(m.gemasCada, { n: Math.round(row.unit) })}>
-          <Coin kind="gem" size={12} />
+        <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-mute tnum sm:text-xs" title={t(m.gemasCada, { n: fmtShort(Math.round(row.unit)), total: fmtShort(Math.round(row.qty * row.unit)) })}>
+          ≈ <Coin kind="gem" size={12} />
           {fmtShort(Math.round(row.qty * row.unit))}
         </div>
       ) : null}

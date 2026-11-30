@@ -1,17 +1,19 @@
 import { AnimatePresence, motion, useDragControls, type PanInfo } from "framer-motion";
 import { Bot, ChevronDown, Clock, Crosshair, Crown, FlaskConical, Heart, HeartPulse, Info, MapPin, Pause, Play, ShoppingCart, Star, Sword, Swords, Target } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AccountDetailModal, type DetailTab } from "@/components/AccountDetailModal";
 import { ItemSprite, PokemonSprite, ShinyMark } from "@/components/Sprites";
 import { HpBar, TEAM_SIZE, teamSlots } from "@/components/TeamManager";
 import { EquipPopover } from "@/components/EquipPopover";
 import { LiveModal } from "@/components/LiveModal";
+import { CenterControl } from "@/components/CenterControl";
 import { AutomationGateButton, AutomationPausedStrip, ModeBadge } from "@/components/AccountControl";
 import { StaleChip, StatusPill } from "@/components/StatusPill";
 import { AccountCardSkeleton, ConnectingPill, LoadBar, Shimmer } from "@/components/Loading";
 import { connectPhase, hasNoData } from "@/lib/connecting";
 import { XpMedallion, XpRace, XpSpark, XpVersus } from "@/components/XpMeters";
-import { AnimatedNumber, Coin, GoldPerHourIcon } from "@/components/ui";
+import { AnimatedNumber, Coin, ConfirmDialog, GoldPerHourIcon } from "@/components/ui";
 import { actions } from "@/lib/actions";
 import { automationCount, huntModeLabel, huntModeOf, prettySlug } from "@/lib/automation";
 import { goToTab } from "@/lib/nav";
@@ -47,6 +49,9 @@ const m = msgs({
   pocaoEq: { pt: "Poção equipada", en: "Equipped potion", es: "Poción equipada" },
   bolaEq: { pt: "Bola equipada", en: "Equipped ball", es: "Ball equipada" },
   reviveEq: { pt: "Revive equipado", en: "Equipped revive", es: "Revivir equipado" },
+  pocaoCurto: { pt: "Poção", en: "Potion", es: "Poción" },
+  bolaCurto: { pt: "Bola", en: "Ball", es: "Ball" },
+  reviveCurto: { pt: "Revive", en: "Revive", es: "Revive" },
   abatesNestaHunt: {
     pt: (v: { n: number }) => <><AnimatedNumber value={v.n} /> abates nesta hunt</>,
     en: (v: { n: number }) => <><AnimatedNumber value={v.n} /> kills in this hunt</>,
@@ -130,6 +135,17 @@ const m = msgs({
     en: "Forfeit the fight on {nick}, go to the Pokémon Center and pause?\n\nGame warning: forfeiting a fight can cost up to 10% of the current level's XP (0% with the Latecomers Boost).",
     es: "¿Rendirte en el combate en {nick}, ir al Centro Pokémon y pausar?\n\nAviso del juego: rendirte en combate puede costar hasta el 10% del XP del nivel actual (0% con el Boost de los Atrasados).",
   },
+  paradaCentro: {
+    pt: "🏥 Desistiu da hunt — parada no Pokécentro, online. Use Centro → Voltar para a hunt.",
+    en: "🏥 Forfeited the hunt — parked at the Pokémon Center, online. Use Center → Back to the hunt.",
+    es: "🏥 Se rindió en la hunt — parada en el Centro Pokémon, en línea. Usa Centro → Volver a la hunt.",
+  },
+  saindoHunt: {
+    pt: "⏳ Saindo da hunt: indo ao Pokécentro…",
+    en: "⏳ Leaving the hunt: heading to the Pokémon Center…",
+    es: "⏳ Saliendo de la hunt: yendo al Centro Pokémon…",
+  },
+  desistirTitulo: { pt: "Desistir do combate?", en: "Forfeit the fight?", es: "¿Rendirse en el combate?" },
   sairAgora: { pt: "🏳️ Sair agora", en: "🏳️ Leave now", es: "🏳️ Salir ahora" },
   equipe: { pt: "Equipe", en: "Team", es: "Equipo" },
   gerenciar: { pt: "Gerenciar", en: "Manage", es: "Gestionar" },
@@ -197,9 +213,12 @@ function Tile({
   children,
   className = "",
   onPress,
+  bare = false,
 }: {
   icon: React.ReactNode;
   label: string;
+  /** Só ícone + conteúdo: o conteúdo monta as próprias linhas (sem o rótulo fixo em cima). */
+  bare?: boolean;
   hint?: string;
   children: React.ReactNode;
   className?: string;
@@ -228,8 +247,14 @@ function Tile({
       className={`${onPress ? "cursor-pointer transition-colors duration-150 hover:bg-raised focus-visible:outline focus-visible:outline-1 focus-visible:outline-edge " : ""}tile flex min-w-0 items-center gap-1.5 px-2 py-1.5 sm:grid sm:grid-cols-[auto_1fr] sm:grid-rows-[auto_auto] sm:gap-x-2.5 sm:gap-y-0.5 sm:px-2.5 sm:py-2 ${className}`}
     >
       <span className="flex size-5 shrink-0 items-center justify-center sm:row-span-2 sm:size-8">{icon}</span>
-      <div className="hidden truncate text-xs leading-none text-mute sm:block">{label}</div>
-      <div className="min-w-0 truncate text-sm font-semibold leading-tight">{children}</div>
+      {bare ? (
+        <div className="min-w-0 flex-1">{children}</div>
+      ) : (
+        <>
+          <div className="hidden truncate text-xs leading-none text-mute sm:block">{label}</div>
+          <div className="min-w-0 truncate text-sm font-semibold leading-tight">{children}</div>
+        </>
+      )}
     </motion.div>
   );
 }
@@ -265,7 +290,7 @@ export function BoostsBar({ boosts, className = "mt-3" }: { boosts?: ActiveBoost
 
   return (
     <div className={`flex flex-wrap items-center gap-1 ${className}`}>
-      <span className="mr-1 shrink-0 text-xs text-mute">{t(m.boosts)}</span>
+      <span className="mr-1 hidden shrink-0 text-xs text-mute sm:inline">{t(m.boosts)}</span>
       {active.map((b) => {
         const left = fmtBoostLeft(b.expiresAt);
         return (
@@ -347,15 +372,32 @@ function Stat({ icon, label, children }: { icon: React.ReactNode; label: string;
 }
 
 /** Celular: "×79". Desktop: "Golden Potion ×79". Só no modelo Padrão. */
-function Equipped({ item }: { item?: EquippedItem | null }) {
-  if (!item) return <span className="text-mute">—</span>;
+/**
+ * Item equipado no card Padrão: tipo e estoque numa linha e o nome inteiro na outra (antes o nome dividia a linha com
+ * o estoque e virava "Golden P…"; no celular nem aparecia, só "×120").
+ */
+function EquipTile({ item, label, hint, onPress }: { item?: EquippedItem | null; label: string; hint: string; onPress?: (el: HTMLElement) => void }) {
   return (
-    <span className="flex min-w-0 items-baseline gap-1">
-      <span className="hidden min-w-0 truncate sm:inline">{item.name}</span>
-      <span className="tnum shrink-0 font-medium text-mute">
-        ×<AnimatedNumber value={item.qty} />
+    <Tile
+      icon={<ItemSprite icon={item?.icon} size={28} alt={item?.name} />}
+      label={label}
+      hint={hint}
+      onPress={onPress}
+      bare
+      className="sm:!flex sm:!gap-2.5"
+    >
+      <span className="flex min-w-0 items-baseline justify-between gap-1 text-xs font-normal leading-none text-mute">
+        <span className="hidden truncate sm:inline">{label}</span>
+        {item && (
+          <span className={`tnum shrink-0 font-medium ${item.qty > 0 ? "" : "text-danger"}`}>
+            ×<AnimatedNumber value={item.qty} />
+          </span>
+        )}
       </span>
-    </span>
+      <span className="mt-0.5 block truncate text-xs font-semibold leading-tight sm:text-sm" title={item?.name}>
+        {item?.name ?? "—"}
+      </span>
+    </Tile>
   );
 }
 
@@ -375,7 +417,7 @@ function EquipChip({ item, label, onPress, block = false }: { item?: EquippedIte
       <ItemSprite icon={item?.icon} size={26} alt="" />
       {item ? (
         <>
-          <span className="hidden min-w-0 truncate sm:inline">{item.name}</span>
+          <span className="min-w-0 truncate text-xs sm:text-sm">{item.name}</span>
           <span className="tnum shrink-0 text-mute sm:text-fg">×<AnimatedNumber value={item.qty} /></span>
         </>
       ) : (
@@ -498,15 +540,9 @@ function ResumoBody({ id, variant }: { id: string; variant: CardStyle }) {
           </span>
         </div>
         <div className="grid grid-cols-3 gap-1.5">
-          <Tile icon={<ItemSprite icon={potion?.icon} size={28} alt={potion?.name} />} label={t(m.pocaoEq)} hint={potion ? t(m.equipHint, { label: t(m.pocaoEq), name: potion.name }) : t(m.escolherPocao)} onPress={options ? open("potion") : undefined}>
-            <Equipped item={potion} />
-          </Tile>
-          <Tile icon={<ItemSprite icon={ball?.icon} size={28} alt={ball?.name} />} label={t(m.bolaEq)} hint={ball ? t(m.equipHint, { label: t(m.bolaEq), name: ball.name }) : t(m.escolherBola)} onPress={options ? open("ball") : undefined}>
-            <Equipped item={ball} />
-          </Tile>
-          <Tile icon={<ItemSprite icon={revive?.icon} size={28} alt={revive?.name} />} label={t(m.reviveEq)} hint={revive ? t(m.equipHint, { label: t(m.reviveEq), name: revive.name }) : t(m.escolherRevive)} onPress={options?.revive ? open("revive") : undefined}>
-            <Equipped item={revive} />
-          </Tile>
+          <EquipTile item={potion} label={t(m.pocaoCurto)} hint={potion ? t(m.equipHint, { label: t(m.pocaoEq), name: potion.name }) : t(m.escolherPocao)} onPress={options ? open("potion") : undefined} />
+          <EquipTile item={ball} label={t(m.bolaCurto)} hint={ball ? t(m.equipHint, { label: t(m.bolaEq), name: ball.name }) : t(m.escolherBola)} onPress={options ? open("ball") : undefined} />
+          <EquipTile item={revive} label={t(m.reviveCurto)} hint={revive ? t(m.equipHint, { label: t(m.reviveEq), name: revive.name }) : t(m.escolherRevive)} onPress={options?.revive ? open("revive") : undefined} />
         </div>
         {popover}
       </div>
@@ -674,6 +710,8 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailTab, setDetailTab] = useState<DetailTab>("geral");
   const pause = usePauseToggle(id);
+  const [centerError, setCenterError] = useState<string | null>(null);
+  const [forfeitOpen, setForfeitOpen] = useState(false);
   const [autoBusy, setAutoBusy] = useState<string | null>(null);
   const openDetail = (t: DetailTab = "geral") => {
     setDetailTab(t);
@@ -839,10 +877,10 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
                   e.stopPropagation();
                   if (!justDragged()) openDetail();
                 }}
-                className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-medium transition-colors active:scale-95 text-mute hover:bg-raised hover:text-fg"
+                className="inline-flex min-h-7 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-medium leading-none sm:h-7 sm:flex-row sm:gap-1 sm:rounded-full sm:py-0 sm:text-xs transition-colors active:scale-95 text-mute hover:bg-raised hover:text-fg"
               >
                 <Info className="size-3.5" aria-hidden />
-                <span className="hidden md:inline">{t(m.detalhes)}</span>
+                <span>{t(m.detalhes)}</span>
               </button>
               <button
                 type="button"
@@ -853,10 +891,10 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
                   e.stopPropagation();
                   if (!justDragged()) setLiveOpen(true);
                 }}
-                className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-medium transition-colors active:scale-95 text-mute hover:bg-raised hover:text-fg"
+                className="inline-flex min-h-7 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-medium leading-none sm:h-7 sm:flex-row sm:gap-1 sm:rounded-full sm:py-0 sm:text-xs transition-colors active:scale-95 text-mute hover:bg-raised hover:text-fg"
               >
                 <Sword className={`size-3.5 ${acc.status === "online" ? "text-danger" : "text-mute"}`} aria-hidden />
-                <span className="hidden sm:inline">{t(m.batalha)}</span>
+                <span>{t(m.batalha)}</span>
               </button>
               <button
                 type="button"
@@ -869,13 +907,14 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
                   if (justDragged()) return;
                   void pause.toggle();
                 }}
-                className={`inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-medium transition-colors active:scale-95 disabled:opacity-50 ${
+                className={`inline-flex min-h-7 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-medium leading-none sm:h-7 sm:flex-row sm:gap-1 sm:rounded-full sm:py-0 sm:text-xs transition-colors active:scale-95 disabled:opacity-50 ${
                   acc.paused ? "bg-success/10 text-success hover:bg-success/15" : "text-mute hover:bg-raised hover:text-fg"
                 }`}
               >
                 {acc.paused ? <Play className="size-3.5" aria-hidden /> : <Pause className="size-3.5" aria-hidden />}
-                <span className="hidden sm:inline">{pause.pending ? t(m.cancelar) : pause.label}</span>
+                <span>{pause.pending ? t(m.cancelar) : pause.label}</span>
               </button>
+              <CenterControl accId={id} onError={setCenterError} />
               <AutomationGateButton accId={id} nick={acc.nick} />
             </div>
             <span className="flex shrink-0 items-center gap-1.5">
@@ -974,8 +1013,7 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (!window.confirm(t(m.desistirConfirm, { nick: acc.nick }))) return;
-                  void pause.setPaused(true, "forfeit");
+                  setForfeitOpen(true);
                 }}
                 className="rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-medium text-danger transition-colors hover:bg-danger/20 disabled:opacity-50"
               >
@@ -986,7 +1024,29 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
         </div>
       )}
 
+      {acc.farmPaused && !acc.paused && (
+        <div className="mt-3 rounded-well bg-brand/10 px-3 py-2 text-xs text-brand">
+          {acc.farmPausePending ? t(m.saindoHunt) : t(m.paradaCentro)}
+        </div>
+      )}
+
+      {createPortal(
+        <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+          <ConfirmDialog
+            open={forfeitOpen}
+            title={t(m.desistirTitulo)}
+            busy={pause.busy}
+            confirmLabel={t(m.sairAgora)}
+            onCancel={() => setForfeitOpen(false)}
+            onConfirm={() => void pause.setPaused(true, "forfeit").then(() => setForfeitOpen(false))}
+            message={<p className="whitespace-pre-line">{t(m.desistirConfirm, { nick: acc.nick })}</p>}
+          />
+        </div>,
+        document.body,
+      )}
+
       {pause.error && <p className="mt-1.5 text-xs font-semibold text-danger" role="alert">{pause.error}</p>}
+      {centerError && <p className="mt-1.5 text-xs font-semibold text-danger" role="alert">{centerError}</p>}
 
       <div className="mt-3 sm:mt-4">
         <AnimatePresence mode="wait" initial={false}>

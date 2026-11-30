@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
-import { useEffect } from "react";
 import { useHideDeckViews } from "@/lib/deckOverlay";
 import { msgs, useT } from "@/lib/i18n";
+import { useEscape } from "@/lib/escape";
 
 const m = msgs({
   cancelar: { pt: "Cancelar", en: "Cancel", es: "Cancelar" },
@@ -35,11 +35,7 @@ export function FormDialog({
 }) {
   const t = useT();
   useHideDeckViews(true);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [busy, onClose]);
+  useEscape(() => !busy && onClose());
   return (
     <motion.div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
