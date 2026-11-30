@@ -37,13 +37,16 @@ test('enable inicia com a configuração mínima e envia', async () => {
   expect(ph.capture).toHaveBeenCalledWith('support_clicked', { platform: 'kofi' })
 })
 
-test('configuração desliga tudo que é automático, sem pesquisas nem flags', async () => {
+test('configuração desliga tudo que é automático (menos a saída da página), sem pesquisas nem flags', async () => {
   const ph = fakePostHog()
   await createAnalytics({ key: 'k', host: 'h', load: async () => ph }).enable()
   expect(ph.init).toHaveBeenCalledWith(
     'k',
     expect.objectContaining({
-      capture_pageleave: false,
+      capture_pageleave: true,
+      disable_scroll_properties: false,
+      autocapture: false,
+      rageclick: false,
       disable_surveys: true,
       advanced_disable_flags: true,
       advanced_disable_feature_flags: true,

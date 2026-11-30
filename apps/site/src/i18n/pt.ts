@@ -160,7 +160,7 @@ export const pt = {
   },
   consent: {
     title: 'Estatísticas anônimas',
-    body: 'Se você permitir, medimos visitas e cliques de forma anônima, com o PostHog (EUA), por até 1 ano. O site não usa cookies e funciona igual se você recusar.',
+    body: 'Se você permitir, medimos visitas, tempo nas páginas e cliques de forma anônima, com o PostHog (EUA), por até 1 ano. O site não usa cookies e funciona igual se você recusar.',
     privacyLink: 'Aviso de privacidade do site',
     decline: 'Agora não',
     accept: 'Permitir',

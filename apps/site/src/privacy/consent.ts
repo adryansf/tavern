@@ -5,7 +5,7 @@
 
 export const CONSENT_KEY = 'tavern-site:consent'
 /** Sobe quando o aviso do site mudar o que é coletado: todo mundo volta a ser perguntado. */
-export const CONSENT_VERSION = 1
+export const CONSENT_VERSION = 2
 export const CONSENT_MAX_AGE_DAYS = 365
 
 export type ConsentChoice = 'granted' | 'denied'

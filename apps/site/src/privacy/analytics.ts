@@ -22,9 +22,13 @@ export interface Analytics {
 }
 
 /**
- * Configuração mínima: nada gravado no navegador (`persistence: 'memory'`), sem perfis, sem nada automático
- * (cliques, pageview, pageleave, heatmaps, dead clicks, erros, web vitals, gravação), sem pesquisas, flags,
- * configuração remota nem scripts extras. O único destino é `api_host`.
+ * Configuração mínima: nada gravado no navegador (`persistence: 'memory'`), sem perfis, sem nada automático além da
+ * saída da página (cliques, pageview, heatmaps, dead clicks, erros, web vitals, gravação ficam desligados), sem
+ * pesquisas, flags, configuração remota nem scripts extras. O único destino é `api_host`.
+ *
+ * `$pageleave` (com o tempo na página e a rolagem máxima) é o que permite ao painel Web Analytics do PostHog calcular
+ * duração e rejeição. Ele vem do núcleo do SDK, sem script extra, e passa pelo mesmo `before_send` (só sai com
+ * permissão). Está na tabela de eventos de docs/PRIVACY_SITE.md.
  *
  * Sem fila de envio (`request_batching: false`): cada evento sai na hora, então nada capturado antes de revogar fica
  * esperando para sair depois. Fuso horário (`$timezone`, `$timezone_offset`) não é enviado: é sinal de localização.
@@ -41,8 +45,8 @@ export function posthogConfig(host: string, isOn: () => boolean): Partial<PostHo
     autocapture: false,
     rageclick: false,
     capture_pageview: false,
-    capture_pageleave: false,
-    disable_scroll_properties: true,
+    capture_pageleave: true,
+    disable_scroll_properties: false,
     capture_heatmaps: false,
     capture_dead_clicks: false,
     capture_exceptions: false,

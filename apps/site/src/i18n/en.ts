@@ -162,7 +162,7 @@ export const en: Dict = {
   },
   consent: {
     title: 'Anonymous statistics',
-    body: 'If you allow it, we measure visits and clicks anonymously, using PostHog (USA), for up to 1 year. The site uses no cookies and works the same if you decline.',
+    body: 'If you allow it, we measure visits, time on pages and clicks anonymously, using PostHog (USA), for up to 1 year. The site uses no cookies and works the same if you decline.',
     privacyLink: 'Site privacy notice',
     decline: 'Not now',
     accept: 'Allow',

@@ -1,6 +1,6 @@
 # Tavern Website Privacy Notice
 
-**Version:** 1.0 · **Updated:** November 29, 2026
+**Version:** 1.1 · **Updated:** November 30, 2026
 
 This is a translation of the [Portuguese notice](PRIVACY_SITE.md); if they differ, the Portuguese version prevails.
 
@@ -35,13 +35,14 @@ If you allow it, only these events are sent, with these properties:
 | Event | When | Properties |
 | --- | --- | --- |
 | `$pageview` | when a page opens | `lang` (page language) |
+| `$pageleave` | when you leave the page (close, reload or go to another address) | time spent on the page and how far it was scrolled (in pixels and as a percentage) |
 | `download_clicked` | when you click an installer | `os`, `arch`, `format`, `version`, `detected` (whether the system was detected automatically) |
 | `discord_clicked` | when you click a Discord link | `location` (part of the page: header, page hero, games, community, footer) |
 | `github_clicked` | when you click a GitHub link | `location` |
 | `support_clicked` | when you click a support link | `platform` (`kofi`, `livepix_unico` or `livepix_mensal`) |
 | `language_switched` | when you change the language | `to` (chosen language) |
 
-With each event, the PostHog SDK sends technical metadata: the page address (URL, host and path) and, when a page is opened, its title; the page you came from (referrer); the UTM parameters of the link that brought you to the site; the browser's user agent (which gives the browser, operating system and device type); the browser language; and the screen and window size. It also sends random identifiers (visitor, session, window and page view) created when statistics start, after **Allow**; they exist only while the page is open, are not stored, and disappear when you close or reload the page. If the same open page records a new page view (navigation without reloading), the event also carries the previous page view's path and the time spent on it. The browser's time zone is not sent.
+With each event, the PostHog SDK sends technical metadata: the page address (URL, host and path) and, when a page is opened, its title; the page you came from (referrer); the UTM parameters of the link that brought you to the site; the browser's user agent (which gives the browser, operating system and device type); the browser language; and the screen and window size. It also sends random identifiers (visitor, session, window and page view) created when statistics start, after **Allow**; they exist only while the page is open, are not stored, and disappear when you close or reload the page. If the same open page records a new page view (navigation without reloading), the event also carries the previous page view's path, the time spent on it and how far it was scrolled. The browser's time zone is not sent.
 
 What does **not** happen:
 
@@ -53,7 +54,7 @@ If your browser sends the **Global Privacy Control** signal, the website treats 
 
 ## Purposes and legal basis
 
-Statistics help us understand where visits come from and which downloads and links people care about, to improve the website and Tavern. The legal basis is **consent** (Brazil's LGPD, art. 7, I), given by clicking **Allow**.
+Statistics help us understand where visits come from, whether pages are read (time and scrolling) and which downloads and links people care about, to improve the website and Tavern. The legal basis is **consent** (Brazil's LGPD, art. 7, I), given by clicking **Allow**.
 
 You can withdraw consent at any time, as easily as you gave it: use the **Privacy preferences** link in the footer of any page and choose **Not now**. From then on, nothing else is sent. An event that was already sent may still be processed by the provider until the end of the retention period.
 

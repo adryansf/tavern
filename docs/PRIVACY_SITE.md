@@ -1,6 +1,6 @@
 # Aviso de Privacidade do site do Tavern
 
-**Versão:** 1.0 · **Atualizado em:** 29 de novembro de 2026
+**Versão:** 1.1 · **Atualizado em:** 30 de novembro de 2026
 
 Este aviso explica o tratamento de dados feito pelo site do Tavern (tavern.adryanfreitas.dev). O aplicativo desktop tem um aviso próprio: o [Aviso de Privacidade do app](PRIVACY.md).
 
@@ -33,13 +33,14 @@ Se você permitir, são enviados apenas estes eventos, com estas propriedades:
 | Evento | Quando | Propriedades |
 | --- | --- | --- |
 | `$pageview` | ao abrir uma página | `lang` (idioma da página) |
+| `$pageleave` | ao sair da página (fechar, recarregar ou ir para outro endereço) | tempo passado na página e quanto dela foi rolado (em pixels e em porcentagem) |
 | `download_clicked` | ao clicar num instalador | `os`, `arch`, `format`, `version`, `detected` (se o sistema foi detectado automaticamente) |
 | `discord_clicked` | ao clicar num link do Discord | `location` (parte da página: cabeçalho, início da página (hero), jogos, comunidade, rodapé) |
 | `github_clicked` | ao clicar num link do GitHub | `location` |
 | `support_clicked` | ao clicar num link de apoio | `platform` (`kofi`, `livepix_unico` ou `livepix_mensal`) |
 | `language_switched` | ao trocar o idioma | `to` (idioma escolhido) |
 
-Junto com cada evento, o SDK do PostHog envia metadados técnicos: o endereço da página (URL, domínio e caminho) e, ao abrir uma página, o título dela; a página de origem (*referrer*); os parâmetros UTM do link que trouxe você ao site; o *user agent* do navegador (de onde saem o tipo de navegador, de sistema operacional e de dispositivo); o idioma do navegador; e o tamanho da tela e da janela. Ele também envia identificadores aleatórios (de visitante, de sessão, de janela e de visualização de página) criados quando as estatísticas começam, depois de **Permitir**; eles existem só enquanto a página está aberta, não são guardados e somem ao fechar ou recarregar a página. Se a mesma página aberta registrar uma nova visualização (navegação sem recarregar), o evento leva também o caminho da visualização anterior e o tempo passado nela. O fuso horário do navegador não é enviado.
+Junto com cada evento, o SDK do PostHog envia metadados técnicos: o endereço da página (URL, domínio e caminho) e, ao abrir uma página, o título dela; a página de origem (*referrer*); os parâmetros UTM do link que trouxe você ao site; o *user agent* do navegador (de onde saem o tipo de navegador, de sistema operacional e de dispositivo); o idioma do navegador; e o tamanho da tela e da janela. Ele também envia identificadores aleatórios (de visitante, de sessão, de janela e de visualização de página) criados quando as estatísticas começam, depois de **Permitir**; eles existem só enquanto a página está aberta, não são guardados e somem ao fechar ou recarregar a página. Se a mesma página aberta registrar uma nova visualização (navegação sem recarregar), o evento leva também o caminho da visualização anterior, o tempo passado nela e quanto dela foi rolado. O fuso horário do navegador não é enviado.
 
 O que **não** acontece:
 
@@ -51,7 +52,7 @@ Se o seu navegador envia o sinal **Global Privacy Control**, o site trata isso c
 
 ## Finalidades e base legal
 
-As estatísticas servem para entender de onde vêm as visitas e quais downloads e links interessam, e assim melhorar o site e o Tavern. A base legal é o **consentimento** (LGPD, art. 7º, I), dado ao clicar em **Permitir**.
+As estatísticas servem para entender de onde vêm as visitas, se as páginas são lidas (tempo e rolagem) e quais downloads e links interessam, e assim melhorar o site e o Tavern. A base legal é o **consentimento** (LGPD, art. 7º, I), dado ao clicar em **Permitir**.
 
 Você pode retirar o consentimento a qualquer momento, de forma tão fácil quanto deu: use o link **Preferências de privacidade** no rodapé de qualquer página e escolha **Agora não**. A partir daí, nada mais é enviado. Um evento que já tenha sido enviado pode continuar em processamento pelo provedor até o fim da retenção.
 
