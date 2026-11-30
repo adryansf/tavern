@@ -7,7 +7,7 @@ export type SiteEvent = 'download_clicked' | 'discord_clicked' | 'github_clicked
 /** A parte do SDK do PostHog que o site usa. */
 export interface PostHogLike {
   init(token: string, config: Partial<PostHogConfig>): unknown
-  capture(event: string, properties?: Record<string, unknown>): unknown
+  capture(event: string, properties?: Record<string, unknown>, options?: { send_instantly?: boolean }): unknown
 }
 
 export interface Analytics {
@@ -87,10 +87,11 @@ export function createAnalytics(opts: { key?: string; host?: string; load?: () =
   let client: PostHogLike | null = null
   let loading: Promise<PostHogLike | null> | null = null
 
-  const send = (event: string, props: Record<string, unknown>) => {
+  const send = (event: string, props: Record<string, unknown>, options?: { send_instantly: true }) => {
     if (!wanted || !client) return
     try {
-      client.capture(event, props)
+      if (options) client.capture(event, props, options)
+      else client.capture(event, props)
     } catch {
       // Estatística nunca quebra o site.
     }
@@ -120,7 +121,10 @@ export function createAnalytics(opts: { key?: string; host?: string; load?: () =
       wanted = false
     },
     track(event, props) {
-      send(event, props)
+      // Os links do site abrem na mesma aba. Sem `send_instantly`, o SDK compacta o corpo de forma assíncrona e a
+      // página descarrega antes do envio: o clique se perde. Com ele, a compactação é síncrona e o envio (fetch com
+      // keepalive) começa ainda no clique, sobrevivendo à troca de página.
+      send(event, props, { send_instantly: true })
     },
     pageview(lang) {
       send('$pageview', { lang })
