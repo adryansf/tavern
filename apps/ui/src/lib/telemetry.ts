@@ -175,6 +175,10 @@ function scheduleRetry() {
 export const useAccountIds = () =>
   useSyncExternalStore(data.subscribe, () => data.get().order);
 
+/** Já chegou o primeiro retrato das contas (cofre aberto e núcleo respondendo)? */
+export const useHasSnapshot = () =>
+  useSyncExternalStore(data.subscribe, () => data.get().history.length > 0);
+
 export const useAccountsMap = () =>
   useSyncExternalStore(data.subscribe, () => data.get().accounts);
 

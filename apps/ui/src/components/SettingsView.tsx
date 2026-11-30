@@ -133,9 +133,9 @@ const m = msgs({
   },
   analytics: { pt: "Estatísticas de uso (PostHog)", en: "Usage analytics (PostHog)", es: "Estadísticas de uso (PostHog)" },
   analyticsDesc: {
-    pt: "Envia abertura do app, atividade diária, versão e sistema. Não envia dados do jogo, contas ou credenciais.",
-    en: "Sends app opens, daily activity, version and operating system. It does not send game, account or credential data.",
-    es: "Envía aperturas, actividad diaria, versión y sistema operativo. No envía datos del juego, cuentas ni credenciales.",
+    pt: "Envia abertura do app, atividade diária, telas usadas, quantidade de contas e duração da sessão em faixas, versão e sistema. Não envia dados do jogo, nick, contas ou credenciais.",
+    en: "Sends app opens, daily activity, screens used, number of accounts and session length in ranges, version and operating system. It does not send game data, nicknames, accounts or credentials.",
+    es: "Envía aperturas, actividad diaria, pantallas usadas, cantidad de cuentas y duración de la sesión por rangos, versión y sistema operativo. No envía datos del juego, apodos, cuentas ni credenciales.",
   },
   diagnostics: { pt: "Relatórios de erros (Sentry)", en: "Error reports (Sentry)", es: "Informes de errores (Sentry)" },
   diagnosticsDesc: {
@@ -155,9 +155,9 @@ const m = msgs({
     es: (v: { name: string; email: string }) => <>Responsable: <b className="text-fg">{v.name}</b>. Contacto: <a className="text-brand underline" href={`mailto:${v.email}`}>{v.email}</a>.</>,
   },
   coletaAnalytics: {
-    pt: "Com sua autorização, o PostHog recebe um identificador aleatório da instalação, eventos de abertura/atividade, data e hora, versão do Tavern, plataforma, arquitetura e metadados técnicos do SDK. A geolocalização por IP fica desativada.",
-    en: "With your permission, PostHog receives a random installation identifier, app open/activity events, their date and time, Tavern version, platform, architecture and SDK technical metadata. IP geolocation is disabled.",
-    es: "Con tu permiso, PostHog recibe un identificador aleatorio de instalación, eventos de apertura/actividad, fecha y hora, versión de Tavern, plataforma, arquitectura y metadatos técnicos del SDK. La geolocalización por IP está desactivada.",
+    pt: "Com sua autorização, o PostHog recebe um identificador aleatório da instalação; eventos de abertura e atividade diária; cada tela aberta (uma vez por sessão); a etapa em que o guia inicial foi fechado; um resumo diário com a quantidade de contas e de jogos adicionados pelo endereço em faixas (0, 1, 2-5, 6-10, 11+); a versão anterior, quando o app é atualizado; a duração da sessão anterior em faixas (de <5 min a 8 h+); data e hora, versão do Tavern, plataforma, arquitetura e metadados técnicos do SDK. A geolocalização por IP fica desativada.",
+    en: "With your permission, PostHog receives a random installation identifier; app open and daily activity events; each screen opened (once per session); the step at which the setup guide was closed; a daily summary with the number of accounts and of games added by address in ranges (0, 1, 2-5, 6-10, 11+); the previous version, when the app is updated; the previous session's length in ranges (from <5 min to 8 h+); date and time, Tavern version, platform, architecture and SDK technical metadata. IP geolocation is disabled.",
+    es: "Con tu permiso, PostHog recibe un identificador aleatorio de instalación; eventos de apertura y actividad diaria; cada pantalla abierta (una vez por sesión); el paso en que se cerró la guía inicial; un resumen diario con la cantidad de cuentas y de juegos añadidos por dirección por rangos (0, 1, 2-5, 6-10, 11+); la versión anterior, cuando la app se actualiza; la duración de la sesión anterior por rangos (de <5 min a 8 h+); fecha y hora, versión de Tavern, plataforma, arquitectura y metadatos técnicos del SDK. La geolocalización por IP está desactivada.",
   },
   coletaSentry: {
     pt: "Com sua autorização, o Sentry recebe classe e rastreamento técnico de erros, versão do app, sistema, metadados do SDK e o mesmo identificador aleatório para atender pedidos de exclusão. Não coletamos gravação de tela, capturas, rastreamento de sessão ou variáveis locais.",

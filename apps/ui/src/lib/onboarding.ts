@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { trackOnboardingClosed } from "@/lib/usage";
 
 const KEY_DONE = "tavern.onboarding.v1";
 
@@ -65,6 +66,7 @@ export function setOnboardingStep(step: number) {
 }
 
 export function closeOnboarding(markDone = false) {
+  if (state.open) trackOnboardingClosed(state.step);
   if (markDone) writeDone(true);
   state = { ...state, open: false, ...(markDone ? { done: true } : {}) };
   emit();

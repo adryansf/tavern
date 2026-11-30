@@ -5,7 +5,9 @@
  * oferece duas respostas de mesmo peso: "Não permitir" e "Permitir" (que ativa os envios descritos). Recusar não limita
  * nada, e cada envio pode ser ligado ou desligado separadamente em Configurações → Privacidade. A escolha (inclusive a
  * recusa) fica registrada com a data e o convite não volta. Fechar sem escolher só adia: pergunta de novo na próxima abertura. O núcleo zera o registro
- * quando o projeto de destino muda, então o convite reaparece para um destino novo.
+ * quando o projeto de destino muda, então o convite reaparece para um destino novo. Ele também volta quando as
+ * estatísticas passam a coletar mais (versão do consentimento no núcleo) para quem as tinha permitido: aí o convite
+ * pergunta só o que não está permitido, e a escolha já dada sobre o outro envio (que não mudou) fica como está.
  */
 import { AnimatePresence } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
@@ -23,9 +25,9 @@ const m = msgs({
   },
   analytics: { pt: "Estatísticas de uso (PostHog)", en: "Usage analytics (PostHog)", es: "Estadísticas de uso (PostHog)" },
   analyticsDesc: {
-    pt: "Abertura do app, atividade diária, versão e sistema, com um identificador aleatório. Guardado até 1 ano.",
-    en: "App opens, daily activity, version and system, with a random identifier. Kept for up to 1 year.",
-    es: "Apertura de la app, actividad diaria, versión y sistema, con un identificador aleatorio. Se guarda hasta 1 año.",
+    pt: "Abertura do app, atividade diária, telas usadas, quantidade de contas em faixas (como 2-5), duração da sessão em faixas, versão e sistema, com um identificador aleatório. Guardado até 1 ano.",
+    en: "App opens, daily activity, screens used, number of accounts in ranges (such as 2-5), session length in ranges, version and system, with a random identifier. Kept for up to 1 year.",
+    es: "Apertura de la app, actividad diaria, pantallas usadas, cantidad de cuentas por rangos (como 2-5), duración de la sesión por rangos, versión y sistema, con un identificador aleatorio. Se guarda hasta 1 año.",
   },
   diagnostics: { pt: "Relatórios de erros (Sentry)", en: "Error reports (Sentry)", es: "Informes de errores (Sentry)" },
   diagnosticsDesc: {
@@ -86,6 +88,14 @@ export function PrivacyPrompt({ onOpenSettings, onResolved }: { onOpenSettings: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Só pergunta o que está disponível e ainda não foi permitido; o que já foi permitido fica como está.
+  const askAnalytics = !!state && state.analyticsAvailable && !state.choices.analytics;
+  const askDiagnostics = !!state && state.diagnosticsAvailable && !state.choices.diagnostics;
+  const answer = (allow: boolean) => ({
+    analytics: askAnalytics ? allow : !!state?.choices.analytics,
+    diagnostics: askDiagnostics ? allow : !!state?.choices.diagnostics,
+  });
+
   const save = async (choices: { analytics: boolean; diagnostics: boolean }) => {
     if (!window.tavern?.privacy || busy) return;
     setBusy(true);
@@ -116,13 +126,13 @@ export function PrivacyPrompt({ onOpenSettings, onResolved }: { onOpenSettings: 
         >
           <p className="text-sm leading-relaxed text-mute">{t(m.intro)}</p>
           <ul className="space-y-3">
-            {state.analyticsAvailable && (
+            {askAnalytics && (
               <li>
                 <p className="text-sm font-semibold text-fg">{t(m.analytics)}</p>
                 <p className="mt-0.5 text-xs text-mute">{t(m.analyticsDesc)}</p>
               </li>
             )}
-            {state.diagnosticsAvailable && (
+            {askDiagnostics && (
               <li>
                 <p className="text-sm font-semibold text-fg">{t(m.diagnostics)}</p>
                 <p className="mt-0.5 text-xs text-mute">{t(m.diagnosticsDesc)}</p>
@@ -142,14 +152,14 @@ export function PrivacyPrompt({ onOpenSettings, onResolved }: { onOpenSettings: 
           </button>
           {error && <p className="text-sm text-danger">{t(m.falha)}</p>}
           <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" className="btn" disabled={busy} onClick={() => void save({ analytics: false, diagnostics: false })}>
+            <button type="button" className="btn" disabled={busy} onClick={() => void save(answer(false))}>
               {t(m.naoPermitir)}
             </button>
             <button
               type="button"
               className="btn"
               disabled={busy}
-              onClick={() => void save({ analytics: state.analyticsAvailable, diagnostics: state.diagnosticsAvailable })}
+              onClick={() => void save(answer(true))}
             >
               {t(m.permitir)}
             </button>

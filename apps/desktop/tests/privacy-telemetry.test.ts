@@ -47,3 +47,48 @@ describe("scrubSentryEvent", () => {
     expect(out.debug_meta.images[0].code_file).toBe("app.asar/main.cjs");
   });
 });
+
+describe("allow-listed usage events", () => {
+  it("reduces counts and durations to ranges", async () => {
+    const { countBucket, durationBucket } = await import("../src/privacy-telemetry.ts");
+    expect([0, 1, 2, 5, 6, 10, 11, 300].map(countBucket)).toEqual(["0", "1", "2-5", "2-5", "6-10", "6-10", "11+", "11+"]);
+    expect([-1, 1.5, NaN, "3"].map(countBucket)).toEqual([null, null, null, null]);
+    const min = 60_000;
+    expect([0, 4 * min, 5 * min, 119 * min, 2 * 60 * min, 9 * 60 * min].map(durationBucket)).toEqual(["<5m", "<5m", "5-30m", "30m-2h", "2-8h", "8h+"]);
+    expect(durationBucket(-5)).toBeNull();
+  });
+
+  it("accepts only known UI events and strips everything else", async () => {
+    const { sanitizeUsageEvent } = await import("../src/privacy-telemetry.ts");
+    expect(sanitizeUsageEvent({ event: "tavern_section_viewed", section: "mapa", nick: "Ash" })).toEqual({
+      event: "tavern_section_viewed",
+      properties: { section: "mapa" },
+    });
+    expect(sanitizeUsageEvent({ event: "tavern_section_viewed", section: "https://jogo.example/conta/ash" })).toBeNull();
+    expect(sanitizeUsageEvent({ event: "tavern_onboarding_closed", step: 2 })).toEqual({ event: "tavern_onboarding_closed", properties: { step: 2 } });
+    expect(sanitizeUsageEvent({ event: "tavern_onboarding_closed", step: 9 })).toBeNull();
+    expect(sanitizeUsageEvent({ event: "tavern_usage_summary", accounts: 7, browserGames: 0 })).toEqual({
+      event: "tavern_usage_summary",
+      properties: { accounts: "6-10", browser_games: "0" },
+    });
+    expect(sanitizeUsageEvent({ event: "tavern_app_updated", previous_version: "1.0.0" })).toBeNull(); // só o processo principal
+    expect(sanitizeUsageEvent({ event: "$identify", email: "a@b.c" })).toBeNull();
+    expect(sanitizeUsageEvent("tavern_section_viewed")).toBeNull();
+  });
+
+  it("final filter drops unknown events and unknown properties", async () => {
+    const { allowListedEvent } = await import("../src/privacy-telemetry.ts");
+    expect(allowListedEvent({ event: "$autocapture", properties: {} }, "1.2.3")).toBeNull();
+    const out = allowListedEvent(
+      { event: "tavern_section_viewed", properties: { section: "mapa", $current_url: "file:///home/maria", nick: "Ash", $ip: "1.2.3.4" } },
+      "1.2.3",
+    );
+    expect(out?.properties).toEqual({
+      section: "mapa",
+      app_version: "1.2.3",
+      platform: process.platform,
+      architecture: process.arch,
+      $geoip_disable: true,
+    });
+  });
+});

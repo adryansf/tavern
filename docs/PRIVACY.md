@@ -1,6 +1,6 @@
 # Aviso de Privacidade do Tavern
 
-**Versão:** 1.2 · **Atualizado em:** 29 de novembro de 2026
+**Versão:** 1.3 · **Atualizado em:** 30 de novembro de 2026
 
 Este aviso explica o tratamento de dados feito pelo aplicativo desktop Tavern quando a pessoa habilita, de forma separada, estatísticas de uso ou relatórios de erros, e o que a verificação de atualizações envia.
 
@@ -40,7 +40,19 @@ As duas opções ficam desligadas por padrão. Na primeira abertura, o Tavern mo
 
 ### Estatísticas de uso — PostHog
 
-Se habilitadas, são enviados apenas os eventos `tavern_app_opened` e `tavern_app_active`, com:
+Se habilitadas, são enviados apenas os eventos abaixo. O processo principal do app confere cada evento contra esta lista e descarta qualquer nome ou propriedade fora dela.
+
+| Evento | Quando | Propriedades próprias |
+| --- | --- | --- |
+| `tavern_app_opened` | ao abrir o app | — |
+| `tavern_app_active` | no máximo uma vez a cada 24 horas de uso | — |
+| `tavern_section_viewed` | ao abrir uma tela do app, no máximo uma vez por tela em cada sessão | `section`: nome fixo da tela (por exemplo `mapa`, `mercado`, `config`) |
+| `tavern_onboarding_closed` | ao fechar o guia inicial, uma vez por sessão | `step`: etapa em que estava (0 a 3) |
+| `tavern_usage_summary` | no máximo uma vez a cada 24 horas | `accounts` e `browser_games`: quantidade de contas e de jogos adicionados pelo endereço, só em faixas (`0`, `1`, `2-5`, `6-10`, `11+`) |
+| `tavern_app_updated` | na primeira abertura depois de uma atualização | `previous_version`: versão do Tavern usada antes |
+| `tavern_session_ended` | na abertura seguinte ao fechamento do app | `duration`: duração da sessão anterior com as estatísticas ligadas, só em faixas (`<5m`, `5-30m`, `30m-2h`, `2-8h`, `8h+`) |
+
+Todos os eventos levam também:
 
 - identificador aleatório da instalação, criado localmente;
 - data e hora do evento;
@@ -48,7 +60,7 @@ Se habilitadas, são enviados apenas os eventos `tavern_app_opened` e `tavern_ap
 - plataforma e arquitetura do sistema operacional;
 - metadados técnicos do SDK usado para enviar os eventos.
 
-O evento de atividade é limitado a um envio por período de 24 horas. A integração desativa a geolocalização por IP, não usa gravação de sessão, reprodução de sessão, autocaptura de interface, captura automática de erros ou perfil pessoal do PostHog.
+Não são enviados nick, identificadores ou nomes de contas, endereços ou nomes dos jogos adicionados pelo endereço, valores ou conteúdo do jogo, texto digitado nem a sequência de telas visitadas. A duração da sessão é guardada no computador ao fechar o app e só é enviada na abertura seguinte se as estatísticas continuarem permitidas; se forem revogadas antes, ela é apagada sem envio. A integração desativa a geolocalização por IP, não usa gravação de sessão, reprodução de sessão, autocaptura de interface, captura automática de erros ou perfil pessoal do PostHog.
 
 ### Relatórios de erros — Sentry
 
@@ -58,7 +70,7 @@ Um identificador aleatório da instalação acompanha os relatórios para permit
 
 ## Finalidades e base legal
 
-As finalidades são medir instalações ativas e uso geral do aplicativo, planejar melhorias e identificar falhas técnicas. A coleta opcional é baseada no consentimento da pessoa, manifestado ao ativar cada opção nas configurações. As escolhas e as datas de concessão/revogação são registradas localmente. A escolha pode ser alterada a qualquer momento; a revogação impede novos envios. Um evento que já tenha sido transmitido pode continuar em processamento pelo provedor.
+As finalidades são medir instalações ativas e uso geral do aplicativo (quais telas são usadas, se o guia inicial é concluído, quanto tempo o app fica aberto, como as atualizações chegam às pessoas), planejar melhorias e identificar falhas técnicas. Os dados são os mínimos para essas finalidades: quantidades e durações vão só em faixas, e cada tela conta uma vez por sessão. A coleta opcional é baseada no consentimento da pessoa, manifestado ao ativar cada opção nas configurações. As escolhas e as datas de concessão/revogação são registradas localmente. A escolha pode ser alterada a qualquer momento; a revogação impede novos envios. Se a lista de eventos das estatísticas for ampliada, o app pergunta de novo a quem as tinha permitido, e elas ficam desligadas até a nova resposta; a recusa anterior continua valendo. Um evento que já tenha sido transmitido pode continuar em processamento pelo provedor.
 
 ## Destinatários e transferência internacional
 

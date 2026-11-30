@@ -90,6 +90,8 @@ contextBridge.exposeInMainWorld("tavern", {
   privacy: {
     get: () => ipcRenderer.invoke("privacy:get"),
     update: (choices: { analytics: boolean; diagnostics: boolean }) => ipcRenderer.invoke("privacy:update", choices),
+    /** Registra um uso da interface; o processo principal descarta o que não está na lista ou sem permissão. */
+    track: (event: unknown) => ipcRenderer.send("privacy:track", event),
   },
   /** Atualizações do app (veja updater.ts). */
   updates: {
