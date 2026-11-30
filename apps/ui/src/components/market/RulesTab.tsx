@@ -73,8 +73,12 @@ const m = msgs({
   soShiny: { pt: "✨ Só shiny", en: "✨ Shiny only", es: "✨ Solo shiny" },
   soP5: { pt: "Só P5", en: "P5 only", es: "Solo P5" },
   ateQuanto: { pt: "Até quanto pagar", en: "How much to pay", es: "Hasta cuánto pagar" },
+  avisarAte: { pt: "Avisar quando o preço for até", en: "Alert when price is up to", es: "Avisar cuando el precio sea hasta" },
   moeda: { pt: "Moeda", en: "Currency", es: "Moneda" },
   precoMax: { pt: "Preço máximo por unidade ({unit})", en: "Maximum price per unit ({unit})", es: "Precio máximo por unidad ({unit})" },
+  precoMaxPoke: { pt: "Preço máximo ({unit})", en: "Maximum price ({unit})", es: "Precio máximo ({unit})" },
+  digitePreco: { pt: "Digite o valor", en: "Enter amount", es: "Ingresa el valor" },
+  menorHint: { pt: "Menor preço atual: {v} {unit}", en: "Current lowest price: {v} {unit}", es: "Precio más bajo actual: {v} {unit}" },
   abaixoMedia: { pt: "…ou % abaixo da média de 7 dias", en: "…or % below the 7-day average", es: "…o % por debajo del promedio de 7 días" },
   menorDosDois: { pt: "Vale o menor dos dois.", en: "The lower of the two applies.", es: "Vale el menor de los dos." },
   ex20: { pt: "Ex.: 20", en: "E.g.: 20", es: "Ej.: 20" },
@@ -103,6 +107,7 @@ const m = msgs({
   de5a600: { pt: "De 5 a 600.", en: "From 5 to 600.", es: "De 5 a 600." },
   regraLigada: { pt: "Regra ligada", en: "Rule on", es: "Regla activada" },
   falta: { pt: "Falta {v}.", en: "Still need to: {v}.", es: "Falta {v}." },
+  conjE: { pt: "e", en: "and", es: "y" },
   cancelar: { pt: "Cancelar", en: "Cancel", es: "Cancelar" },
   salvando: { pt: "Salvando…", en: "Saving…", es: "Guardando…" },
   salvarRegra: { pt: "Salvar regra", en: "Save rule", es: "Guardar regla" },
@@ -192,6 +197,8 @@ const clampOrNull = (s: string, lo: number, hi: number) => (s.replace(/\D/g, "")
 const digits = (s: string) => Math.max(0, Math.floor(Number(s.replace(/\D/g, "")) || 0));
 const floorOf = (it: MarketItem | undefined, m: Moeda) => (it ? (m === "orb" ? it.minOrb : it.minGold) : null);
 const avgOf = (it: MarketItem | undefined, m: Moeda) => (it ? (m === "orb" ? it.avgOrb : it.avgGold) : null);
+const joinList = (items: string[], conj: string) =>
+  items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} ${conj} ${items[items.length - 1]}`;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -499,14 +506,14 @@ export function RuleDialog({ kind: initialKind, rule, preset, onClose, onSaved }
         )}
       </Section>
 
-      <Section title={t(m.ateQuanto)}>
+      <Section title={snipe ? t(m.ateQuanto) : t(m.avisarAte)}>
         <div className="space-y-1.5">
           <span className="label block">{t(m.moeda)}</span>
           <CurrencyToggle value={spec.moeda} onChange={(c) => set("moeda", c as Moeda)} />
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Labeled label={t(m.precoMax, { unit })}>
-            <MoneyField value={spec.max_price} onChange={(n) => set("max_price", n)} placeholder={floor ? fmtInt(floor) : "0"} />
+          <Labeled label={spec.target === "item" ? t(m.precoMax, { unit }) : t(m.precoMaxPoke, { unit })} hint={floor ? t(m.menorHint, { v: fmtInt(floor), unit }) : undefined}>
+            <MoneyField value={spec.max_price} onChange={(n) => set("max_price", n)} placeholder={t(m.digitePreco)} />
           </Labeled>
           {spec.target === "item" && (
             <Labeled label={t(m.abaixoMedia)} hint={t(m.menorDosDois)}>
@@ -521,11 +528,15 @@ export function RuleDialog({ kind: initialKind, rule, preset, onClose, onSaved }
               { label: t(m.oMenor), f: 1 },
               { label: t(m.abaixo10), f: 0.9 },
               { label: t(m.abaixo20), f: 0.8 },
-            ].map((o) => (
-              <button key={o.label} type="button" className="btn !min-h-10 !text-xs" data-active={spec.max_price === Math.floor(floor * o.f)} onClick={() => set("max_price", Math.max(1, Math.floor(floor * o.f)))}>
-                {o.label} <span className="tnum text-mute">({fmtInt(Math.max(1, Math.floor(floor * o.f)))})</span>
-              </button>
-            ))}
+            ].map((o) => {
+              const targetVal = Math.max(1, Math.floor(floor * o.f));
+              const active = spec.max_price === targetVal;
+              return (
+                <button key={o.label} type="button" className="btn !min-h-10 !text-xs" data-active={active} aria-pressed={active} onClick={() => set("max_price", targetVal)}>
+                  {o.label} <span className={active ? "tnum" : "tnum text-mute"}>({fmtInt(targetVal)})</span>
+                </button>
+              );
+            })}
           </div>
         ) : null}
       </Section>
@@ -563,15 +574,15 @@ export function RuleDialog({ kind: initialKind, rule, preset, onClose, onSaved }
         </div>
         {missing.length > 0 && (
           <p className="text-xs text-mute" aria-live="polite">
-            {t(m.falta, { v: missing.join(", ") })}
+            {t(m.falta, { v: joinList(missing, t(m.conjE)) })}
           </p>
         )}
         {error && <Notice tone="error">{error}</Notice>}
         <div className="flex gap-2 sm:justify-end">
-          <button className="btn !min-h-11 flex-1 sm:flex-none sm:!px-6" onClick={onClose} disabled={busy}>
+          <button type="button" className="btn !min-h-11 flex-1 sm:flex-none sm:!px-6" onClick={onClose} disabled={busy}>
             {t(m.cancelar)}
           </button>
-          <button className="btn !min-h-11 flex-1 sm:flex-none sm:!px-6" data-active="true" onClick={save} disabled={busy || missing.length > 0}>
+          <button type="button" className="btn !min-h-11 flex-1 sm:flex-none sm:!px-6" data-active="true" onClick={save} disabled={busy || missing.length > 0}>
             {busy ? t(m.salvando) : t(m.salvarRegra)}
           </button>
         </div>
@@ -891,9 +902,19 @@ export function RulesTab() {
             )}
           </p>
         </div>
-        <button className="btn !min-h-11 shrink-0" data-active={on} disabled={switching} onClick={() => (on ? void setSniper(false) : setConfirmOn(true))} aria-pressed={on}>
-          <span className={`size-2 rounded-full ${on ? "bg-success" : "bg-mute"}`} />
-          {on ? t(m.desligar) : t(m.ligar)}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={t(m.compraAuto)}
+          disabled={switching}
+          onClick={() => (on ? void setSniper(false) : setConfirmOn(true))}
+          className="flex min-h-11 shrink-0 items-center gap-2 pl-2 disabled:opacity-60"
+        >
+          <span className={`text-xs font-bold ${on ? "text-success" : "text-mute"}`}>{on ? t(m.ligada) : t(m.desligada)}</span>
+          <span className={`relative h-6 w-11 rounded-full transition-colors motion-reduce:transition-none ${on ? "bg-success/25" : "bg-raised"}`}>
+            <span className={`absolute left-0.5 top-0.5 size-[18px] rounded-full transition-transform motion-reduce:transition-none ${on ? "translate-x-5 bg-success" : "bg-mute"}`} />
+          </span>
         </button>
       </section>
       {err && <Notice tone="error">{err}</Notice>}

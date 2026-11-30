@@ -344,6 +344,69 @@ function installMockApi(accs: AccountSnapshot[]) {
       const it = (id: number, name: string, minGold: number | null, minOrb: number | null, avgGold: number | null, avgOrb: number | null) => ({ id, name, category: "stone", icon: null, ads: 3, units: 12, minGold, minOrb, avgGold, avgOrb, fav: false });
       return json({ ts: Date.now(), days: 7, online: [1], items: [{ ...it(59194, "Fragmento de Z-Move", 850000000, 152, 700000000, 131), category: "fragment" }, it(23, "Sun Stone", 68999, 410, 74500, 450), it(24, "Rare Candy", 100000, null, 112000, null), it(25, "Leaf Stone", 49005, 300, 52000, 320), it(26, "Fire Stone", 51000, 310, 55000, 330), it(27, "Moon Stone", null, null, 80000, null)] });
     }
+    if (path === "/api/market/wallet") {
+      const id = Number(new URL(url, location.href).searchParams.get("account") || 1);
+      const a = accs[id - 1] ?? accs[0];
+      return json({
+        account: id,
+        nick: a.nick,
+        balance: a.gems,
+        prices: { compra: 0.012, saque: 0.01, minimo: 500 },
+        withdrawals: id === 1 ? [{ orbs: 1000, usdt: 10, status: "confirmado", recusado: false, motivoRecusa: null, criadoEm: Date.now() - 3 * 86_400_000, tentadoEm: Date.now() - 3 * 86_400_000 }] : [],
+        ledger: [
+          { motivo: "market_venda", delta: 150, saldo: a.gems, em: Date.now() - 2 * 3_600_000 },
+          { motivo: "pvp_mensal", delta: 683, saldo: Math.max(0, a.gems - 150), em: Date.now() - 28 * 3_600_000 },
+          { motivo: "market_compra", delta: -120, saldo: Math.max(0, a.gems - 833), em: Date.now() - 72 * 3_600_000 },
+        ],
+        withdrawLocked: null,
+      });
+    }
+    if (path === "/api/market/mine") {
+      const id = Number(new URL(url, location.href).searchParams.get("account") || 1);
+      const now = Date.now();
+      const listings =
+        id === 1
+          ? [
+              { id: 8801, vendedor: accs[0].nick, tipo: "item", itemId: 23, pokemonId: null, qtd: 10, preco: 68999, moeda: "gold", ficha: { nome: "Sun Stone" }, expiraEm: now + 2 * 86_400_000 },
+              { id: 8802, vendedor: accs[0].nick, tipo: "pokemon", itemId: null, pokemonId: 3289981, qtd: 1, preco: 450, moeda: "orb", ficha: { id: 3289981, speciesId: 212, nome: "Scizor", level: 390, shiny: false, looktype: 60212, potencia: 2, ivTotal: 138, quality: 1.4, nota: 4.1, tipos: ["BUG", "STEEL"], stats: { hp: 310, atk: 420, def: 340, spAtk: 190, spDef: 250, speed: 210 }, ivs: { hp: 25, atk: 28, def: 24, spAtk: 18, spDef: 22, speed: 21 } }, expiraEm: now + 18 * 3_600_000 },
+            ]
+          : id === 2
+            ? [{ id: 8803, vendedor: accs[1].nick, tipo: "item", itemId: 59194, pokemonId: null, qtd: 5, preco: 165, moeda: "orb", ficha: { nome: "Fragmento de Z-Move" }, expiraEm: now + 3 * 86_400_000 }]
+            : [];
+      return json({ account: id, now, listings });
+    }
+    if (path === "/api/market/tape") {
+      const sp = new URL(url, location.href).searchParams;
+      const mode = sp.get("mode") || "global";
+      const page = Number(sp.get("page") || 0);
+      const tipo = sp.get("tipo") || "";
+      const moeda = sp.get("moeda") || "";
+      const itemId = sp.get("itemId") ? Number(sp.get("itemId")) : null;
+      const busca = (sp.get("busca") || "").trim().toLowerCase();
+      const accId = Number(sp.get("account") || 1);
+      const nick = accs[accId - 1]?.nick ?? "Treinador1";
+      const now = Date.now();
+      const pokeFicha = { id: 176926002, speciesId: 2050, nome: "Furious Scizor", level: 100, shiny: false, looktype: 60212, potencia: 2, ivTotal: 122, quality: 1.734, nota: 3.58, tipos: ["BUG", "STEEL"], stats: { hp: 234, atk: 294, def: 254, spAtk: 126, spDef: 192, speed: 143 }, ivs: { hp: 31, atk: 25, def: 28, spAtk: 11, spDef: 19, speed: 8 } };
+      const baseRows = [
+        { tipo: "item", itemId: 23, descricao: "10× Sun Stone", bruto: 689990, moeda: "gold", anterior: 745000, em: now - 15 * 60_000, vendedor: mode === "vendas" ? nick : "Vendedor01", comprador: mode === "compras" ? nick : "Ana", qtd: 10 },
+        { tipo: "pokemon", descricao: "Furious Scizor", bruto: 39_000_000, moeda: "gold", anterior: 35_000_000, em: now - 48 * 60_000, vendedor: mode === "vendas" ? nick : "Nitrixon04", comprador: mode === "compras" ? nick : "Pedro", ficha: pokeFicha },
+        { tipo: "item", itemId: 59194, descricao: "2× Fragmento de Z-Move", bruto: 304, moeda: "orb", anterior: 262, em: now - 2 * 3_600_000, vendedor: mode === "vendas" ? nick : "Marina", comprador: mode === "compras" ? nick : "Kaue", qtd: 2 },
+        { tipo: "deposito", usdt: 25, rede: "BEP20", status: "confirmado", em: now - 4 * 3_600_000 },
+        { tipo: "item", itemId: 24, descricao: "5× Rare Candy", bruto: 500_000, moeda: "gold", anterior: 560_000, em: now - 26 * 3_600_000, vendedor: mode === "vendas" ? nick : "Vendedor03", comprador: mode === "compras" ? nick : "Jogador02", qtd: 5 },
+        { tipo: "pokemon", descricao: "Mega Tyranitar", bruto: 4200, moeda: "orb", anterior: 4000, em: now - 29 * 3_600_000, vendedor: mode === "vendas" ? nick : "Vendedor02", comprador: mode === "compras" ? nick : "allanzim777", ficha: { ...pokeFicha, speciesId: 248, nome: "Mega Tyranitar", shiny: true, level: 180, looktype: 80248, potencia: 4, ivTotal: 172, quality: 1.79, nota: 7.45 } },
+        { tipo: "item", itemId: 25, descricao: "20× Leaf Stone", bruto: 980_100, moeda: "gold", anterior: 1_040_000, em: now - 51 * 3_600_000, vendedor: mode === "vendas" ? nick : "Jogador04", comprador: mode === "compras" ? nick : "Ana", qtd: 20 },
+        { tipo: "saque", usdt: 10, rede: "BEP20", status: "confirmado", em: now - 74 * 3_600_000 },
+      ];
+      const rows = baseRows.filter((r) => {
+        if (mode !== "global" && (r.tipo === "deposito" || r.tipo === "saque")) return false;
+        if (tipo && r.tipo !== tipo) return false;
+        if (moeda && r.tipo !== "deposito" && r.tipo !== "saque" && r.moeda !== moeda) return false;
+        if (tipo === "item" && itemId && r.itemId !== itemId) return false;
+        if (busca && !(r.descricao ?? "").toLowerCase().includes(busca)) return false;
+        return true;
+      });
+      return json({ mode, page, total: rows.length, rows, hasMore: false });
+    }
     if (path === "/api/creatures") return json(creatures);
     if (path === "/api/pvp" && (!init?.method || init.method === "GET")) {
       const tiers = [["bronze", "I", 40, 5], ["ouro", "II", 745, 41], ["diamante", "III", 1390, 120], ["bronze", "I", 0, 0]] as const;

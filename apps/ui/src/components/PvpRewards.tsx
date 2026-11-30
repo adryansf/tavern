@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Gem, Loader2, Trophy } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Seg } from "@/components/market/shared";
+import { AbbrTip, Seg } from "@/components/market/shared";
 import {
   BOOSTS,
   clockOf,
@@ -232,7 +232,7 @@ export function RewardClock({ kind, onOpen }: { kind: ClockKind; onOpen: () => v
       aria-label={t(M.clockAria, { nome: t(week ? M.semanais : M.mensalTop), estado: c.counting ? t(M.apurando) : t(M.faltamT, { t: countdown(c.left) }) })}
       className="tile group relative flex min-w-0 items-center gap-2.5 overflow-hidden px-3 py-2.5 text-left transition-colors hover:bg-raised"
     >
-      <span className="hidden size-9 shrink-0 items-center justify-center rounded-full sm:flex xl:hidden 2xl:flex" style={{ background: `color-mix(in srgb, ${accent} 14%, transparent)`, color: accent }}>
+      <span className="hidden size-9 shrink-0 items-center justify-center rounded-full sm:flex" style={{ background: `color-mix(in srgb, ${accent} 14%, transparent)`, color: accent }}>
         {week ? <Trophy className="size-4" aria-hidden /> : <Gem className="size-4" aria-hidden />}
       </span>
       <span className="min-w-0 flex-1">
@@ -254,13 +254,12 @@ function AccountPick({ accounts, value, onChange }: { accounts: PvpAccount[]; va
   const t = useT();
   if (accounts.length < 2) return null;
   return (
-    <div className="flex min-w-0 gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]" role="tablist" aria-label={t(M.conta)}>
+    <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label={t(M.conta)}>
       {accounts.map((a) => (
         <button
           key={a.id}
           type="button"
-          role="tab"
-          aria-selected={a.id === value}
+          aria-pressed={a.id === value}
           onClick={() => onChange(a.id)}
           data-active={a.id === value}
           className="btn shrink-0"
@@ -273,7 +272,7 @@ function AccountPick({ accounts, value, onChange }: { accounts: PvpAccount[]; va
 }
 
 const Chip = ({ icon, name, value }: { icon: string; name: string; value: string }) => (
-  <span className="inline-flex min-w-0 items-center gap-1.5 rounded-lg bg-raised py-1 pl-1.5 pr-2.5" title={`${name} ${value}`}>
+  <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-lg bg-raised py-1 pl-1.5 pr-2.5" title={`${name} ${value}`}>
     <img src={icon} alt="" width={24} height={24} loading="lazy" className={`size-6 shrink-0 object-contain [image-rendering:pixelated]`} />
     <span className="min-w-0 text-xs leading-tight">
       <span className="block truncate text-fg">{name}</span>
@@ -638,26 +637,29 @@ export function MonthlyPanel({ accounts }: { accounts: PvpAccount[] }) {
             </header>
             {total ? (
               <div className={`overflow-hidden rounded-lg border border-line transition-opacity ${loading ? "opacity-60" : ""}`} role="table" aria-label={t(M.topMensal)} aria-busy={loading}>
-                <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_4.5rem_5.5rem] bg-tile px-2 py-1.5 text-xs font-semibold text-mute sm:grid-cols-[3rem_minmax(0,1fr)_5rem_7.5rem_4.5rem_7rem]" role="row">
+                <div className="grid grid-cols-[2.25rem_minmax(0,1fr)_4.25rem_5.25rem] bg-tile px-2 py-1.5 text-xs font-semibold text-mute sm:grid-cols-[3rem_minmax(0,1fr)_5rem_7.5rem_4.5rem_7rem]" role="row">
                   <span role="columnheader">#</span><span role="columnheader">{t(M.treinador)}</span><span className="text-right" role="columnheader">{t(M.pontos)}</span>
                   <span className="hidden text-right sm:block" role="columnheader">{t(M.vd)}</span><span className="hidden text-right sm:block" role="columnheader">{t(M.validas)}</span>
                   <span className="text-right" role="columnheader">{t(M.premio)}</span>
                 </div>
-                <div className="max-h-[36rem] overflow-y-auto">
+                <div className="lg:max-h-[36rem] lg:overflow-y-auto">
                   {(data.tabela?.linhas ?? []).map((r) => {
                     const [pos, vaga, nick, pontos, v, d, validas, motivo] = r;
                     const mine = pos === data.eu?.pos;
                     const why = !vaga ? (MONTHLY_REASON[motivo] ?? MONTHLY_REASON[""]) : null;
                     const prize = vaga ? prizeOf(vaga) : 0;
                     return (
-                      <div key={pos} role="row" className={`grid grid-cols-[2.5rem_minmax(0,1fr)_4.5rem_5.5rem] items-center border-t border-line px-2 py-1.5 text-sm sm:grid-cols-[3rem_minmax(0,1fr)_5rem_7.5rem_4.5rem_7rem] ${mine ? "bg-[#b66bff]/10" : ""} ${!vaga ? "opacity-70" : ""}`}>
+                      <div key={pos} role="row" className={`grid grid-cols-[2.25rem_minmax(0,1fr)_4.25rem_5.25rem] items-center border-t border-line px-2 py-1.5 text-sm sm:grid-cols-[3rem_minmax(0,1fr)_5rem_7.5rem_4.5rem_7rem] ${mine ? "bg-[#b66bff]/10" : ""} ${!vaga ? "opacity-70" : ""}`}>
                         <span role="cell" className="tnum">{vaga && vaga <= 3 ? <img src={MEDAL_ICON[vaga]} alt={tr(M.bandUm, { a: vaga })} width={22} height={22} className="size-5 object-contain [image-rendering:pixelated]" /> : <span className="text-mute">{vaga ? nf.format(vaga) : "—"}</span>}</span>
-                        <span role="cell" className="truncate font-semibold" style={mine ? { color: VIOLET } : undefined}>{nick}{mine && <span className="ml-1.5 rounded-full bg-[#b66bff]/15 px-1.5 py-0.5 text-[10px] font-medium">{t(M.voce)}</span>}</span>
+                        <span role="cell" className="flex min-w-0 items-center gap-1.5 font-semibold" style={mine ? { color: VIOLET } : undefined}>
+                          <span className="truncate">{nick}</span>
+                          {mine && <span className="shrink-0 rounded-full bg-[#b66bff]/15 px-1.5 py-0.5 text-[10px] font-medium">{t(M.voce)}</span>}
+                        </span>
                         <span role="cell" className="tnum text-right font-semibold text-fg">{nf.format(pontos)}</span>
                         <span role="cell" className="tnum hidden whitespace-nowrap text-right text-mute sm:block">{nf.format(v)} / {nf.format(d)}</span>
                         <span role="cell" className={`tnum hidden text-right sm:block ${validas < minMatches ? "text-danger" : "text-mute"}`}>{nf.format(validas)}</span>
                         <span role="cell" className="tnum text-right">
-                          {prize > 0 ? <>{nf.format(prize)} <Gem14 /></> : <span className="text-xs text-mute" title={why ? t(why.hint) : undefined}>{why ? t(why.label) : undefined}</span>}
+                          {prize > 0 ? <>{nf.format(prize)} <Gem14 /></> : why ? <AbbrTip label={t(why.label)} text={t(why.hint)} className="text-xs text-mute" /> : null}
                         </span>
                       </div>
                     );
@@ -698,9 +700,9 @@ function MyLine({ d, minMatches, minDays, prizeOf }: { d: MonthlyTop; minMatches
   return (
     <section className="card p-3 sm:p-4" aria-label={t(M.suaPosMes)}>
       <div className="grid grid-cols-3 gap-2 text-center sm:text-left">
-        <div><small className="block text-xs text-mute">{t(M.suaPos)}</small><b className="tnum text-lg">{eu.vaga ? rankLine(eu.vaga) : "—"}</b></div>
-        <div><small className="block text-xs text-mute">{t(M.seusPontos)}</small><b className="tnum text-lg">{nf.format(eu.pontos ?? 0)}</b></div>
-        <div>
+        <div className="min-w-0"><small className="block text-xs text-mute">{t(M.suaPos)}</small><b className="tnum text-lg">{eu.vaga ? rankLine(eu.vaga) : "—"}</b></div>
+        <div className="min-w-0"><small className="block text-xs text-mute">{t(M.seusPontos)}</small><b className="tnum text-lg">{nf.format(eu.pontos ?? 0)}</b></div>
+        <div className="min-w-0">
           <small className="block text-xs text-mute">{t(M.validasMin, { n: minMatches })}</small>
           <b className="tnum text-lg">{nf.format(valid)}{missing > 0 ? <span className="text-sm text-mute">/{minMatches}</span> : <span style={{ color: "#5fd6a4" }}> ✓</span>}</b>
         </div>
@@ -735,9 +737,9 @@ function Previous({ d }: { d: MonthlyTop }) {
         {a.premiados > 0 && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${paid ? "bg-success/15 text-success" : "bg-brand/15 text-brand"}`}>{paid ? t(M.pago) : t(M.conferencia)}</span>}
       </header>
       <dl className="mt-2 grid grid-cols-3 gap-2 text-sm">
-        <div><dt className="text-[11px] text-mute">{t(M.arrecadou)}</dt><dd className="tnum font-bold">{nf.format(a.arrecadado)} <Gem14 /></dd></div>
-        <div><dt className="text-[11px] text-mute">{t(M.premioTotal)}</dt><dd className="tnum font-bold">{nf.format(a.gemas)} <Gem14 /></dd></div>
-        <div><dt className="text-[11px] text-mute">{t(M.premiados)}</dt><dd className="tnum font-bold">{nf.format(a.premiados)}</dd></div>
+        <div className="min-w-0"><dt className="text-[11px] text-mute">{t(M.arrecadou)}</dt><dd className="tnum font-bold">{nf.format(a.arrecadado)} <Gem14 /></dd></div>
+        <div className="min-w-0"><dt className="text-[11px] text-mute">{t(M.premioTotal)}</dt><dd className="tnum font-bold">{nf.format(a.gemas)} <Gem14 /></dd></div>
+        <div className="min-w-0"><dt className="text-[11px] text-mute">{t(M.premiados)}</dt><dd className="tnum font-bold">{nf.format(a.premiados)}</dd></div>
       </dl>
       {a.top && a.top.length > 0 && (
         <ol className="mt-2 space-y-1 text-sm">

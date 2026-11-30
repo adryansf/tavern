@@ -1,8 +1,11 @@
 import { AnimatePresence } from "framer-motion";
-import { Bell, Crosshair, ShoppingCart, Star } from "lucide-react";
+import { Bell, Crosshair, RotateCcw, ShoppingCart, SlidersHorizontal, Star, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { Modal } from "@/components/SettingsView";
 import { ItemSprite } from "@/components/Sprites";
+import { useEscape } from "@/lib/escape";
+import { useScrollLock } from "@/lib/scrollLock";
 import { useAccountsMap } from "@/lib/telemetry";
 import { type Deal, type Listing, type MarketItem, type Moeda, dealLabel, marketApi, secondsUntil } from "@/lib/market";
 import { fmtInt, fmtShort } from "@/lib/utils";
@@ -11,7 +14,7 @@ import { BuyDialog } from "./BuyDialog";
 import { RuleDialog } from "./RulesTab";
 import { Chip, CurrencyToggle, ErrorBox, FilterBlock, LineChart, Loading, Money, type MoedaSel, type SortDir, SortTh, fmtCountdown, useAsync, useTick } from "./shared";
 import { usePref } from "@/lib/prefs";
-import { type StrMsg, msgs, useT } from "@/lib/i18n";
+import { type StrMsg, msgs, tr, useT } from "@/lib/i18n";
 
 /** Dia do jogo (horário de Brasília, UTC-3), o mesmo que o núcleo usa para a média de vendas por dia. */
 const gameDay = (ms: number) => new Date(ms - 3 * 3_600_000).toISOString().slice(0, 10);
@@ -49,6 +52,8 @@ const m = msgs({
   comprarDe: { pt: "Comprar de {v}", en: "Buy from {v}", es: "Comprar a {v}" },
   comprar: { pt: "Comprar", en: "Buy", es: "Comprar" },
   consultando: { pt: "Consultando o mercado…", en: "Checking the market…", es: "Consultando el mercado…" },
+  falhaAnuncios: { pt: "Não foi possível carregar os anúncios deste item.", en: "Couldn't load listings for this item.", es: "No se pudieron cargar los anuncios de este artículo." },
+  falhaHistorico: { pt: "Não foi possível carregar o histórico de preços.", en: "Couldn't load price history.", es: "No se pudo cargar el historial de precios." },
   busca: { pt: "Busca", en: "Search", es: "Búsqueda" },
   buscarItemPh: { pt: "Buscar item…", en: "Search item…", es: "Buscar artículo…" },
   buscarItem: { pt: "Buscar item", en: "Search item", es: "Buscar artículo" },
@@ -65,12 +70,23 @@ const m = msgs({
   ordemRapida: { pt: "Ordem rápida", en: "Quick sort", es: "Orden rápido" },
   ordenar: { pt: "Ordenar", en: "Sort", es: "Ordenar" },
   pelaColuna: { pt: "Pela coluna escolhida", en: "By the chosen column", es: "Por la columna elegida" },
+  filtros: { pt: "Filtros", en: "Filters", es: "Filtros" },
+  filtrosItens: { pt: "Filtros dos itens", en: "Item filters", es: "Filtros de artículos" },
+  fechar: { pt: "Fechar", en: "Close", es: "Cerrar" },
+  limpar: { pt: "Limpar", en: "Clear", es: "Limpiar" },
+  limparFiltros: { pt: "Limpar filtros", en: "Clear filters", es: "Limpiar filtros" },
+  tirarFiltro: { pt: "Tirar o filtro {v}", en: "Remove filter {v}", es: "Quitar el filtro {v}" },
   legenda: {
     pt: (v: { n: number; days: number; baixo: React.ReactNode; alto: React.ReactNode }) => <><span><b className="tnum text-fg">{v.n}</b> itens</span>·{v.baixo} 15% ou mais abaixo da média de {v.days} dias ·{v.alto} 15% ou mais acima (bom para vender)</>,
     en: (v: { n: number; days: number; baixo: React.ReactNode; alto: React.ReactNode }) => <><span><b className="tnum text-fg">{v.n}</b> items</span>·{v.baixo} 15% or more below the {v.days}-day average ·{v.alto} 15% or more above (good to sell)</>,
     es: (v: { n: number; days: number; baixo: React.ReactNode; alto: React.ReactNode }) => <><span><b className="tnum text-fg">{v.n}</b> artículos</span>·{v.baixo} 15% o más por debajo del promedio de {v.days} días ·{v.alto} 15% o más por encima (bueno para vender)</>,
   },
   nenhumItem: { pt: "Nenhum item com esses filtros.", en: "No items match these filters.", es: "Ningún artículo con esos filtros." },
+  semDados: { pt: "Sem dados do mercado.", en: "No market data.", es: "Sin datos del mercado." },
+  tentar: { pt: "Tentar de novo", en: "Try again", es: "Intentar de nuevo" },
+  nenhumMoeda: { pt: "Nenhum item à venda em {moeda} agora.", en: "No items for sale in {moeda} right now.", es: "Ningún artículo en venta en {moeda} ahora." },
+  verTudo: { pt: "Ver tudo", en: "Show all", es: "Ver todo" },
+  verAnuncios: { pt: "Ver anúncios de {name}", en: "View listings for {name}", es: "Ver anuncios de {name}" },
   colItem: { pt: "Item", en: "Item", es: "Artículo" },
   colMenor: { pt: "Menor preço", en: "Lowest price", es: "Precio más bajo" },
   colMedia: { pt: "Média {n}d", en: "{n}d avg", es: "Promedio {n}d" },
@@ -110,7 +126,7 @@ export function DealBadge({ d }: { d?: Deal }) {
 
 const CATEGORY_LABEL: Record<string, StrMsg> = {
   stone: { pt: "Pedras", en: "Stones", es: "Piedras" },
-  ball: { pt: "Balls", en: "Balls", es: "Balls" },
+  ball: { pt: "Pokébolas", en: "Poké Balls", es: "Poké Balls" },
   heal: { pt: "Poções", en: "Potions", es: "Pociones" },
   revive: { pt: "Revive", en: "Revive", es: "Revivir" },
   tm: { pt: "TMs", en: "TMs", es: "MTs" },
@@ -118,6 +134,7 @@ const CATEGORY_LABEL: Record<string, StrMsg> = {
   loot: { pt: "Loot", en: "Loot", es: "Botín" },
   fragment: { pt: "Fragmentos", en: "Fragments", es: "Fragmentos" },
   key: { pt: "Chaves", en: "Keys", es: "Llaves" },
+  other: { pt: "Outros", en: "Other", es: "Otros" },
 };
 
 /** Detalhe de um item: anúncios, gráfico de preço e atalhos (alerta, sniper, compra). */
@@ -130,30 +147,39 @@ function ItemDetail({ item, moeda: initial, account, onClose, onFav }: { item: M
   const [fetchedAt, setFetchedAt] = useState(Date.now());
   const ls = useAsync(async () => {
     const r = await marketApi.item(item.id, moeda, account);
+    if (!r || !Array.isArray(r.listings)) throw new Error(tr(m.falhaAnuncios));
     setFetchedAt(Date.now());
     return r;
   }, [item.id, moeda, account], { every: 10000 });
-  const sales = useAsync(() => marketApi.sales(item.id, moeda, account), [item.id, moeda, account]);
+  const sales = useAsync(async () => {
+    const r = await marketApi.sales(item.id, moeda, account);
+    if (!r || (!Array.isArray(r.sales) && !Array.isArray(r.floor))) throw new Error(tr(m.falhaHistorico));
+    return r;
+  }, [item.id, moeda, account]);
   useTick();
   const drift = ls.data ? ls.data.now - fetchedAt : 0;
   const rows = ls.data?.listings ?? [];
   const best = rows[0]?.preco;
+  const adsCount = rows.length;
+  const unitsCount = rows.reduce((s, l) => s + l.qtd, 0);
 
   return (
     <Modal title={L(item.name, item.id)} onClose={onClose} wide>
       <div className="flex flex-wrap items-center gap-3">
         <ItemSprite icon={item.icon} size={44} alt="" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-mute">
-            {t(m.anunciosUnidades, { ads: fmtInt(item.ads), units: fmtShort(item.units) })}
-          </p>
+          {ls.data && !ls.error && rows.length > 0 && (
+            <p className="text-sm text-mute">
+              {t(m.anunciosUnidades, { ads: fmtInt(adsCount), units: fmtShort(unitsCount) })}
+            </p>
+          )}
           <p className="flex flex-wrap items-center gap-2 text-sm">
             {t(m.media7)} <Money v={moeda === "orb" ? item.avgOrb : item.avgGold} moeda={moeda} short />
             {moeda === "orb" && item.soldOrb ? <span className="text-xs text-mute">{t(m.vendidos, { n: fmtShort(item.soldOrb) })}</span> : null}
             {moeda === "gold" && item.soldGold ? <span className="text-xs text-mute">{t(m.vendidos, { n: fmtShort(item.soldGold) })}</span> : null}
           </p>
         </div>
-        <button className="btn" onClick={onFav} aria-pressed={item.fav} title={item.fav ? t(m.tirarFav) : t(m.favoritar)}>
+        <button type="button" className="btn" onClick={onFav} aria-pressed={item.fav} aria-label={item.fav ? t(m.tirarFav) : t(m.favoritar)} title={item.fav ? t(m.tirarFav) : t(m.favoritar)}>
           <Star className={`size-4 ${item.fav ? "fill-brand text-brand" : ""}`} />
         </button>
       </div>
@@ -264,7 +290,33 @@ const GROUP_RX: { id: string; label: StrMsg; rx: RegExp }[] = [
 ];
 const groupOfItem = (name: string) => GROUP_RX.find((g) => g.rx.test(name))?.id ?? null;
 
-/** Itens à venda: filtros no painel lateral e uma tabela densa que ordena por qualquer coluna. */
+function PricesSkeleton({ label }: { label: string }) {
+  return (
+    <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]" aria-busy="true" aria-label={label}>
+      <div className="card hidden h-80 animate-pulse lg:block" />
+      <div className="min-w-0 space-y-2">
+        <div className="flex gap-2 lg:hidden">
+          <div className="h-10 w-24 animate-pulse rounded-full bg-tile" />
+          <div className="h-10 flex-1 animate-pulse rounded-full bg-tile" />
+        </div>
+        <div className="card divide-y divide-line overflow-hidden">
+          {Array.from({ length: 8 }, (_, i) => (
+            <div key={i} className="flex items-center gap-3 px-3 py-3">
+              <div className="size-8 shrink-0 animate-pulse rounded bg-tile" />
+              <div className="flex-1 space-y-1.5">
+                <div className="h-3.5 w-36 animate-pulse rounded bg-tile" />
+                <div className="h-2.5 w-20 animate-pulse rounded bg-tile" />
+              </div>
+              <div className="h-4 w-16 animate-pulse rounded bg-tile" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Itens à venda: filtros no painel lateral (ou gaveta no celular) e uma tabela densa que ordena por qualquer coluna. */
 export function PricesTab() {
   const tt = useT();
   const L = useItemLabel();
@@ -277,8 +329,15 @@ export function PricesTab() {
   const [onlyOwned, setOnlyOwned] = useState(false);
   const [sort, setSort] = usePref<SortId>("mercado.precos.ordem", SORTS.map((s) => s.id), "discount");
   const [col, setCol] = useState<{ k: ColId; dir: SortDir } | null>(null);
+  const [drawer, setDrawer] = useState(false);
   const [open, setOpen] = useState<MarketItem | null>(null);
-  const ov = useAsync(() => marketApi.overview(), [], { every: 30000 });
+  useEscape(() => setDrawer(false), drawer);
+  useScrollLock(drawer);
+  const ov = useAsync(async () => {
+    const r = await marketApi.overview();
+    if (!r || !Array.isArray(r.items)) return { ts: 0, days: 7, items: [], online: [] };
+    return r;
+  }, [], { every: 30000 });
   const [favs, setFavs] = useState<Record<number, boolean>>({});
   const accounts = useAccountsMap();
   const owned = useMemo(() => {
@@ -344,60 +403,135 @@ export function PricesTab() {
     }
   };
 
-  if (ov.loading && !ov.data) return <Loading text={tt(m.consultando)} />;
+  if (ov.loading && !ov.data) return <PricesSkeleton label={tt(m.consultando)} />;
   if (ov.error && !ov.data) return <ErrorBox error={ov.error} onRetry={ov.reload} />;
   const both = moeda === "all";
   const sortKey = col?.k ?? ("" as ColId);
   const sortDir = col?.dir ?? "desc";
+  const hasFilters = Boolean(q.trim() || cat || grp || onlyFav || onlyDeals || onlyOwned);
+  const activeCount = (q.trim() ? 1 : 0) + (cat ? 1 : 0) + (grp ? 1 : 0) + (onlyFav ? 1 : 0) + (onlyDeals ? 1 : 0) + (onlyOwned ? 1 : 0);
+  const clearFilters = () => {
+    setQ("");
+    setCat("");
+    setGrp("");
+    setOnlyFav(false);
+    setOnlyDeals(false);
+    setOnlyOwned(false);
+  };
+  const chips: { label: string; clear: () => void }[] = [];
+  if (q.trim()) chips.push({ label: q.trim(), clear: () => setQ("") });
+  if (onlyFav) chips.push({ label: tt(m.favoritos), clear: () => setOnlyFav(false) });
+  if (onlyDeals) chips.push({ label: tt(m.baratos, { n: cheapCount }), clear: () => setOnlyDeals(false) });
+  if (onlyOwned) chips.push({ label: tt(m.queTenho), clear: () => setOnlyOwned(false) });
+  if (grp) {
+    const gr = GROUP_RX.find((g) => g.id === grp);
+    chips.push({ label: gr ? tt(gr.label) : grp, clear: () => setGrp("") });
+  }
+  if (cat) chips.push({ label: CATEGORY_LABEL[cat] ? tt(CATEGORY_LABEL[cat]) : cat, clear: () => setCat("") });
+
+  const filterPanel = (
+    <>
+      <FilterBlock title={tt(m.busca)}>
+        <input className="field w-full" type="search" placeholder={tt(m.buscarItemPh)} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tt(m.buscarItem)} />
+        <CurrencyToggle value={moeda} onChange={setMoeda} allowAll className="w-full [&>button]:!flex-1 [&>button]:!px-2" />
+      </FilterBlock>
+      <FilterBlock title={tt(m.mostrar)}>
+        <div className="flex flex-wrap gap-1">
+          <Chip on={onlyFav} onClick={() => setOnlyFav(!onlyFav)}>
+            <Star className={`size-3 ${onlyFav ? "fill-brand text-brand" : ""}`} /> {tt(m.favoritos)}
+          </Chip>
+          <Chip on={onlyDeals} onClick={() => setOnlyDeals(!onlyDeals)} title={tt(m.abaixoMedia)}>{tt(m.baratos, { n: cheapCount })}</Chip>
+          <Chip on={onlyOwned} onClick={() => setOnlyOwned(!onlyOwned)}>{tt(m.queTenho)}</Chip>
+        </div>
+      </FilterBlock>
+      <FilterBlock title={tt(m.grupo)} hint={tt(m.grupoHint)}>
+        <div className="flex flex-wrap gap-1">
+          <Chip on={!grp} onClick={() => setGrp("")}>{tt(m.todos)}</Chip>
+          {GROUP_RX.map((g) => (
+            <Chip key={g.id} on={grp === g.id} onClick={() => setGrp(grp === g.id ? "" : g.id)}>{tt(g.label)}</Chip>
+          ))}
+        </div>
+      </FilterBlock>
+      <FilterBlock title={tt(m.categoriaJogo)}>
+        <div className="flex flex-wrap gap-1">
+          <Chip on={!cat} onClick={() => setCat("")}>{tt(m.todas)}</Chip>
+          {cats.map((c) => (
+            <Chip key={c} on={cat === c} onClick={() => setCat(cat === c ? "" : c)}>{CATEGORY_LABEL[c] ? tt(CATEGORY_LABEL[c]) : c}</Chip>
+          ))}
+        </div>
+      </FilterBlock>
+      <FilterBlock title={tt(m.ordemRapida)}>
+        <select className="field w-full" value={col ? "" : sort} onChange={(e) => (setSort(e.target.value as SortId), setCol(null))} aria-label={tt(m.ordenar)}>
+          {col && <option value="">{tt(m.pelaColuna)}</option>}
+          {SORTS.map((s) => (
+            <option key={s.id} value={s.id}>{tt(s.label)}</option>
+          ))}
+        </select>
+      </FilterBlock>
+      {hasFilters && (
+        <div className="border-t border-line p-3">
+          <button type="button" className="btn w-full" onClick={clearFilters}>
+            <RotateCcw className="size-4" aria-hidden /> {tt(m.limpar)}
+          </button>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <aside className="card h-fit overflow-hidden lg:sticky lg:top-4">
-        <FilterBlock title={tt(m.busca)}>
-          <input className="field w-full" type="search" placeholder={tt(m.buscarItemPh)} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tt(m.buscarItem)} />
-          <CurrencyToggle value={moeda} onChange={setMoeda} allowAll className="w-full [&>button]:!flex-1 [&>button]:!px-2" />
-        </FilterBlock>
-        <FilterBlock title={tt(m.mostrar)}>
-          <div className="flex flex-wrap gap-1">
-            <Chip on={onlyFav} onClick={() => setOnlyFav(!onlyFav)}>
-              <Star className={`size-3 ${onlyFav ? "fill-brand text-brand" : ""}`} /> {tt(m.favoritos)}
-            </Chip>
-            <Chip on={onlyDeals} onClick={() => setOnlyDeals(!onlyDeals)} title={tt(m.abaixoMedia)}>{tt(m.baratos, { n: cheapCount })}</Chip>
-            <Chip on={onlyOwned} onClick={() => setOnlyOwned(!onlyOwned)}>{tt(m.queTenho)}</Chip>
-          </div>
-        </FilterBlock>
-        <FilterBlock title={tt(m.grupo)} hint={tt(m.grupoHint)}>
-          <div className="flex flex-wrap gap-1">
-            <Chip on={!grp} onClick={() => setGrp("")}>{tt(m.todos)}</Chip>
-            {GROUP_RX.map((g) => (
-              <Chip key={g.id} on={grp === g.id} onClick={() => setGrp(grp === g.id ? "" : g.id)}>{tt(g.label)}</Chip>
-            ))}
-          </div>
-        </FilterBlock>
-        <FilterBlock title={tt(m.categoriaJogo)}>
-          <div className="flex flex-wrap gap-1">
-            <Chip on={!cat} onClick={() => setCat("")}>{tt(m.todas)}</Chip>
-            {cats.map((c) => (
-              <Chip key={c} on={cat === c} onClick={() => setCat(cat === c ? "" : c)}>{CATEGORY_LABEL[c] ? tt(CATEGORY_LABEL[c]) : c}</Chip>
-            ))}
-          </div>
-        </FilterBlock>
-        <FilterBlock title={tt(m.ordemRapida)}>
-          <select className="field w-full" value={col ? "" : sort} onChange={(e) => (setSort(e.target.value as SortId), setCol(null))} aria-label={tt(m.ordenar)}>
-            {col && <option value="">{tt(m.pelaColuna)}</option>}
-            {SORTS.map((s) => (
-              <option key={s.id} value={s.id}>{tt(s.label)}</option>
-            ))}
-          </select>
-        </FilterBlock>
+      <aside className="hidden lg:block">
+        <div className="card sticky top-4 overflow-hidden">{filterPanel}</div>
       </aside>
 
-      <div className="min-w-0 space-y-2">
+      <div className="min-w-0 space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2 lg:hidden">
+          <button type="button" className="btn" data-active={activeCount > 0} onClick={() => setDrawer(true)} aria-label={tt(m.filtros)}>
+            <SlidersHorizontal className="size-4" aria-hidden /> {tt(m.filtros)} {activeCount ? <span className="tnum">({activeCount})</span> : null}
+          </button>
+          <CurrencyToggle value={moeda} onChange={setMoeda} allowAll className="min-w-0 flex-1 sm:w-fit sm:flex-none" />
+        </div>
+        {chips.length > 0 && (
+          <div className="flex flex-wrap gap-1 lg:hidden">
+            {chips.map((c) => (
+              <button key={c.label} type="button" onClick={c.clear} className="inline-flex items-center gap-1 rounded-full bg-tile px-2 py-0.5 text-xs text-fg hover:bg-raised" aria-label={tt(m.tirarFiltro, { v: c.label })}>
+                {c.label} <X className="size-3" aria-hidden />
+              </button>
+            ))}
+          </div>
+        )}
         <p className="flex flex-wrap items-center gap-x-2 text-xs text-mute">
           {tt(m.legenda, { n: rows.length, days: ov.data?.days ?? 7, baixo: <DealBadge d="barato" />, alto: <DealBadge d="caro" /> })}
         </p>
         {rows.length === 0 ? (
-          <p className="card p-8 text-center text-sm text-mute">{tt(m.nenhumItem)}</p>
+          items.length === 0 ? (
+            <div className="card space-y-3 p-8 text-center">
+              <p className="text-sm text-mute">{tt(m.semDados)}</p>
+              <button type="button" className="btn" onClick={() => void ov.reload()}>
+                <RotateCcw className="size-4" aria-hidden /> {tt(m.tentar)}
+              </button>
+            </div>
+          ) : hasFilters ? (
+            <div className="card space-y-3 p-8 text-center">
+              <p className="text-sm text-mute">{tt(m.nenhumItem)}</p>
+              <button type="button" className="btn" onClick={clearFilters}>
+                <RotateCcw className="size-4" aria-hidden /> {tt(m.limparFiltros)}
+              </button>
+            </div>
+          ) : (
+            <div className="card space-y-3 p-8 text-center">
+              <p className="text-sm text-mute">{tt(m.nenhumMoeda, { moeda: moeda === "orb" ? tt(m.gemas) : tt(m.gold) })}</p>
+              {moeda !== "all" ? (
+                <button type="button" className="btn" onClick={() => setMoeda("all")}>
+                  {tt(m.verTudo)}
+                </button>
+              ) : (
+                <button type="button" className="btn" onClick={() => void ov.reload()}>
+                  <RotateCcw className="size-4" aria-hidden /> {tt(m.tentar)}
+                </button>
+              )}
+            </div>
+          )
         ) : (
           <div className="card overflow-hidden">
             <div className="overflow-x-auto">
@@ -407,7 +541,7 @@ export function PricesTab() {
                     <SortTh k="name" sort={sortKey} dir={sortDir} onSort={onSort}>{tt(m.colItem)}</SortTh>
                     <SortTh k="price" sort={sortKey} dir={sortDir} onSort={onSort} align="right">{tt(m.colMenor)}</SortTh>
                     <SortTh k="avg" sort={sortKey} dir={sortDir} onSort={onSort} align="right" className="hidden md:table-cell">{tt(m.colMedia, { n: ov.data?.days ?? 7 })}</SortTh>
-                    <SortTh k="disc" sort={sortKey} dir={sortDir} onSort={onSort} align="right">{tt(m.colVs)}</SortTh>
+                    <SortTh k="disc" sort={sortKey} dir={sortDir} onSort={onSort} align="right" className="hidden sm:table-cell">{tt(m.colVs)}</SortTh>
                     <SortTh k="ads" sort={sortKey} dir={sortDir} onSort={onSort} align="right" className="hidden sm:table-cell">{tt(m.colAnuncios)}</SortTh>
                     <SortTh k="units" sort={sortKey} dir={sortDir} onSort={onSort} align="right" className="hidden lg:table-cell">{tt(m.colUnidades)}</SortTh>
                     <th className="w-10" />
@@ -419,21 +553,37 @@ export function PricesTab() {
                     const a = avg(i);
                     const d = discount(i);
                     const pr = premium(i);
+                    const deltaNode =
+                      d > 0.001 ? (
+                        <span className="text-success">−{Math.round(d * 100)}%</span>
+                      ) : pr > 0.001 ? (
+                        <span className={pr >= 0.15 ? "text-info" : "text-mute"}>+{Math.round(pr * 100)}%</span>
+                      ) : (
+                        <span className="text-mute">—</span>
+                      );
                     return (
                       <tr key={i.id} className="cursor-pointer transition-colors hover:bg-tile" onClick={() => setOpen(i)}>
-                        <td className="px-3 py-2">
-                          <span className="flex min-w-0 items-center gap-2.5">
+                        <td className="px-2 py-2 sm:px-3">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpen(i);
+                            }}
+                            aria-label={tt(m.verAnuncios, { name: L(i.name, i.id) })}
+                            className="flex w-full min-w-0 items-center gap-2 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand sm:gap-2.5"
+                          >
                             <ItemSprite icon={i.icon} size={32} alt="" />
-                            <span className="min-w-0">
+                            <span className="min-w-0 flex-1">
                               <span className="line-clamp-2 font-semibold leading-tight">{L(i.name, i.id)}</span>
-                              <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-mute">
+                              <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-mute">
                                 <DealBadge d={deal(i)} />
-                                {owned[i.id] ? <span className="tnum rounded-full bg-raised px-2 py-0.5 text-[11px] font-medium text-fg">{tt(m.voceTem, { n: fmtInt(owned[i.id]) })}</span> : null}
+                                {owned[i.id] ? <span className="tnum whitespace-nowrap rounded-full bg-raised px-2 py-0.5 text-[11px] font-medium text-fg">{tt(m.voceTem, { n: fmtInt(owned[i.id]) })}</span> : null}
                               </span>
                             </span>
-                          </span>
+                          </button>
                         </td>
-                        <td className="px-3 py-2 text-right">
+                        <td className="whitespace-nowrap px-2 py-2 text-right sm:px-3">
                           {both ? (
                             <span className="flex flex-col items-end">
                               {i.minGold != null && <Money v={i.minGold} moeda="gold" short className="font-bold" />}
@@ -442,17 +592,21 @@ export function PricesTab() {
                           ) : (
                             <Money v={p} moeda={moeda as Moeda} short className="justify-end font-bold" />
                           )}
+                          {(d > 0.001 || pr > 0.001) && (
+                            <div className="mt-0.5 tnum text-[11px] font-semibold sm:hidden">{deltaNode}</div>
+                          )}
                         </td>
                         <td className="hidden px-3 py-2 text-right md:table-cell">
                           {both ? <span className="text-mute">—</span> : <Money v={a} moeda={moeda as Moeda} short className="justify-end text-mute" />}
                         </td>
-                        <td className="tnum px-3 py-2 text-right text-xs font-semibold">
-                          {d > 0.001 ? <span className="text-success">−{Math.round(d * 100)}%</span> : pr > 0.001 ? <span className={pr >= 0.15 ? "text-info" : "text-mute"}>+{Math.round(pr * 100)}%</span> : <span className="text-mute">—</span>}
+                        <td className="hidden tnum px-3 py-2 text-right text-xs font-semibold sm:table-cell">
+                          {deltaNode}
                         </td>
                         <td className="tnum hidden px-3 py-2 text-right sm:table-cell">{fmtInt(i.ads)}</td>
                         <td className="tnum hidden px-3 py-2 text-right text-mute lg:table-cell">{fmtShort(i.units)}</td>
                         <td className="px-1 py-2 text-right">
                           <button
+                            type="button"
                             className="grid size-9 place-items-center rounded-full text-mute transition-colors hover:bg-raised hover:text-fg"
                             onClick={(e) => (e.stopPropagation(), void toggleFav(i))}
                             aria-pressed={i.fav}
@@ -470,6 +624,22 @@ export function PricesTab() {
           </div>
         )}
       </div>
+
+      {drawer && typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-50 flex justify-end bg-black/50 lg:hidden" onClick={() => setDrawer(false)} role="presentation">
+            <div className="h-full w-[min(22rem,92vw)] overflow-y-auto overscroll-contain bg-void p-3" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={tt(m.filtrosItens)}>
+              <div className="mb-2 flex items-center justify-between">
+                <p className="section-title">{tt(m.filtros)}</p>
+                <button type="button" className="btn !px-2" onClick={() => setDrawer(false)} aria-label={tt(m.fechar)}>
+                  <X className="size-4" aria-hidden />
+                </button>
+              </div>
+              <div className="card overflow-hidden">{filterPanel}</div>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       <AnimatePresence>
         {open && (

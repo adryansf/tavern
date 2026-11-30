@@ -1,12 +1,13 @@
 import { motion } from "framer-motion";
 import { Bot, Calculator, ChartLine, History, type LucideIcon, Package, Scale, Sparkles, Tags, Wallet } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { HistoryTab } from "./HistoryTab";
 import { MineTab } from "./MineTab";
 import { PokemonTab } from "./PokemonTab";
 import { PricesTab } from "./PricesTab";
 import { RulesTab } from "./RulesTab";
 import { StatsTab } from "./StatsTab";
+import { TabErrorBoundary } from "./TabErrorBoundary";
 import { PriceTab } from "./PriceTab";
 import { WorthTab } from "./WorthTab";
 import { FeesTab } from "./CalcTab";
@@ -61,6 +62,10 @@ export function MarketView() {
   const t = useT();
   const [sub, setSub] = usePref<MarketSection>("mercado.aba", SECTIONS, "items");
   const [listing, setListing] = useState<Listing | null>(null);
+  const tabRefs = useRef<Partial<Record<MarketSection, HTMLButtonElement | null>>>({});
+  useEffect(() => {
+    tabRefs.current[sub]?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }, [sub]);
   const cur = ALL.find((s) => s.id === sub) ?? ALL[0];
   const nav = useMemo<MarketNav>(
     () => ({
@@ -89,6 +94,9 @@ export function MarketView() {
                   return (
                     <button
                       key={s.id}
+                      ref={(el) => {
+                        tabRefs.current[s.id] = el;
+                      }}
                       type="button"
                       onClick={() => setSub(s.id)}
                       aria-current={on ? "page" : undefined}
@@ -106,15 +114,17 @@ export function MarketView() {
         </header>
 
         <Reveal key={sub} index={0}>
-          {sub === "items" && <PricesTab />}
-          {sub === "pokemon" && <PokemonTab />}
-          {sub === "stats" && <StatsTab />}
-          {sub === "price" && <PriceTab />}
-          {sub === "worth" && <WorthTab />}
-          {sub === "fees" && <FeesTab />}
-          {sub === "sales" && <HistoryTab />}
-          {sub === "auto" && <RulesTab />}
-          {sub === "mine" && <MineTab />}
+          <TabErrorBoundary tabKey={sub} onBackToItems={() => setSub("items")}>
+            {sub === "items" && <PricesTab />}
+            {sub === "pokemon" && <PokemonTab />}
+            {sub === "stats" && <StatsTab />}
+            {sub === "price" && <PriceTab />}
+            {sub === "worth" && <WorthTab />}
+            {sub === "fees" && <FeesTab />}
+            {sub === "sales" && <HistoryTab />}
+            {sub === "auto" && <RulesTab />}
+            {sub === "mine" && <MineTab />}
+          </TabErrorBoundary>
         </Reveal>
       </div>
     </MarketNavCtx.Provider>

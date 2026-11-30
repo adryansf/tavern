@@ -1,11 +1,13 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useScrollLock } from "@/lib/scrollLock";
-import { Loader2, Save, Search, SlidersHorizontal, Trash2, Wand2, X } from "lucide-react";
+import { Loader2, RotateCcw, Save, Search, SlidersHorizontal, Trash2, Wand2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { TypeChip } from "@/components/HuntRow";
 import { Board, RosterCard, rangeLabel, type Placement } from "@/components/PvpBoard";
 import { PokemonSheet } from "@/components/PokemonSheet";
 import { PokemonSprite } from "@/components/Sprites";
+import { ConfirmDialog } from "@/components/ui";
 import { fillHouses, rangeBadge, TEAM_MAX, teamApi, type RosterPage, type RosterQuery, type RosterRow } from "@/lib/pvpTeam";
 import { TYPE_NAME, TYPES } from "@/lib/typeChart";
 import { usePref } from "@/lib/prefs";
@@ -42,6 +44,17 @@ const L = msgs({
   equipeDe: { pt: "Equipe de PVP de {nick}", en: "{nick}'s PvP team", es: "Equipo de PvP de {nick}" },
   equipePvp: { pt: "Equipe de PVP", en: "PvP team", es: "Equipo de PvP" },
   fecharEditor: { pt: "Fechar o editor", en: "Close editor", es: "Cerrar el editor" },
+  descartarTitulo: { pt: "Descartar alterações?", en: "Discard changes?", es: "¿Descartar cambios?" },
+  descartarMsg: {
+    pt: "Você editou a equipe sem salvar. Se fechar agora, as alterações serão perdidas.",
+    en: "You edited the team without saving. If you close now, your changes will be lost.",
+    es: "Editaste el equipo sin guardar. Si cierras ahora, se perderán los cambios.",
+  },
+  descartar: { pt: "Descartar", en: "Discard", es: "Descartar" },
+  continuar: { pt: "Continuar editando", en: "Keep editing", es: "Seguir editando" },
+  equipeLimpa: { pt: "Equipe limpa.", en: "Team cleared.", es: "Equipo limpiado." },
+  precisaUm: { pt: "Adicione ao menos 1 Pokémon para salvar.", en: "Add at least 1 Pokémon to save.", es: "Agrega al menos 1 Pokémon para guardar." },
+  desfazer: { pt: "Desfazer", en: "Undo", es: "Deshacer" },
   partes: { pt: "Partes do editor", en: "Editor sections", es: "Partes del editor" },
   tabuleiro: { pt: "Tabuleiro", en: "Board", es: "Tablero" },
   escolher: { pt: "Escolher Pokémon", en: "Choose Pokémon", es: "Elegir Pokémon" },
@@ -105,6 +118,8 @@ export function PvpTeamEditor({ account, nick, levelMin, onClose, onSaved }: { a
   const [initial, setInitial] = useState("");
   const [view, setView] = usePref<"board" | "list">("pvp.time.visao", ["board", "list"], "board");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [clearedBackup, setClearedBackup] = useState<{ ids: number[]; placement: Placement } | null>(null);
   const reqId = useRef(0);
 
   const remember = useCallback((rows: RosterRow[]) => setMembers((m) => { const n = new Map(m); rows.forEach((r) => n.set(r.id, r)); return n; }), []);
@@ -148,7 +163,14 @@ export function PvpTeamEditor({ account, nick, levelMin, onClose, onSaved }: { a
   }, [account, remember]);
   useEffect(() => { void loadList(debounced, 0); }, [debounced, loadList]);
 
-  useEscape(() => !sheet && !saving && onClose());
+  const dirty = ready && JSON.stringify([ids, ids.map((id) => placement[id])]) !== initial;
+  const requestClose = () => {
+    if (saving) return;
+    if (dirty) setConfirmClose(true);
+    else onClose();
+  };
+
+  useEscape(requestClose, !sheet && !confirmClose && !saving);
 
   const rangeOf = (id: number) => members.get(id)?.range ?? 1;
   const auto = useCallback((list: number[], keep: Placement = {}) => {
@@ -161,6 +183,7 @@ export function PvpTeamEditor({ account, nick, levelMin, onClose, onSaved }: { a
 
   const add = (id: number, house?: number) => {
     setErr("");
+    setClearedBackup(null);
     if (ids.includes(id)) return;
     if (ids.length >= TEAM_MAX) return setErr(t(L.cheia, { n: TEAM_MAX }));
     const list = [...ids, id];
@@ -208,6 +231,7 @@ export function PvpTeamEditor({ account, nick, levelMin, onClose, onSaved }: { a
     const here = ids.find((x) => placement[x] === house);
     if (ids.includes(id)) return moveTo(id, house);
     if (here != null) {                        // solta em cima de outro: troca o Pokémon daquela casa
+      setClearedBackup(null);
       const list = ids.map((x) => (x === here ? id : x));
       const keep: Placement = { ...placement, [id]: house };
       delete keep[here];
@@ -218,14 +242,30 @@ export function PvpTeamEditor({ account, nick, levelMin, onClose, onSaved }: { a
     add(id, house);
   };
 
+  const clearTeam = () => {
+    if (ids.length === 0) return;
+    setClearedBackup({ ids: [...ids], placement: { ...placement } });
+    setIds([]);
+    setPlacement({});
+    setSelected(null);
+    setErr("");
+  };
+  const undoClear = () => {
+    if (!clearedBackup) return;
+    setIds(clearedBackup.ids);
+    setPlacement(clearedBackup.placement);
+    setClearedBackup(null);
+    setErr("");
+  };
+
   const power = ids.reduce((s, id) => s + (members.get(id)?.pvpPower ?? 0), 0);
-  const dirty = ready && JSON.stringify([ids, ids.map((id) => placement[id])]) !== initial;
 
   const save = async () => {
     setSaving(true);
     setErr("");
     try {
       await teamApi.save(account, ids, Object.fromEntries(ids.map((id) => [String(id), placement[id]])));
+      setClearedBackup(null);
       onSaved();
       onClose();
     } catch (e) {
@@ -275,7 +315,7 @@ export function PvpTeamEditor({ account, nick, levelMin, onClose, onSaved }: { a
   const tools = (
     <>
       <button type="button" className="btn" disabled={ids.length === 0 || saving} onClick={() => setPlacement(auto(ids))}><Wand2 className="size-4" aria-hidden /> {t(L.autoPos)}</button>
-      <button type="button" className="btn" disabled={ids.length === 0 || saving} onClick={() => { setIds([]); setPlacement({}); setSelected(null); }}><Trash2 className="size-4" aria-hidden /> {t(L.limpar)}</button>
+      <button type="button" className="btn" disabled={ids.length === 0 || saving} onClick={clearTeam}><Trash2 className="size-4" aria-hidden /> {t(L.limpar)}</button>
     </>
   );
   const saveBtn = (cls = "") => (
@@ -306,7 +346,7 @@ export function PvpTeamEditor({ account, nick, levelMin, onClose, onSaved }: { a
           <h2 className="min-w-0 truncate text-base font-bold sm:text-lg">
             {t(L.equipePvp)} <span className="font-medium text-mute">· {nick}</span>
           </h2>
-          <button type="button" className="btn" onClick={onClose} disabled={saving} aria-label={t(L.fecharEditor)}><X className="size-4" aria-hidden /></button>
+          <button type="button" className="btn" onClick={requestClose} disabled={saving} aria-label={t(L.fecharEditor)}><X className="size-4" aria-hidden /></button>
         </header>
 
         <div className="flex gap-1 border-b border-line bg-tile p-1.5 lg:hidden" role="tablist" aria-label={t(L.partes)}>
@@ -426,11 +466,48 @@ export function PvpTeamEditor({ account, nick, levelMin, onClose, onSaved }: { a
               <div className="ml-auto flex flex-wrap items-center gap-2">{tools}{saveBtn()}</div>
             </div>
           </div>
+          <AnimatePresence>
+            {clearedBackup && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-brand/30 bg-brand/10 px-2.5 py-1.5 text-xs"
+                role="status"
+              >
+                <span className="text-fg">
+                  {t(L.equipeLimpa)} {ids.length === 0 && <span className="text-mute">{t(L.precisaUm)}</span>}
+                </span>
+                <button type="button" className="btn !min-h-8 !px-2.5 !py-1 !text-xs" onClick={undoClear}>
+                  <RotateCcw className="size-3.5" aria-hidden /> {t(L.desfazer)}
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
           {errBox}
           <p className="mt-1.5 hidden text-[11px] text-mute lg:block">{t(L.ajuda, { n: levelMin })}</p>
         </footer>
       </motion.div>
       <AnimatePresence>{sheet != null && <PokemonSheet source={{ kind: "own", account, id: sheet }} onClose={() => setSheet(null)} />}</AnimatePresence>
+      {typeof document !== "undefined" &&
+        createPortal(
+          <div className="relative z-[60]" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+            <ConfirmDialog
+              open={confirmClose}
+              danger
+              title={t(L.descartarTitulo)}
+              message={t(L.descartarMsg)}
+              confirmLabel={t(L.descartar)}
+              cancelLabel={t(L.continuar)}
+              onCancel={() => setConfirmClose(false)}
+              onConfirm={() => {
+                setConfirmClose(false);
+                onClose();
+              }}
+            />
+          </div>,
+          document.body,
+        )}
     </motion.div>
   );
 }

@@ -4,7 +4,7 @@ import { Check2 } from "@/components/SettingsView";
 import { type HubSale, type Moeda, type MoedaHub, type PriceInput, type PriceQuote, type PriceRange, marketApi } from "@/lib/market";
 import { fmtInt } from "@/lib/utils";
 import { useMarketNav } from "./nav";
-import { Count, ErrorBox, Loading, Money, SectionHead, type SortDir, SortTh, errMsg, fmtDec, fmtWhen, parseNum, useAsync } from "./shared";
+import { AbbrTip, Count, ErrorBox, Loading, Money, SectionHead, type SortDir, SortTh, errMsg, fmtDec, fmtWhen, parseNum, useAsync } from "./shared";
 import { type StrMsg, msgs, useT } from "@/lib/i18n";
 
 const M = msgs({
@@ -82,7 +82,8 @@ const M = msgs({
   ivs: { pt: "IVs (1 a 32)", en: "IVs (1 to 32)", es: "IVs (1 a 32)" },
   nefOpc: { pt: "Nota na evolução final (opcional)", en: "Final evolution score (optional)", es: "Nota en la evolución final (opcional)" },
   nefHint: { pt: "Vazio = calculada pelos IVs. Aceita 7,5 ou 7500.", en: "Empty = calculated from IVs. Accepts 7,5 or 7500.", es: "Vacío = calculada por los IVs. Acepta 7,5 o 7500." },
-  meta: { pt: "Pokémon meta (+5 mil)", en: "Meta Pokémon (+5k)", es: "Pokémon meta (+5 mil)" },
+  meta: { pt: "Pokémon meta (+5K)", en: "Meta Pokémon (+5K)", es: "Pokémon meta (+5K)" },
+  pTip: { pt: "Potência (P1 a P5): bônus percentual em todos os stats.", en: "Potency (P1 to P5): percentage bonus on all stats.", es: "Potencia (P1 a P5): bonificación porcentual en todos los stats." },
   raro: { pt: "Bônus de raro ou top 5 (mil Gemas)", en: "Rare or top 5 bonus (thousand gems)", es: "Bono de raro o top 5 (miles de gemas)" },
   raroHint: { pt: "A tabela não fixa esse valor: digite se for o caso.", en: "The table doesn't set this value: enter it if it applies.", es: "La tabla no fija ese valor: escríbelo si aplica." },
   notaOpc: { pt: "Nota (opcional)", en: "Score (optional)", es: "Nota (opcional)" },
@@ -210,7 +211,9 @@ function SalesTable({ rows, total }: { rows: HubSale[]; total: number }) {
               <SortTh k="em" sort={sort} dir={dir} onSort={onSort}>{t(M.quando)}</SortTh>
               <SortTh k="nivel" sort={sort} dir={dir} onSort={onSort} align="right">{t(M.nivel)}</SortTh>
               <SortTh k="nota" sort={sort} dir={dir} onSort={onSort} align="right">{t(M.nota)}</SortTh>
-              <th className="px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wider text-mute">P</th>
+              <th className="px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wider text-mute">
+                <AbbrTip label="P" text={t(M.pTip)} />
+              </th>
               <SortTh k="iv" sort={sort} dir={dir} onSort={onSort} align="right">IV</SortTh>
               <SortTh k="unit" sort={sort} dir={dir} onSort={onSort} align="right">{t(M.preco)}</SortTh>
             </tr>

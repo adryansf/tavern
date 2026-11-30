@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { Check, Crown, Loader2, Lock, Timer, Trophy, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Reveal } from "@/components/ui";
 import {
   clock,
@@ -18,9 +18,9 @@ import {
   trackTotals,
   vipLeft,
   vipStatus,
-  shortQty,
   type ClaimResult,
   type DayStatus,
+  type PassRaw,
   type PassState,
   type Prize,
   type Step,
@@ -29,7 +29,8 @@ import {
 import { actions } from "@/lib/actions";
 import { serverNow, useAccountIds, useAccountsMap } from "@/lib/telemetry";
 import type { AccountSnapshot } from "@/lib/types";
-import { msgs, useLocale, useT, type StrMsg } from "@/lib/i18n";
+import { fmtInt, fmtShort } from "@/lib/utils";
+import { msgs, useT, type StrMsg } from "@/lib/i18n";
 
 const m = msgs({
   gratis: { pt: "grátis", en: "free", es: "gratis" },
@@ -60,11 +61,6 @@ const m = msgs({
   diaDe: { pt: "Dia {d} de {total}", en: "Day {d} of {total}", es: "Día {d} de {total}" },
   diaLabel: { pt: "Dia", en: "Day", es: "Día" },
   deTotal: { pt: "de {total}", en: "of {total}", es: "de {total}" },
-  feitosDias: {
-    pt: (v: { n: number; total: number }) => <><span className="tnum">{v.n}</span> de {v.total} dias</>,
-    en: (v: { n: number; total: number }) => <><span className="tnum">{v.n}</span> of {v.total} days</>,
-    es: (v: { n: number; total: number }) => <><span className="tnum">{v.n}</span> de {v.total} días</>,
-  },
   zera: {
     pt: (v: { t: string }) => <>A sequência zera em <b className="tnum text-fg">{v.t}</b></>,
     en: (v: { t: string }) => <>The streak resets in <b className="tnum text-fg">{v.t}</b></>,
@@ -78,9 +74,10 @@ const m = msgs({
   diasSeguidos: { pt: "Dias seguidos resgatados", en: "Days claimed in a row", es: "Días seguidos reclamados" },
   sequencia: { pt: "🔥 Sequência de {n}", en: "🔥 {n}-day streak", es: "🔥 Racha de {n}" },
   proxBau: { pt: "Próximo baú: dia {d}", en: "Next chest: day {d}", es: "Próximo cofre: día {d}" },
-  diaHoje: { pt: "Dia {d} hoje", en: "Day {d} today", es: "Día {d} hoy" },
-  diaAmanha: { pt: "Dia {d} amanhã", en: "Day {d} tomorrow", es: "Día {d} mañana" },
-  diaEmDias: { pt: "Dia {d} em {n} dias", en: "Day {d} in {n} days", es: "Día {d} en {n} días" },
+  bauHoje: { pt: "Baú hoje", en: "Chest today", es: "Cofre hoy" },
+  bauFinalHoje: { pt: "Baú final hoje", en: "Final chest today", es: "Cofre final hoy" },
+  bauAmanha: { pt: "Baú amanhã", en: "Chest tomorrow", es: "Cofre mañana" },
+  bauEmDias: { pt: "Baú em {n} dias", en: "Chest in {n} days", es: "Cofre en {n} días" },
   tempoPremium: { pt: "Tempo restante do Passe Premium", en: "Premium Pass time left", es: "Tiempo restante del Pase Premium" },
   premiumFaltam: { pt: "Premium: faltam {t}", en: "Premium: {t} left", es: "Premium: quedan {t}" },
   ciclos: { pt: "Ciclos de 30 dias completos", en: "Completed 30-day cycles", es: "Ciclos de 30 días completos" },
@@ -97,10 +94,10 @@ const m = msgs({
     en: (v: { n: string }) => <><b className="tnum text-fg">{v.n}</b> h of boosts</>,
     es: (v: { n: string }) => <><b className="tnum text-fg">{v.n}</b> h de boosts</>,
   },
-  deCoins: {
-    pt: (v: { n: string }) => <><b className="tnum text-fg">{v.n}</b> de Coins</>,
-    en: (v: { n: string }) => <><b className="tnum text-fg">{v.n}</b> Coins</>,
-    es: (v: { n: string }) => <><b className="tnum text-fg">{v.n}</b> de Coins</>,
+  deGold: {
+    pt: (v: { n: string }) => <><b className="tnum text-fg">{v.n}</b> de Gold</>,
+    en: (v: { n: string }) => <><b className="tnum text-fg">{v.n}</b> Gold</>,
+    es: (v: { n: string }) => <><b className="tnum text-fg">{v.n}</b> de Oro</>,
   },
   beastBalls: {
     pt: (v: { n: string }) => <><b className="tnum text-fg">{v.n}</b> Beast Balls</>,
@@ -118,9 +115,9 @@ const m = msgs({
     es: "Los premios premium del día salen junto con el reclamo.",
   },
   comprePasse: {
-    pt: "Para liberar a trilha premium, compre o passe dentro do jogo (50 diamantes). O painel só resgata o dia.",
-    en: "To unlock the premium track, buy the pass in the game (50 diamonds). The dashboard only claims the day.",
-    es: "Para desbloquear la ruta premium, compra el pase dentro del juego (50 diamantes). El panel solo reclama el día.",
+    pt: "Para liberar a trilha premium, compre o passe dentro do jogo (50 Gemas). O painel só resgata o dia.",
+    en: "To unlock the premium track, buy the pass in the game (50 Gems). The dashboard only claims the day.",
+    es: "Para desbloquear la ruta premium, compra el pase dentro del juego (50 Gemas). El panel solo reclama el día.",
   },
   resgatou: { pt: "{nick} resgatou o dia {n}.", en: "{nick} claimed day {n}.", es: "{nick} reclamó el día {n}." },
   naoConfirmou: {
@@ -142,15 +139,16 @@ const m = msgs({
   autoOn: { pt: "Auto-resgate do Passe ativado para {nick}!", en: "Pass auto-claim turned on for {nick}!", es: "¡Autorreclamo del Pase activado para {nick}!" },
   autoOff: { pt: "Auto-resgate do Passe desativado para {nick}.", en: "Pass auto-claim turned off for {nick}.", es: "Autorreclamo del Pase desactivado para {nick}." },
   autoErro: { pt: "Erro ao alterar auto-resgate", en: "Error changing auto-claim", es: "Error al cambiar el autorreclamo" },
-  autoTitle: {
-    pt: "Quando ligado, o bot resgata automaticamente o dia do Passe de Batalha para esta conta",
-    en: "When on, the bot automatically claims the Battle Pass day for this account",
-    es: "Cuando está activado, el bot reclama automáticamente el día del Pase de Batalla para esta cuenta",
+  autoPara: { pt: "Auto-resgatar para {nick}", en: "Auto-claim for {nick}", es: "Autorreclamar para {nick}" },
+  autoHint: {
+    pt: "Resgata o dia automaticamente quando a conta estiver online.",
+    en: "Automatically claims the day while the account is online.",
+    es: "Reclama el día automáticamente cuando la cuenta está en línea.",
   },
-  autoBtn: { pt: "Auto-resgatar passe", en: "Auto-claim pass", es: "Autorreclamar pase" },
+  ligado: { pt: "Ligado", en: "On", es: "Activado" },
+  desligado: { pt: "Desligado", en: "Off", es: "Desactivado" },
   resgatarEm: { pt: "Resgatar em {n} contas", en: "Claim on {n} accounts", es: "Reclamar en {n} cuentas" },
   premiosResgatados: { pt: "Prêmios resgatados", en: "Claimed rewards", es: "Premios reclamados" },
-  premiosDia: { pt: "Prêmios do dia {n} · {nick}", en: "Day {n} rewards · {nick}", es: "Premios del día {n} · {nick}" },
   perdeuDia: {
     pt: "Esta conta perdeu um dia e a trilha voltou ao dia 1. Volte todo dia para chegar ao dia {total}!",
     en: "This account missed a day and the track went back to day 1. Come back every day to reach day {total}!",
@@ -184,9 +182,12 @@ function PrizeIcon({ p, size }: { p: Prize; size: number }) {
   useT(); // prizeView traduz por dentro: re-renderiza ao trocar o idioma
   const v = prizeView(p);
   return (
-    <span className="flex min-w-0 flex-col items-center gap-0.5" title={v.name}>
-      <img src={v.icon} alt="" width={size} height={size} loading="lazy" className="object-contain [image-rendering:pixelated]" style={{ width: size, height: size }} />
-      <span className="tnum text-[10px] font-bold leading-none text-mute sm:text-[11px]">{v.short}</span>
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1.5" title={v.name}>
+      <img src={v.icon} alt="" width={size} height={size} loading="lazy" className="shrink-0 object-contain [image-rendering:pixelated]" style={{ width: size, height: size }} />
+      <span className="min-w-0 text-left leading-tight">
+        <span className="tnum block text-[11px] font-bold text-fg">{v.short}</span>
+        <span className="block truncate text-[10px] font-medium text-mute">{v.label}</span>
+      </span>
     </span>
   );
 }
@@ -210,12 +211,12 @@ function DayCard({ step, track, status, locked }: { step: Step; track: "free" | 
         st: done ? t(m.resgatado) : lost ? t(m.perdido) : today ? t(m.disponivelHoje) : locked ? t(m.bloqueadoP) : "",
       })}
       title={t(tier.label)}
-      className={`relative flex min-h-[3.75rem] flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-lg border px-1.5 py-1.5 transition-[opacity,background-color] duration-200 sm:px-3 ${
+      className={`relative flex min-h-[3.75rem] flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 rounded-lg border px-2 py-1.5 pr-5 transition-[opacity,background-color] duration-200 sm:px-3 sm:pr-6 ${
         today ? "border-brand/60 bg-brand/10" : done ? "border-transparent bg-success/[0.07]" : vip ? "border-transparent bg-[#b66bff]/[0.07]" : "border-transparent bg-tile"
       } ${lost ? "opacity-40 grayscale" : done ? "opacity-75" : locked ? "opacity-70" : ""}`}
     >
       {prizes.map((p, i) => (
-        <PrizeIcon key={i} p={p} size={28} />
+        <PrizeIcon key={i} p={p} size={26} />
       ))}
       {done && (
         <span className="absolute right-1.5 top-1.5 text-success" aria-hidden>
@@ -258,8 +259,22 @@ function Node({ step, today }: { step: Step; today: boolean }) {
   );
 }
 
-function Trail({ st }: { st: PassState }) {
+function Trail({ st, accountKey }: { st: PassState; accountKey: string }) {
   const t = useT();
+  const todayRef = useRef<HTMLLIElement>(null);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const el = todayRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.bottom > window.innerHeight - 40 || r.top < 0) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [accountKey, st.degrau]);
+
   return (
     <div>
       {/* Cabeçalho das colunas */}
@@ -285,7 +300,8 @@ function Trail({ st }: { st: PassState }) {
           return (
             <li
               key={step.dia}
-              className={`relative grid grid-cols-[minmax(0,1fr)_2.25rem_minmax(0,1fr)] items-center gap-x-1.5 sm:grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1fr)] sm:gap-x-3 ${isToday ? "pb-4" : ""}`}
+              ref={isToday ? todayRef : undefined}
+              className={`relative grid scroll-mt-20 grid-cols-[minmax(0,1fr)_2.25rem_minmax(0,1fr)] items-center gap-x-1.5 sm:grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1fr)] sm:gap-x-3 ${isToday ? "pb-4" : ""}`}
             >
               <DayCard step={step} track="free" status={fs} locked={false} />
               <Node step={step} today={isToday} />
@@ -315,25 +331,26 @@ function Milestones({ feitos }: { feitos: number }) {
     }
   }
   return (
-    <div className="relative mx-3 h-8 sm:mx-4" role="img" aria-label={t(m.diasResgatados, { n: feitos, total: PASSE_DIAS })}>
-      <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-tile" />
+    <div className="relative mx-3 h-11 sm:mx-4" role="img" aria-label={t(m.diasResgatados, { n: feitos, total: PASSE_DIAS })}>
+      <div className="absolute inset-x-0 top-3.5 h-1 -translate-y-1/2 rounded-full bg-tile" />
       <motion.div
-        className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-brand"
+        className="absolute left-0 top-3.5 h-1 -translate-y-1/2 rounded-full bg-brand"
         initial={false}
         animate={{ width: `${pct}%` }}
         transition={{ duration: 0.6, ease: EASE }}
       />
       {MARCOS.map((d, i) => {
         const reached = feitos >= d;
+        const left = `${((i + 1) / MARCOS.length) * 100}%`;
         return (
-          <span
-            key={d}
-            className={`absolute top-1/2 grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border text-[11px] ${reached ? "border-brand bg-brand text-void" : "border-line bg-surface text-mute"}`}
-            style={{ left: `${((i + 1) / MARCOS.length) * 100}%` }}
-            title={t(m.dia, { d })}
-          >
-            {d === PASSE_DIAS ? <Trophy className="size-3.5" aria-hidden /> : "★"}
-          </span>
+          <div key={d} className="absolute top-0.5 flex -translate-x-1/2 flex-col items-center gap-0.5" style={{ left }} title={t(m.dia, { d })}>
+            <span
+              className={`grid size-6 place-items-center rounded-full border text-[11px] ${reached ? "border-brand bg-brand text-void" : "border-line bg-surface text-mute"}`}
+            >
+              {d === PASSE_DIAS ? <Trophy className="size-3.5" aria-hidden /> : "★"}
+            </span>
+            <span className={`tnum text-[10px] font-semibold leading-none ${reached ? "text-fg" : "text-mute"}`}>{d}</span>
+          </div>
         );
       })}
     </div>
@@ -398,9 +415,6 @@ function Header({ acc, st, now, busy, online, onClaim }: { acc: AccountSnapshot;
             <HeaderChips st={st} next={next} hasStreak={hasStreak} now={now} />
           </div>
           <Milestones feitos={st.feitos} />
-          <p className="text-xs text-mute">
-            {t(m.feitosDias, { n: st.feitos, total: PASSE_DIAS })}
-          </p>
         </div>
 
         <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
@@ -420,14 +434,13 @@ function Header({ acc, st, now, busy, online, onClaim }: { acc: AccountSnapshot;
 
 function HeaderChips({ st, next, hasStreak, now }: { st: PassState; next: ReturnType<typeof nextMilestone>; hasStreak: boolean; now: number }) {
   const t = useT();
-  const pt = new Intl.NumberFormat(useLocale());
   return (
     <>
       {hasStreak && <Chip tone="gold" title={t(m.diasSeguidos)}>{t(m.sequencia, { n: st.feitos })}</Chip>}
       {next && (
         <Chip tone="plain" title={t(m.proxBau, { d: next.dia })}>
           {next.dia === PASSE_DIAS ? "🏆" : "⭐"}{" "}
-          {next.emDias === 0 ? t(m.diaHoje, { d: next.dia }) : next.emDias === 1 ? t(m.diaAmanha, { d: next.dia }) : t(m.diaEmDias, { d: next.dia, n: next.emDias })}
+          {next.emDias === 0 ? (next.dia === PASSE_DIAS ? t(m.bauFinalHoje) : t(m.bauHoje)) : next.emDias === 1 ? t(m.bauAmanha) : t(m.bauEmDias, { n: next.emDias })}
         </Chip>
       )}
       {st.vipAtivo && (
@@ -435,8 +448,8 @@ function HeaderChips({ st, next, hasStreak, now }: { st: PassState; next: Return
           <Crown className="size-3" aria-hidden /> {t(m.premiumFaltam, { t: vipLeft(st.vipAte, now) })}
         </Chip>
       )}
-      {st.ciclos > 0 && <Chip title={t(m.ciclos)}>🏆 ×{pt.format(st.ciclos)}</Chip>}
-      {st.total > 0 && <Chip>{t(m.resgatesTotal, { n: st.total, s: pt.format(st.total) })}</Chip>}
+      {st.ciclos > 0 && <Chip title={t(m.ciclos)}>🏆 ×{fmtInt(st.ciclos)}</Chip>}
+      {st.total > st.feitos && <Chip>{t(m.resgatesTotal, { n: st.total, s: fmtInt(st.total) })}</Chip>}
     </>
   );
 }
@@ -444,7 +457,6 @@ function HeaderChips({ st, next, hasStreak, now }: { st: PassState; next: Return
 function PremiumCard({ st, now }: { st: PassState; now: number }) {
   const tot = trackTotals("vip");
   const t = useT();
-  const pt = new Intl.NumberFormat(useLocale());
   return (
     <section className="card flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:p-4" aria-label={t(m.passePremium)}>
       {/* O sprite tem 28×19 px: escala inteira (3×) e sem suavização, senão fica borrado. */}
@@ -455,9 +467,9 @@ function PremiumCard({ st, now }: { st: PassState; now: number }) {
           {st.vipAtivo ? <Chip tone="premium">{t(m.ativoFaltam, { t: vipLeft(st.vipAte, now) })}</Chip> : <Chip><Lock className="size-3" aria-hidden /> {t(m.bloqueado)}</Chip>}
         </div>
         <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-mute sm:text-sm">
-          <span>{t(m.hBoosts, { n: pt.format(tot.boostHours) })}</span>
-          <span>{t(m.deCoins, { n: shortQty(tot.coins) })}</span>
-          <span>{t(m.beastBalls, { n: pt.format(tot.beast) })}</span>
+          <span>{t(m.hBoosts, { n: fmtInt(tot.boostHours) })}</span>
+          <span>{t(m.deGold, { n: fmtShort(tot.coins) })}</span>
+          <span>{t(m.beastBalls, { n: fmtInt(tot.beast) })}</span>
           <span>{t(m.diasVip, { n: tot.vipDays })}</span>
         </p>
         <p className="text-xs text-mute">
@@ -480,10 +492,30 @@ export function PassView() {
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [reward, setReward] = useState<Reward>(null);
+  const [claimedToday, setClaimedToday] = useState<Record<string, { day: number; degrau: number; hadVip: boolean }>>({});
+  const [autoOverride, setAutoOverride] = useState<Record<string, boolean>>({});
+
+  const effectivePass = useCallback(
+    (id: string, raw: PassRaw | null | undefined, nowMs: number): PassRaw | null | undefined => {
+      const opt = claimedToday[id];
+      const hoje = dayOf(nowMs);
+      if (!opt || opt.day !== hoje) return raw;
+      if (raw?.ultimo === hoje && (!opt.hadVip || raw?.ultimoVip === hoje)) return raw;
+      const base = raw ?? {};
+      return {
+        ...base,
+        ultimo: hoje,
+        degrau: opt.degrau,
+        total: base.ultimo === hoje ? (base.total ?? 0) : (base.total ?? 0) + 1,
+        ...(opt.hadVip ? { ultimoVip: hoje, vipPegos: (base.vipPegos ?? 0) | (2 ** (opt.degrau - 1)) } : {}),
+      };
+    },
+    [claimedToday],
+  );
 
   const selected = ids.includes(picked) ? picked : (ids.find((i) => accounts[i]?.status === "online") ?? ids[0] ?? "");
   const acc = accounts[selected];
-  const st = useMemo(() => passState(acc?.pass, now), [acc?.pass, now]);
+  const st = useMemo(() => passState(effectivePass(selected, acc?.pass, now), now), [effectivePass, selected, acc?.pass, now]);
   const online = acc?.status === "online";
 
   useEffect(() => {
@@ -501,8 +533,12 @@ export function PassView() {
       const r = await passApi.claim(id);
       const nick = accounts[id]?.nick ?? id;
       if (r.confirmed && r.claim) {
+        const curNow = serverNow();
+        const curSt = passState(effectivePass(id, accounts[id]?.pass, curNow), curNow);
+        const hadVip = curSt.vipAtivo || r.claim.premios.some((p) => p.trilha === "vip");
+        setClaimedToday((prev) => ({ ...prev, [id]: { day: dayOf(curNow), degrau: r.claim!.degrau, hadVip } }));
         setReward({ nick, claim: r.claim });
-        setMsg({ ok: true, text: tl(m.resgatou, { nick, n: r.claim.degrau }) });
+        setMsg(null);
         return true;
       }
       setMsg({ ok: false, text: tl(m.naoConfirmou, { nick }) });
@@ -513,36 +549,63 @@ export function PassView() {
     } finally {
       setBusy((b) => ({ ...b, [id]: false }));
     }
-  }, [accounts, tl]);
+  }, [accounts, effectivePass, tl]);
 
   // Contas que têm algo para resgatar agora (online, nível ok e o dia ainda não pego).
   const claimable = ids.filter((id) => {
     const a = accounts[id];
     if (!a || a.status !== "online" || a.level < PASSE_NIVEL_MIN) return false;
-    const s = passState(a.pass, now);
+    const s = passState(effectivePass(id, a.pass, now), now);
     return !s.jaPegouHoje || s.vipPendenteHoje;
   });
 
   const claimAll = async () => {
     setMsg(null);
+    setReward(null);
     const results = await Promise.all(claimable.map((id) => claimOne(id)));
     const n = results.filter(Boolean).length;
-    if (claimable.length > 1) setMsg({ ok: n === claimable.length, text: tl(m.resgatadoEm, { n, total: claimable.length }) });
+    if (claimable.length > 1) {
+      setReward(null);
+      setMsg({ ok: n === claimable.length, text: tl(m.resgatadoEm, { n, total: claimable.length }) });
+    }
   };
 
   if (!ids.length) return <p className="card p-10 text-center text-mute">{tl(m.conectando)}</p>;
   if (!acc) return null;
 
+  const autoOn = selected in autoOverride ? autoOverride[selected] : !!acc.automation?.autoPassClaim;
+  const toggleAuto = async () => {
+    const next = !autoOn;
+    setAutoOverride((prev) => ({ ...prev, [selected]: next }));
+    setBusy((b) => ({ ...b, [`auto:${selected}`]: true }));
+    try {
+      await actions.setAutomation(selected, { autoPassClaim: next });
+      setMsg({
+        ok: true,
+        text: next ? tl(m.autoOn, { nick: acc.nick }) : tl(m.autoOff, { nick: acc.nick }),
+      });
+    } catch (e) {
+      setAutoOverride((prev) => {
+        const copy = { ...prev };
+        delete copy[selected];
+        return copy;
+      });
+      setMsg({ ok: false, text: e instanceof Error ? e.message : tl(m.autoErro) });
+    } finally {
+      setBusy((b) => ({ ...b, [`auto:${selected}`]: false }));
+    }
+  };
+
   return (
     <div className="space-y-3 sm:space-y-4">
-      {/* Conta */}
-      <div>
+      {/* Conta + ação em lote fora do radiogroup */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label={tl(m.contaPasse)}>
           <span className="label mr-1">{tl(m.conta)}</span>
           {ids.map((id) => {
             const a = accounts[id];
             const on = id === selected;
-            const s = passState(a?.pass, now);
+            const s = passState(effectivePass(id, a?.pass, now), now);
             const pending = a && a.status === "online" && a.level >= PASSE_NIVEL_MIN && (!s.jaPegouHoje || s.vipPendenteHoje);
             return (
               <button key={id} type="button" role="radio" aria-checked={on} className="btn" data-active={on} onClick={() => { setPicked(id); setMsg(null); setReward(null); }}>
@@ -552,47 +615,36 @@ export function PassView() {
               </button>
             );
           })}
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            {acc?.automation && (
-              <button
-                type="button"
-                disabled={busy[`auto:${selected}`]}
-                onClick={async () => {
-                  const next = !acc.automation?.autoPassClaim;
-                  setBusy((b) => ({ ...b, [`auto:${selected}`]: true }));
-                  try {
-                    await actions.setAutomation(selected, { autoPassClaim: next });
-                    setMsg({
-                      ok: true,
-                      text: next
-                        ? tl(m.autoOn, { nick: acc.nick })
-                        : tl(m.autoOff, { nick: acc.nick }),
-                    });
-                  } catch (e) {
-                    setMsg({ ok: false, text: e instanceof Error ? e.message : tl(m.autoErro) });
-                  } finally {
-                    setBusy((b) => ({ ...b, [`auto:${selected}`]: false }));
-                  }
-                }}
-                title={tl(m.autoTitle)}
-                className={`btn ${
-                  acc.automation.autoPassClaim
-                    ? "border-transparent bg-success/10 text-success hover:border-transparent hover:bg-success/15"
-                    : "text-mute hover:text-fg"
-                }`}
-              >
-                <span className={`size-2 rounded-full ${acc.automation.autoPassClaim ? "bg-success" : "bg-mute"}`} aria-hidden />
-                {tl(m.autoBtn)}
-              </button>
-            )}
-            {claimable.length > 1 && (
-              <button type="button" className="btn" disabled={Object.values(busy).some(Boolean)} onClick={() => void claimAll()}>
-                {tl(m.resgatarEm, { n: claimable.length })}
-              </button>
-            )}
-          </div>
         </div>
+        {claimable.length > 1 && (
+          <button type="button" className="btn shrink-0" disabled={Object.values(busy).some(Boolean)} onClick={() => void claimAll()}>
+            {tl(m.resgatarEm, { n: claimable.length })}
+          </button>
+        )}
       </div>
+
+      {acc?.automation && (
+        <div className="card flex items-center justify-between gap-3 px-3 py-2.5 sm:px-4">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-fg">{tl(m.autoPara, { nick: acc.nick })}</p>
+            <p className="text-xs text-mute">{tl(m.autoHint)}</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoOn}
+            aria-label={tl(m.autoPara, { nick: acc.nick })}
+            disabled={!!busy[`auto:${selected}`]}
+            onClick={() => void toggleAuto()}
+            className="flex min-h-11 shrink-0 items-center gap-2 pl-2 disabled:opacity-60"
+          >
+            <span className={`text-xs font-bold ${autoOn ? "text-success" : "text-mute"}`}>{autoOn ? tl(m.ligado) : tl(m.desligado)}</span>
+            <span className={`relative h-6 w-11 rounded-full transition-colors motion-reduce:transition-none ${autoOn ? "bg-success/25" : "bg-raised"}`}>
+              <span className={`absolute left-0.5 top-0.5 size-[18px] rounded-full transition-transform motion-reduce:transition-none ${autoOn ? "translate-x-5 bg-success" : "bg-mute"}`} />
+            </span>
+          </button>
+        </div>
+      )}
 
       {msg && (
         <p className={`rounded-lg px-3 py-2 text-sm ${msg.ok ? "bg-success/10 text-success" : "bg-danger/10 text-danger"}`} role="status">
@@ -602,10 +654,10 @@ export function PassView() {
 
       {reward && (
         <Reveal index={0}>
-          <section className="card space-y-2 p-3" aria-label={tl(m.premiosResgatados)}>
-            <p className="flex items-center gap-1.5 text-sm font-semibold">
-              <Check className="size-4 text-success" aria-hidden />
-              {tl(m.premiosDia, { n: reward.claim.degrau, nick: reward.nick })}
+          <section className="card space-y-2 border-success/40 bg-success/[0.06] p-3 sm:p-4" aria-label={tl(m.premiosResgatados)} role="status">
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-success">
+              <Check className="size-4 shrink-0" aria-hidden />
+              {tl(m.resgatou, { nick: reward.nick, n: reward.claim.degrau })}
             </p>
             <div className="flex flex-wrap gap-x-4 gap-y-2">
               {reward.claim.premios.map((p, i) => (
@@ -630,7 +682,7 @@ export function PassView() {
       <PremiumCard st={st} now={now} />
 
       <div className="card p-2.5 sm:p-4">
-        <Trail st={st} />
+        <Trail st={st} accountKey={selected} />
       </div>
     </div>
   );

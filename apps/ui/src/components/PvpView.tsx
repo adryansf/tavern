@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Loader2, Pencil, Play, Shield, Square, Swords, Trophy, Zap } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Seg, Tabs } from "@/components/market/shared";
+import { AbbrTip, Seg, Tabs } from "@/components/market/shared";
 import { PokemonSheet } from "@/components/PokemonSheet";
 import { MonthlyPanel, RewardClock, WeeklyPanel } from "@/components/PvpRewards";
 import { PvpTeamEditor } from "@/components/PvpTeamEditor";
@@ -24,6 +24,7 @@ import {
 } from "@/lib/pvp";
 import { TEAM_MAX } from "@/lib/pvpTeam";
 import { serverNow } from "@/lib/telemetry";
+import { fmtPct } from "@/lib/utils";
 import { locale, msgs, tr, useT, type StrMsg } from "@/lib/i18n";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -143,6 +144,16 @@ const M = msgs({
   secao: { pt: "Seção do PVP", en: "PvP section", es: "Sección del PvP" },
   carregandoPvp: { pt: "Carregando o PVP…", en: "Loading PvP…", es: "Cargando el PvP…" },
   nenhumaConectada: { pt: "Nenhuma conta conectada.", en: "No accounts connected.", es: "Ninguna cuenta conectada." },
+  prTip: {
+    pt: "PR = Pontos de Rank. Sobe com vitórias e define sua faixa e posição na tabela.",
+    en: "PR = Rank Points. Goes up with wins and sets your tier and ranking position.",
+    es: "PR = Puntos de Rango. Sube con victorias y define tu liga y posición en la clasificación.",
+  },
+  prLegend: {
+    pt: "PR = Pontos de Rank (sobe com vitórias e define sua faixa).",
+    en: "PR = Rank Points (goes up with wins and sets your tier).",
+    es: "PR = Puntos de Rango (sube con victorias y define tu liga).",
+  },
 });
 
 /** Relógio de 1 s para as contagens (tempo na fila, espera entre partidas). */
@@ -252,7 +263,7 @@ function StatusLine({ a }: { a: PvpAccount }) {
     return (
       <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-semibold" style={{ color: VIOLET }}>
         <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />
-        <span className="truncate">
+        <span className="leading-snug">
           {t(M.buscando)} <span className="tnum">{clockMs(ms)}</span>
           {a.queue.size > 0 && <span className="font-medium text-mute">{t(M.naFila, { n: pt.format(a.queue.size) })}</span>}
         </span>
@@ -262,7 +273,7 @@ function StatusLine({ a }: { a: PvpAccount }) {
   return (
     <span className={`inline-flex min-w-0 items-center gap-1.5 text-xs font-semibold ${s.tone === "bad" ? "text-danger" : s.tone === "ok" ? "text-success" : "text-mute"}`}>
       <span className="size-2 shrink-0 rounded-full" style={{ background: TONE_COLOR[s.tone] }} aria-hidden />
-      <span className="truncate" title={s.text}>{s.text}</span>
+      <span className="leading-snug">{s.text}</span>
     </span>
   );
 }
@@ -312,7 +323,7 @@ function PerfCell({ a, recent }: { a: PvpAccount; recent: PvpMatch[] }) {
   return (
     <div className="min-w-0 space-y-1">
       <div className="tnum flex flex-wrap items-baseline gap-x-2 text-xs text-mute">
-        <span className="font-display text-sm font-bold text-fg">{rate == null ? "—" : `${rate}%`}</span>
+        <span className="font-display text-sm font-bold text-fg">{rate == null ? "—" : fmtPct(rate, 0)}</span>
         {r && (
           <span>
             <b className="text-success">{pt.format(r.vitorias)}{t(M.v)}</b> <b className="text-danger">{pt.format(r.derrotas)}{t(M.d)}</b>
@@ -372,7 +383,7 @@ function TeamCell({ a, onEdit, onSheet }: { a: PvpAccount; onEdit: () => void; o
 }
 
 /** Colunas da lista de contas em telas largas; cada linha usa subgrid, então "Equipe" e "Fila" se alinham entre as linhas. */
-const LIST_GRID = "xl:grid xl:grid-cols-[minmax(10rem,1.1fr)_minmax(9.5rem,1.1fr)_minmax(7rem,.8fr)_auto_auto] xl:gap-x-4";
+const LIST_GRID = "xl:grid xl:grid-cols-[minmax(13.5rem,1.4fr)_minmax(10rem,1.05fr)_minmax(7.5rem,.85fr)_auto_auto] xl:gap-x-3";
 const ROW_SUB = "xl:col-span-full xl:grid-cols-subgrid";
 
 function AccountRow({ a, onChanged }: { a: PvpAccount; onChanged: () => void }) {
@@ -432,7 +443,7 @@ function AccountRow({ a, onChanged }: { a: PvpAccount; onChanged: () => void }) 
       <div className="col-span-2 flex min-w-0 items-center gap-2 md:col-span-full md:justify-end xl:col-span-1 xl:justify-start">
         <button
           type="button"
-          className="btn min-w-0 flex-1 md:min-w-[8.5rem] md:flex-none"
+          className="btn min-w-0 flex-1 md:min-w-[7.5rem] md:flex-none"
           disabled={busy || (!inQueue && !canQueue)}
           onClick={() => run(() => pvpApi.queue(a.id, inQueue ? "leave" : "enter"))}
           style={inQueue ? undefined : canQueue ? { borderColor: "rgba(182,107,255,.45)", color: VIOLET, background: "rgba(182,107,255,.1)" } : undefined}
@@ -618,6 +629,7 @@ function AccountsPanel({ accounts, refresh }: { accounts: PvpAccount[]; refresh:
           <p className="p-6 text-center text-sm text-mute">{t(M.nenhumaFiltro)}</p>
         )}
       </section>
+      <p className="px-1 text-xs text-mute">{t(M.prLegend)}</p>
     </div>
   );
 }
@@ -630,7 +642,7 @@ function Kpi({ label, children, hint, icon }: { label: string; children: React.R
       <div className="min-w-0">
         <p className="truncate text-xs font-medium text-mute">{label}</p>
         <div className="tnum truncate font-display text-lg font-bold leading-tight">{children}</div>
-        {hint && <p className="tnum truncate text-[11px] text-mute">{hint}</p>}
+        {hint && <p className="tnum break-words text-[11px] leading-snug text-mute">{hint}</p>}
       </div>
     </div>
   );
@@ -654,7 +666,7 @@ function Summary({ accounts, onTab }: { accounts: PvpAccount[]; onTab: (t: PvpTa
     </span>
   );
   return (
-    <section className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 xl:grid-cols-6" aria-label={t(M.resumo)} aria-live="polite">
+    <section className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 2xl:grid-cols-6" aria-label={t(M.resumo)} aria-live="polite">
       <Kpi label={t(M.naFilaKpi)} hint={t(M.emAuto, { a: autoOn, o: online })} icon={iconBox(<Swords className="size-4" aria-hidden />)}>
         {queued}<span className="text-sm font-semibold text-mute">/{n}</span>
       </Kpi>
@@ -737,14 +749,14 @@ function Ladder({ accounts }: { accounts: PvpAccount[] }) {
           </div>
         </header>
         {err && <p className="mb-2 rounded-md bg-danger/10 px-2 py-1 text-xs text-danger" role="alert">{err}</p>}
-        <div className={`max-h-[34rem] overflow-y-auto rounded-lg border border-line transition-opacity ${loading && data ? "opacity-60" : ""}`}>
+        <div className={`rounded-lg border border-line transition-opacity lg:max-h-[34rem] lg:overflow-y-auto ${loading && data ? "opacity-60" : ""}`}>
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-tile text-left text-xs text-mute">
+            <thead className="bg-tile text-left text-xs text-mute lg:sticky lg:top-0">
               <tr>
                 <th className="px-2 py-1.5 font-semibold">#</th>
                 <th className="px-2 py-1.5 font-semibold">{t(M.jogador)}</th>
                 <th className="hidden px-2 py-1.5 font-semibold sm:table-cell">{t(M.faixa)}</th>
-                <th className="px-2 py-1.5 text-right font-semibold">PR</th>
+                <th className="px-2 py-1.5 text-right font-semibold"><AbbrTip label="PR" text={t(M.prTip)} /></th>
                 <th className="hidden px-2 py-1.5 text-right font-semibold sm:table-cell">{t(M.vd)}</th>
               </tr>
             </thead>
@@ -754,9 +766,11 @@ function Ladder({ accounts }: { accounts: PvpAccount[] }) {
                 return (
                   <tr key={r.pos} className={`border-t border-line ${me ? "bg-[#b66bff]/10" : ""}`}>
                     <td className="tnum px-2 py-1 text-mute">{r.pos}</td>
-                    <td className="max-w-0 truncate px-2 py-1 font-semibold sm:max-w-none" style={me ? { color: VIOLET } : undefined}>
-                      {r.nick}
-                      {me && <span className="ml-1.5 rounded-full bg-[#b66bff]/15 px-1.5 py-0.5 text-[10px] font-medium">{t(M.voce)}</span>}
+                    <td className="px-2 py-1 font-semibold" style={me ? { color: VIOLET } : undefined}>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate">{r.nick}</span>
+                        {me && <span className="shrink-0 rounded-full bg-[#b66bff]/15 px-1.5 py-0.5 text-[10px] font-medium">{t(M.voce)}</span>}
+                      </span>
                     </td>
                     <td className="hidden px-2 py-1 sm:table-cell" style={{ color: TIER_COLOR[r.tier] }}>{tierName(r.tier)} {r.division}</td>
                     <td className="tnum px-2 py-1 text-right font-semibold text-fg">{pt.format(r.points)}</td>
@@ -770,6 +784,7 @@ function Ladder({ accounts }: { accounts: PvpAccount[] }) {
             </tbody>
           </table>
         </div>
+        <p className="mt-2 text-xs text-mute">{t(M.prLegend)}</p>
       </section>
 
       <aside className="card order-first h-fit p-3 sm:p-4 lg:order-none" aria-label={t(M.suasNaTabela)}>
@@ -787,6 +802,7 @@ function Ladder({ accounts }: { accounts: PvpAccount[] }) {
                     type="button"
                     disabled={!target}
                     onClick={() => target && setPage(target)}
+                    aria-pressed={target === page}
                     data-on={target === page}
                     className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-tile disabled:cursor-default disabled:hover:bg-transparent data-[on=true]:bg-tile"
                   >
