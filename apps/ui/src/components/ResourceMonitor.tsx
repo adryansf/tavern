@@ -1,6 +1,8 @@
 import { Activity, Cpu, MemoryStick, X } from "lucide-react";
 import { useHideDeckViews } from "@/lib/deckOverlay";
+import { useEscape } from "@/lib/escape";
 import { useResourceSnapshot } from "@/lib/resources";
+import { fmtDec, fmtInt } from "@/lib/utils";
 import { msgs, useT } from "@/lib/i18n";
 
 const m = msgs({
@@ -31,8 +33,8 @@ const m = msgs({
   coletando: { pt: "Coletando métricas do aplicativo…", en: "Collecting app metrics…", es: "Recopilando métricas de la aplicación…" },
 });
 
-const cpuLabel = (value: number) => `${value.toFixed(value < 10 ? 1 : 0)}%`;
-const memoryLabel = (value: number) => value >= 1024 ? `${(value / 1024).toFixed(1)} GB` : `${Math.round(value)} MB`;
+const cpuLabel = (value: number) => `${fmtDec(value, value < 10 ? 1 : 0)}%`;
+const memoryLabel = (value: number) => (value >= 1024 ? `${fmtDec(value / 1024, 1)} GB` : `${fmtInt(value)} MB`);
 
 function Metric({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
@@ -46,6 +48,7 @@ function Metric({ icon, label, value }: { icon: React.ReactNode; label: string; 
 export function ResourceMonitor({ onClose, gameId = "pokeidle" }: { onClose: () => void; gameId?: string }) {
   const t = useT();
   useHideDeckViews(true);
+  useEscape(onClose);
   const snapshot = useResourceSnapshot();
   // Jogos adicionados pelo endereço são medidos direto pelo processo de cada conta (página).
   const measured = gameId !== "pokeidle";
@@ -88,7 +91,7 @@ export function ResourceMonitor({ onClose, gameId = "pokeidle" }: { onClose: () 
                       <div className="text-[11px] text-mute">{measured ? t(m.contaNavegador) : <>{account.mode === "browser" ? t(m.navegador) : t(m.direta)} · {t(m.parcela)}</>}</div>
                     </div>
                     <div className="text-right"><div className="text-[10px] text-mute">CPU</div><div className="tnum text-sm font-semibold text-fg">{cpuLabel(account.cpuPercent)}</div></div>
-                    <div className="text-right"><div className="text-[10px] text-mute">RAM</div><div className="tnum text-sm font-semibold text-fg">{memoryLabel(account.memoryMb)}</div></div>
+                    <div className="text-right"><div className="text-[10px] text-mute">{t(m.memoria)}</div><div className="tnum text-sm font-semibold text-fg">{memoryLabel(account.memoryMb)}</div></div>
                   </article>
                 )) : (
                   <p className="rounded-well bg-tile px-3 py-3 text-sm text-mute">{t(m.aguardando)}</p>

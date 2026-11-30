@@ -5,7 +5,7 @@ describe("lista de fusos", () => {
   it("mostra cidade, nome do fuso e diferença para UTC, em ordem de diferença", () => {
     const zones = buildZones("pt-BR");
     const sp = zones.find((z) => z.id === "America/Sao_Paulo")!;
-    expect(sp.label).toMatch(/^Sao Paulo · Horário .*Brasília \(UTC−03:00\)$/);
+    expect(sp.label).toMatch(/^São Paulo · Horário .*Brasília \(UTC−03:00\)$/);
     expect(zones.find((z) => z.id === "UTC")).toBeTruthy();
     const offsets = zones.map((z) => z.offsetMin);
     expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
@@ -18,6 +18,8 @@ describe("lista de fusos", () => {
     expect(find("sao paulo")).toContain("America/Sao_Paulo");
     expect(find("brasilia")).toContain("America/Sao_Paulo");
     expect(find("lisbon")).toContain("Europe/Lisbon");
+    expect(find("lisboa")).toContain("Europe/Lisbon");
+    expect(find("toquio")).toContain("Asia/Tokyo");
   });
 
   it("formata a diferença com sinal e minutos", () => {

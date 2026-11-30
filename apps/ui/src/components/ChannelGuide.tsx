@@ -7,11 +7,11 @@ import { msgs, useT, type Msg } from "@/lib/i18n";
  * Passo a passo para ligar o Discord (Central de notificações → Canais). O Telegram tem um assistente próprio (TelegramWizard).
  * Começa aberto enquanto o canal não está configurado; depois fica atrás de "Como configurar?".
  */
-type Step = { title: Msg; detail?: Msg };
+type Step = { title: Msg; detail?: Msg<{ configured: boolean }> };
 
 const K = ({ children }: { children: React.ReactNode }) => <b className="font-semibold text-fg">{children}</b>;
 const Code = ({ children }: { children: React.ReactNode }) => (
-  <code className="rounded bg-raised px-1 py-0.5 font-mono text-[11px] text-fg">{children}</code>
+  <code className="break-all rounded bg-raised px-1 py-0.5 font-mono text-[11px] text-fg">{children}</code>
 );
 
 const m = msgs({
@@ -90,29 +90,26 @@ const DISCORD: Step[] = [
   {
     title: { pt: <>Cole aqui e salve</>, en: <>Paste it here and save</>, es: <>Pégala aquí y guarda</> },
     detail: {
-      pt: (
+      pt: ({ configured }) => (
         <>
-          Clique em <K>Configurar Discord</K>, cole a URL e <K>Salvar</K>. Depois use <K>Enviar teste</K>: a mensagem deve
-          aparecer no canal.
+          Clique em <K>{configured ? "Trocar webhook" : "Configurar Discord"}</K>, cole a URL e clique em <K>Salvar</K>. Enviamos uma mensagem de teste automaticamente para confirmar.
         </>
       ),
-      en: (
+      en: ({ configured }) => (
         <>
-          Click <K>Set up Discord</K>, paste the URL and <K>Save</K>. Then use <K>Send test</K>: the message should show up
-          in the channel.
+          Click <K>{configured ? "Change webhook" : "Set up Discord"}</K>, paste the URL and click <K>Save</K>. We send a test message automatically to confirm.
         </>
       ),
-      es: (
+      es: ({ configured }) => (
         <>
-          Haz clic en <K>Configurar Discord</K>, pega la URL y <K>Guardar</K>. Luego usa <K>Enviar prueba</K>: el mensaje
-          debería aparecer en el canal.
+          Haz clic en <K>{configured ? "Cambiar webhook" : "Configurar Discord"}</K>, pega la URL y haz clic en <K>Guardar</K>. Enviamos un mensaje de prueba automáticamente para confirmar.
         </>
       ),
     },
   },
 ];
 
-export function ChannelGuide({ defaultOpen }: { defaultOpen: boolean }) {
+export function ChannelGuide({ defaultOpen, configured = false }: { defaultOpen: boolean; configured?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(defaultOpen);
   const steps = DISCORD;
@@ -145,7 +142,7 @@ export function ChannelGuide({ defaultOpen }: { defaultOpen: boolean }) {
                   </span>
                   <div className="min-w-0 text-xs leading-relaxed">
                     <p className="font-semibold text-fg">{t(s.title)}</p>
-                    {s.detail && <p className="text-mute">{t(s.detail)}</p>}
+                    {s.detail && <p className="text-mute">{t(s.detail, { configured })}</p>}
                   </div>
                 </li>
               ))}

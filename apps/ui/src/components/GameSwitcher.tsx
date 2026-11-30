@@ -69,30 +69,48 @@ export function GameList({ onPick }: { onPick?: () => void }) {
   const t = useT();
   const games = useGames();
   const cur = useCurrentGame();
+  const listRef = useRef<HTMLUListElement>(null);
+
+  const onOptionKeyDown = (e: React.KeyboardEvent<HTMLLIElement>, gameId: string) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      setCurrentGame(gameId);
+      onPick?.();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const opts = [...(listRef.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+    const i = opts.indexOf(e.currentTarget);
+    if (i >= 0 && opts.length > 0) {
+      opts[(i + (e.key === "ArrowDown" ? 1 : -1) + opts.length) % opts.length]?.focus();
+    }
+  };
+
   return (
     <div>
-      <ul role="listbox" aria-label={t(m.jogos)} className="flex flex-col gap-0.5">
+      <ul ref={listRef} role="listbox" aria-label={t(m.jogos)} className="flex flex-col gap-0.5">
         {games.map((g) => {
           const on = g.id === cur.id;
           return (
-            <li key={g.id}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={on}
-                onClick={() => {
-                  setCurrentGame(g.id);
-                  onPick?.();
-                }}
-                className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors ${on ? "bg-raised" : "hover:bg-tile"}`}
-              >
-                <GameMark game={g} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-fg">{g.name}</span>
-                  {g.site && <span className="block truncate text-xs text-mute">{siteHost(g.site)}</span>}
-                </span>
-                {on && <Check className="size-4 shrink-0 text-brand" aria-hidden />}
-              </button>
+            <li
+              key={g.id}
+              role="option"
+              aria-selected={on}
+              tabIndex={0}
+              onClick={() => {
+                setCurrentGame(g.id);
+                onPick?.();
+              }}
+              onKeyDown={(e) => onOptionKeyDown(e, g.id)}
+              className={`flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors ${on ? "bg-raised" : "hover:bg-tile"}`}
+            >
+              <GameMark game={g} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold text-fg">{g.name}</span>
+                {g.site && <span className="block truncate text-xs text-mute">{siteHost(g.site)}</span>}
+              </span>
+              {on && <Check className="size-4 shrink-0 text-brand" aria-hidden />}
             </li>
           );
         })}

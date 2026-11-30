@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Check, ExternalLink, Loader2, MessageCircle, RefreshCw, Send, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Notice } from "@/components/SettingsView";
 import { admin, type GlobalSettings, type TelegramBot, type TelegramChat } from "@/lib/admin";
 import { msgs, tr, useT, type StrMsg } from "@/lib/i18n";
 
@@ -115,12 +116,12 @@ function Stepper({ step }: { step: Step }) {
   const t = useT();
   const cur = step === "done" ? STEPS.length : STEPS.findIndex((s) => s.id === step);
   return (
-    <ol className="flex items-center gap-1.5" aria-label={t(m.etapas)}>
-      {STEPS.map((s, i) => {
+    <ol className="flex items-center gap-1" aria-label={t(m.etapas)}>
+      {STEPS.flatMap((s, i) => {
         const done = i < cur;
         const on = i === cur;
-        return (
-          <li key={s.id} className={`flex items-center gap-1.5 ${i < STEPS.length - 1 ? "min-w-0 flex-1" : "shrink-0"}`} aria-current={on ? "step" : undefined}>
+        const item = (
+          <li key={s.id} className="flex shrink-0 items-center gap-1" aria-current={on ? "step" : undefined}>
             <span
               className={`tnum flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold transition-colors ${
                 done ? "bg-success text-void" : on ? "bg-brand text-void" : "bg-tile text-mute"
@@ -128,10 +129,14 @@ function Stepper({ step }: { step: Step }) {
             >
               {done ? <Check className="size-3" aria-hidden /> : i + 1}
             </span>
-            <span className={`shrink-0 text-xs font-semibold ${on ? "text-fg" : "text-mute"}`}>{t(s.label)}</span>
-            {i < STEPS.length - 1 && <span className={`h-px min-w-1 flex-1 ${done ? "bg-success/60" : "bg-line"}`} aria-hidden />}
+            <span className={`text-xs font-semibold ${on ? "text-fg" : "text-mute"}`}>{t(s.label)}</span>
           </li>
         );
+        if (i >= STEPS.length - 1) return [item];
+        return [
+          item,
+          <li key={`${s.id}-line`} aria-hidden="true" className={`h-px min-w-2 flex-1 ${done ? "bg-success/60" : "bg-line"}`} />,
+        ];
       })}
     </ol>
   );
@@ -389,14 +394,12 @@ export function TelegramWizard({
           )}
 
           {step === "done" && (
-            <div className="space-y-1.5 rounded-lg bg-success/10 px-3 py-2.5 text-sm text-success" role="status">
-              <p className="flex items-center gap-1.5 font-semibold">
-                <Check className="size-4" aria-hidden />
-                {t(m.configurado)}
-              </p>
-              <p className="text-xs">
-                {testWarn ? t(m.testeFalhou, { e: testWarn }) : t(m.testeOk)}
-              </p>
+            <div className="space-y-2" role="status">
+              <Notice tone="ok">
+                <p className="font-semibold">{t(m.configurado)}</p>
+                {!testWarn && <p className="mt-0.5 text-xs">{t(m.testeOk)}</p>}
+              </Notice>
+              {testWarn && <Notice tone="warn">{t(m.testeFalhou, { e: testWarn })}</Notice>}
             </div>
           )}
         </motion.div>

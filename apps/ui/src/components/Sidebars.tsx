@@ -1,4 +1,4 @@
-import { MessagesSquare, PictureInPicture2 } from "lucide-react";
+import { MessagesSquare, PictureInPicture2, X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { ChatPanel } from "@/components/ChatPanel";
@@ -104,22 +104,36 @@ export function ChatToggle() {
 const popLabel = () => (popoutKind() === "floating" ? tr(m.popFlutuante) : tr(m.popJanela));
 
 /** No lugar do chat enquanto ele está numa janela própria. */
-function PoppedNotice() {
+function PoppedNotice({ onClose }: { onClose: () => void }) {
   const t = useT();
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 p-5 text-center">
-      <PictureInPicture2 className="size-8 text-mute" aria-hidden />
-      <p className="text-sm text-mute">{t(m.aParte)}</p>
-      <button type="button" className="btn" onClick={closeChatWindow}>
-        {t(m.trazer)}
-      </button>
+    <div className="flex h-full flex-col">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line pl-4 pr-2 sm:h-16">
+        <h2 className="min-w-0 truncate text-base font-bold sm:text-lg">{t(m.chat)}</h2>
+        <button
+          type="button"
+          onClick={onClose}
+          className="grid size-9 place-items-center rounded-full text-mute transition-colors hover:bg-raised hover:text-fg"
+          aria-label={t(m.fechar)}
+          title={t(m.fechar)}
+        >
+          <X className="size-4" aria-hidden />
+        </button>
+      </header>
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-5 text-center">
+        <PictureInPicture2 className="size-8 text-mute" aria-hidden />
+        <p className="text-sm text-mute">{t(m.aParte)}</p>
+        <button type="button" className="btn" onClick={closeChatWindow}>
+          {t(m.trazer)}
+        </button>
+      </div>
     </div>
   );
 }
 
 /**
  * Chat lateral, sempre pela borda direita. Largo: coluna fixa que empurra o conteúdo (variável --chat-w).
- * Médio: gaveta por cima do conteúdo, que fecha ao tocar fora. Só `transform` anima.
+ * Médio: gaveta por cima do conteúdo, abaixo da barra superior para não cobrir as ações do cabeçalho. Só `transform` anima.
  */
 export function ChatDock({ mode }: { mode: Exclude<DockMode, "mobile"> }) {
   const t = useT();
@@ -154,15 +168,16 @@ export function ChatDock({ mode }: { mode: Exclude<DockMode, "mobile"> }) {
       role="dialog"
       aria-label={t(m.chatJogo)}
       aria-hidden={!open}
-      className={`fixed right-0 top-0 z-40 hidden h-dvh flex-col overflow-hidden border-l border-line bg-surface sm:flex ${wide ? "" : "shadow-[-24px_0_64px_-24px_rgb(0_0_0/0.7)]"}`}
+      className={`fixed bottom-0 right-0 z-40 hidden flex-col overflow-hidden border-l border-line bg-surface sm:flex ${wide ? "" : "shadow-[-16px_12px_24px_-12px_rgb(0_0_0/0.6)]"}`}
       style={{
+        top: wide ? 0 : "var(--header-h, 4rem)",
         width: panelW,
         transform: open ? "translateX(0)" : "translateX(100%)",
         visibility: open ? "visible" : "hidden",
         transition: `transform 360ms ${EASE}, visibility 0s ${open ? "0s" : "360ms"}`,
       }}
     >
-      {popped ? <PoppedNotice /> : <ChatPanel active={open} onClose={() => setDockOpen(false)} onPopout={() => void openChatWindow()} popoutLabel={popLabel()} />}
+      {popped ? <PoppedNotice onClose={() => setDockOpen(false)} /> : <ChatPanel active={open} onClose={() => setDockOpen(false)} onPopout={() => void openChatWindow()} popoutLabel={popLabel()} />}
     </div>
   );
 }

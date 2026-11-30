@@ -25,6 +25,7 @@ import { ChatDock, ChatPopoutHost, ChatToggle, ChatView, useDockMode } from "@/c
 import { BrandMark, BrandWordmark, ConfirmDialog } from "@/components/ui";
 import { AddGameHost, GameList, GameMark, GameSwitcher } from "@/components/GameSwitcher";
 import { useHideDeckViews } from "@/lib/deckOverlay";
+import { useEscape } from "@/lib/escape";
 import { setDeckLayout } from "@/lib/deckState";
 import { closeOnboarding, isOnboardingDone, openOnboarding, useOnboardingState } from "@/lib/onboarding";
 import { useCurrentGame } from "@/lib/games";
@@ -61,6 +62,11 @@ const m = msgs({
   },
   emMassa: { pt: "Em massa", en: "Bulk actions", es: "Acciones en masa" },
   notificacoes: { pt: "Notificações", en: "Notifications", es: "Notificaciones" },
+  notificacoesNaoLidas: {
+    pt: (v: { n: number }) => (v.n === 1 ? "Notificações (1 não lida)" : `Notificações (${v.n} não lidas)`),
+    en: (v: { n: number }) => (v.n === 1 ? "Notifications (1 unread)" : `Notifications (${v.n} unread)`),
+    es: (v: { n: number }) => (v.n === 1 ? "Notificaciones (1 sin leer)" : `Notificaciones (${v.n} sin leer)`),
+  },
   notificacoesTitle: { pt: "Alertas e envio para Discord / Telegram", en: "Alerts and sending to Discord / Telegram", es: "Alertas y envío a Discord / Telegram" },
   zerar: { pt: "Zerar sessão", en: "Reset session", es: "Reiniciar sesión" },
   zerarTitle: {
@@ -75,7 +81,6 @@ const m = msgs({
   recolher: { pt: "Recolher menu", en: "Collapse menu", es: "Contraer menú" },
   contasConectadas: { pt: "contas conectadas", en: "accounts connected", es: "cuentas conectadas" },
   maisAcoes: { pt: "Mais ações", en: "More actions", es: "Más acciones" },
-  configSistema: { pt: "Configurações do sistema", en: "System settings", es: "Configuración del sistema" },
   ate4: { pt: "Até 4 contas lado a lado", en: "Up to 4 accounts side by side", es: "Hasta 4 cuentas lado a lado" },
   zerarConfirm: { pt: "Zerar a sessão das contas?", en: "Reset the accounts' session?", es: "¿Reiniciar la sesión de las cuentas?" },
   zerando: { pt: "Zerando…", en: "Resetting…", es: "Reiniciando…" },
@@ -134,7 +139,7 @@ const TITLES: Record<Tab, StrMsg> = {
   navegador: { pt: "Navegador", en: "Browser", es: "Navegador" },
   inventario: { pt: "Inventários", en: "Inventories", es: "Inventarios" },
   colecao: { pt: "Coleção", en: "Collection", es: "Colección" },
-  capturas: { pt: "Histórico de Capturas", en: "Catch history", es: "Historial de capturas" },
+  capturas: { pt: "Capturas", en: "Catches", es: "Capturas" },
   mapa: { pt: "Mapa", en: "Map", es: "Mapa" },
   mercado: { pt: "Mercado", en: "Market", es: "Mercado" },
   passe: { pt: "Passe de Batalha", en: "Battle Pass", es: "Pase de Batalla" },
@@ -317,7 +322,7 @@ export default function App() {
     if (LAST_TABS.includes(tab)) writePref("app.aba", tab);
   }, [tab]);
   const [mode, setMode] = usePref<CardMode>("contas.modo", ["resumo", "sessao"], "resumo");
-  const [notifyOpen, setNotifyOpen] = useState(false);
+  const [notifyTab, setNotifyTab] = useState<"alerts" | "channels" | null>(null);
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [unreadAlerts, setUnreadAlerts] = useState(0);
 
@@ -475,9 +480,28 @@ export default function App() {
     [],
   );
 
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const sync = () => {
+      document.documentElement.style.setProperty("--header-h", `${Math.round(el.getBoundingClientRect().height)}px`);
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      document.documentElement.style.removeProperty("--header-h");
+    };
+  }, []);
+
   const [moreOpen, setMoreOpen] = useState(false);
   useHideDeckViews(moreOpen);
+  useEscape(() => setMoreOpen(false), moreOpen);
   const onboarding = useOnboardingState();
+  const [privacyReady, setPrivacyReady] = useState(() => !window.tavern?.privacy);
+  const onboardingAutoOpened = useRef(false);
   const navCollapsed = useNavCollapsed();
   const game = useCurrentGame();
   // Jogos adicionados pelo endereço: uma tela só (o painel de contas), sem as seções do PokéIdle.
@@ -499,9 +523,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!privacyReady || onboardingAutoOpened.current) return;
+    onboardingAutoOpened.current = true;
     if (!isOnboardingDone() && !browserOnly) openOnboarding(0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [privacyReady, browserOnly]);
 
   useEffect(() => {
     if (tab !== "navegador") {
@@ -525,10 +550,20 @@ export default function App() {
           <Layers className="size-4" aria-hidden />
           <span>{t(m.emMassa)}</span>
         </button>
-        <button type="button" aria-label={t(m.notificacoes)} className="btn relative" onClick={() => setNotifyOpen(true)} title={t(m.notificacoesTitle)}>
+        <button
+          type="button"
+          aria-label={unreadAlerts > 0 ? t(m.notificacoesNaoLidas, { n: unreadAlerts }) : t(m.notificacoes)}
+          className="btn relative"
+          onClick={() => setNotifyTab("alerts")}
+          title={t(m.notificacoesTitle)}
+        >
           <Bell className="size-4" aria-hidden />
           <span className="hidden md:inline">{t(m.notificacoes)}</span>
-          {unreadAlerts > 0 && <span className="tnum -mr-1 rounded-full bg-danger px-1.5 py-0.5 text-[10px] font-black leading-none text-void">{unreadAlerts > 99 ? "99+" : unreadAlerts}</span>}
+          {unreadAlerts > 0 && (
+            <span className="tnum -mr-1 rounded-full bg-danger px-1.5 py-0.5 text-[10px] font-black leading-none text-void" aria-hidden>
+              {unreadAlerts > 99 ? "99+" : unreadAlerts}
+            </span>
+          )}
         </button>
         <button type="button" aria-label={t(m.zerar)} className="btn hidden md:inline-flex" onClick={() => setResetOpen(true)} title={t(m.zerarTitle)}>
           <RotateCcw className="size-4" aria-hidden />
@@ -590,7 +625,10 @@ export default function App() {
         </LayoutGroup>
         <div className="flex flex-col gap-2 border-t border-line px-4 py-3 rail:items-center rail:px-2">
           <UpdateBanner />
-          <ConnectionIndicator />
+          <ConnectionIndicator
+            count={browserOnly ? undefined : `${online}/${ids.length}`}
+            countLabel={browserOnly ? undefined : `${online}/${ids.length} ${t(m.contasConectadas)}`}
+          />
           {!browserOnly && <p className="text-xs text-mute rail:hidden">
             <span className="tnum font-semibold text-fg">
               {online}/{ids.length}
@@ -602,7 +640,7 @@ export default function App() {
 
       <div className="min-h-screen pb-24 transition-[padding] duration-300 sm:pb-0 sm:pl-16 lg:pl-[var(--sidebar-w)]" style={{ paddingRight: "var(--chat-w, 0px)" }}>
         {/* Barra superior: título da seção à esquerda, ações da seção e o chat à direita. */}
-        <header className="sticky top-0 z-20 border-b border-line bg-void/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+        <header ref={headerRef} className="sticky top-0 z-20 border-b border-line bg-void/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
           <div className={`frame-w mx-auto flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 sm:min-h-16 sm:px-6 ${fullBleed ? "max-w-none" : ""}`}>
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               {tab === "ajustes" || showBrowserGame ? (
@@ -614,17 +652,17 @@ export default function App() {
                 <h1 className="truncate text-xl font-bold leading-tight sm:text-2xl">
                   {showBrowserGame ? game.name : tab === "ajustes" ? `${t(TITLES[tab])} · ${game.name}` : t(TITLES[tab])}
                 </h1>
-                <p className="text-xs text-mute sm:hidden">
-                  {tab === "config" ? (
-                    t(m.configSistema)
-                  ) : showBrowserGame ? (
-                    t(m.ate4)
-                  ) : (
-                    <>
-                      {game.name} · <span className="tnum">{online}/{ids.length}</span> {t(m.contasConectadas)}
-                    </>
-                  )}
-                </p>
+                {tab !== "config" && (
+                  <p className="text-xs text-mute sm:hidden">
+                    {showBrowserGame ? (
+                      t(m.ate4)
+                    ) : (
+                      <>
+                        {game.name} · <span className="tnum">{online}/{ids.length}</span> {t(m.contasConectadas)}
+                      </>
+                    )}
+                  </p>
+                )}
               </div>
             </div>
             <div className="sm:hidden">
@@ -644,10 +682,12 @@ export default function App() {
           {resourcesOpen && <ResourceMonitor onClose={() => setResourcesOpen(false)} />}
         </AnimatePresence>
         <AnimatePresence>
-          {notifyOpen && (
+          {notifyTab && (
             <NotificationsModal
+              key={notifyTab}
+              initialTab={notifyTab}
               onClose={() => {
-                setNotifyOpen(false);
+                setNotifyTab(null);
                 refreshAlerts();
               }}
               onChanged={refreshAlerts}
@@ -660,7 +700,7 @@ export default function App() {
             <SetupGuideModal
               onClose={() => closeOnboarding(true)}
               onGoTab={(t) => go(t)}
-              onOpenNotifications={() => setNotifyOpen(true)}
+              onOpenNotifications={() => setNotifyTab("channels")}
             />
           )}
         </AnimatePresence>
@@ -722,6 +762,7 @@ export default function App() {
       <ChatPopoutHost />
       <AddGameHost />
       <PrivacyPrompt
+        onResolved={() => setPrivacyReady(true)}
         onOpenSettings={() => {
           go("config");
           window.setTimeout(() => document.getElementById("cfg-privacidade")?.scrollIntoView({ block: "start" }), 50);
@@ -742,6 +783,9 @@ export default function App() {
               onClick={(e) => e.stopPropagation()}
             >
               <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong" aria-hidden />
+              <div className="mb-3 empty:hidden">
+                <UpdateBanner variant="full" />
+              </div>
               <div className="mb-3 rounded-xl bg-tile p-1.5">
                 <GameList onPick={() => setMoreOpen(false)} />
               </div>
@@ -759,7 +803,20 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              <div className="mt-3 border-t border-line pt-3">
+              <div className="mt-3 space-y-2 border-t border-line pt-3">
+                {!browserOnly && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      openOnboarding(0);
+                    }}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-tile px-3 py-2.5 text-sm font-semibold text-fg"
+                  >
+                    <BookOpen className="size-4" aria-hidden />
+                    {t(m.passoAPasso)}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => goMobile("config")}
@@ -767,7 +824,7 @@ export default function App() {
                   className={`flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold ${tab === "config" ? "bg-raised text-brand" : "bg-tile text-fg"}`}
                 >
                   <Settings className="size-4" aria-hidden />
-                  {t(m.configSistema)}
+                  {t(tabDef("config").label)}
                 </button>
               </div>
             </motion.nav>
@@ -784,10 +841,14 @@ export default function App() {
           type="button"
           onClick={() => setMoreOpen((v) => !v)}
           aria-expanded={moreOpen}
+          aria-label={inMore ? `${t(m.mais)} (${t(tabDef(tab).label)})` : t(m.mais)}
           className={`flex flex-col items-center gap-1 pb-1.5 pt-2 text-[11px] font-semibold ${moreOpen || inMore ? "text-brand" : "text-mute"}`}
         >
-          <Menu className="size-5" aria-hidden />
-          <span>{inMore && !moreOpen ? t(tabDef(tab).label) : t(m.mais)}</span>
+          <span className="relative">
+            <Menu className="size-5" aria-hidden />
+            {inMore && <span className="absolute -right-1 -top-0.5 size-2 rounded-full bg-brand" aria-hidden />}
+          </span>
+          <span>{t(m.mais)}</span>
         </button>
       </nav>
     </MotionConfig>
