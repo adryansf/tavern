@@ -1,22 +1,23 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ArchiveRestore, BookLock, FileText, LayoutGrid, List, Search, Store, Trash2, UserPlus } from "lucide-react";
+import { ArchiveRestore, BookLock, FileText, LayoutGrid, List, Search, Store, Swords, Trash2, UserPlus, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { TypeChip } from "@/components/HuntRow";
 import { OverflowMenu, type MenuItem } from "@/components/OverflowMenu";
-import { PokemonSelos } from "@/components/PokemonSelos";
+import { PokemonSelos, SelosLegendButton } from "@/components/PokemonSelos";
 import { SellDialog, sellBlocker, type SellTarget } from "@/components/SellDialog";
 import { PokemonSprite, ShinyMark } from "@/components/Sprites";
 import { teamSlots } from "@/components/TeamManager";
 import { Coin, ConfirmDialog } from "@/components/ui";
 import { actions } from "@/lib/actions";
 import { sellDepot, usePokemons } from "@/lib/api";
+import { msgs, useT, type StrMsg } from "@/lib/i18n";
 import { usePref, usePrefBool } from "@/lib/prefs";
 import { accountNumber, sheetTrigger, useSheet } from "@/lib/sheet";
-import { useAccountsMap } from "@/lib/telemetry";
+import { useAccountIds, useAccountsMap } from "@/lib/telemetry";
+import { TYPE_NAME } from "@/lib/typeChart";
 import type { PokemonRow, SellDepotResult } from "@/lib/types";
 import { fmtInt, fmtShort } from "@/lib/utils";
 import type { Valuation } from "@/lib/valuation";
-import { msgs, useT, type StrMsg } from "@/lib/i18n";
 
 const m = msgs({
   gemTitle: {
@@ -25,7 +26,6 @@ const m = msgs({
     es: "Valor estimado en Gemas (mediana de las ventas recientes de la especie)",
   },
   ativo: { pt: "Ativo", en: "Active", es: "Activo" },
-  todasContas: { pt: "todas as {n} contas", en: "all {n} accounts", es: "las {n} cuentas" },
   falhaDepot: { pt: "Falha ao vender o Depot.", en: "Failed to sell the Depot.", es: "Error al vender el Depot." },
   falhaEnviar: { pt: "Falha ao enviar.", en: "Failed to send.", es: "Error al enviar." },
   verFicha: { pt: "Ver ficha", en: "View details", es: "Ver ficha" },
@@ -36,6 +36,8 @@ const m = msgs({
     en: "Use Manage team on the account to swap",
     es: "Usa Gestionar equipo en la cuenta para cambiar",
   },
+  contaOffline: { pt: "Conta offline — conecte para agir", en: "Account offline — connect to act", es: "Cuenta offline — conéctala para actuar" },
+  acaoEmAndamento: { pt: "Aguarde a ação atual terminar", en: "Wait for the current action to finish", es: "Espera a que termine la acción actual" },
   entrouEquipe: { pt: "{nome} entrou na equipe.", en: "{nome} joined the team.", es: "{nome} entró al equipo." },
   moverColecao: { pt: "Mover para a Coleção", en: "Move to Collection", es: "Mover a la Colección" },
   foiColecao: { pt: "{nome} foi para a Coleção.", en: "{nome} moved to the Collection.", es: "{nome} pasó a la Colección." },
@@ -46,10 +48,20 @@ const m = msgs({
   ondeEsta: { pt: "Onde está", en: "Location", es: "Dónde está" },
   todos: { pt: "Todos", en: "All", es: "Todos" },
   nomeOuTipo: { pt: "Nome ou tipo", en: "Name or type", es: "Nombre o tipo" },
+  buscarPokemon: { pt: "Buscar Pokémon por nome ou tipo", en: "Search Pokémon by name or type", es: "Buscar Pokémon por nombre o tipo" },
   ordenar: { pt: "Ordenar", en: "Sort", es: "Ordenar" },
   grade: { pt: "Grade", en: "Grid", es: "Cuadrícula" },
   lista: { pt: "Lista", en: "List", es: "Lista" },
   venderDepot: { pt: "Vender Depot", en: "Sell Depot", es: "Vender Depot" },
+  venderNDepot: { pt: "Vender {n} do Depot", en: "Sell {n} from Depot", es: "Vender {n} del Depot" },
+  contaOfflineMotivo: { pt: "{nick} está offline", en: "{nick} is offline", es: "{nick} está offline" },
+  nenhumaOnlineMotivo: { pt: "Nenhuma conta online", en: "No accounts online", es: "Ninguna cuenta online" },
+  nenhumVendavelCurto: { pt: "Nenhum Pokémon vendável no Depot", en: "No sellable Pokémon in Depot", es: "Ningún Pokémon vendible en el Depot" },
+  soOnlineAviso: {
+    pt: "Só contas online ({on}/{tot}) · ignorando offline: {off}",
+    en: "Online accounts only ({on}/{tot}) · skipping offline: {off}",
+    es: "Solo cuentas online ({on}/{tot}) · omitiendo offline: {off}",
+  },
   nenhumVendavel: {
     pt: "Nenhum Pokémon vendável no Depot dessa seleção.",
     en: "No sellable Pokémon in the Depot for this selection.",
@@ -58,20 +70,21 @@ const m = msgs({
   depotVendido: {
     pt: (v: { n: string; g: string }) => <>Depot vendido: {v.n} Pokémon por{" "}<span className="tnum text-coin">{v.g}</span> Gold.</>,
     en: (v: { n: string; g: string }) => <>Depot sold: {v.n} Pokémon for{" "}<span className="tnum text-coin">{v.g}</span> Gold.</>,
-    es: (v: { n: string; g: string }) => <>Depot vendido: {v.n} Pokémon por{" "}<span className="tnum text-coin">{v.g}</span> de oro.</>,
+    es: (v: { n: string; g: string }) => <>Depot vendido: {v.n} Pokémon por{" "}<span className="tnum text-coin">{v.g}</span> Oro.</>,
   },
-  vendidos: { pt: "{n} vendidos · {g} Gold", en: "{n} sold · {g} Gold", es: "{n} vendidos · {g} de oro" },
+  vendidos: { pt: "{n} vendidos · {g} Gold", en: "{n} sold · {g} Gold", es: "{n} vendidos · {g} Oro" },
   fechar: { pt: "Fechar", en: "Close", es: "Cerrar" },
   naoCarregou: {
-    pt: "Não foi possível carregar os Pokémons ({e}).",
+    pt: "Não foi possível carregar os Pokémon ({e}).",
     en: "Couldn't load the Pokémon ({e}).",
     es: "No se pudieron cargar los Pokémon ({e}).",
   },
   carregando: { pt: "Carregando…", en: "Loading…", es: "Cargando…" },
-  deTotal: { pt: "{a} de {b} Pokémons", en: "{a} of {b} Pokémon", es: "{a} de {b} Pokémon" },
+  deTotal: { pt: "{a} de {b} Pokémon", en: "{a} of {b} Pokémon", es: "{a} de {b} Pokémon" },
   nenhumFiltro: { pt: "Nenhum Pokémon com esses filtros.", en: "No Pokémon match these filters.", es: "Ningún Pokémon con esos filtros." },
   abrirFicha: { pt: "Abrir a ficha de {nome}", en: "Open {nome}'s details", es: "Abrir la ficha de {nome}" },
   nv: { pt: "Nv. {n}", en: "Lv. {n}", es: "Nv. {n}" },
+  poderValor: { pt: "Poder: {n}", en: "Power: {n}", es: "Poder: {n}" },
   acoesDe: { pt: "Ações de {nome}", en: "Actions for {nome}", es: "Acciones de {nome}" },
   thConta: { pt: "Conta", en: "Account", es: "Cuenta" },
   thOnde: { pt: "Onde", en: "Where", es: "Dónde" },
@@ -82,57 +95,80 @@ const m = msgs({
   anterior: { pt: "← Anterior", en: "← Previous", es: "← Anterior" },
   pagina: { pt: "Página {a} de {b}", en: "Page {a} of {b}", es: "Página {a} de {b}" },
   proxima: { pt: "Próxima →", en: "Next →", es: "Siguiente →" },
-  venderTodoQ: { pt: "Vender todo o Depot?", en: "Sell the whole Depot?", es: "¿Vender todo el Depot?" },
-  confirmMsg: {
-    pt: (v: { alvo: string }) => (
+  venderTodoQ: { pt: "Vender {n} do Depot?", en: "Sell {n} from Depot?", es: "¿Vender {n} del Depot?" },
+  confirmResumo: {
+    pt: (v: { n: string; contas: string }) => (
       <>
-        Isso vai vender <b className="text-fg">todos os Pokémon não trancados</b> do Depot de <b className="text-fg">{v.alvo}</b>. Os
-        protegidos/trancados ficam preservados.
-        <br />
-        <br />
+        Isso vai vender <b className="text-fg">{v.n} Pokémon não trancados</b> do Depot de <b className="text-fg">{v.contas}</b>. Os
+        protegidos na Coleção, equipe, iniciais e com Exp. Share ficam preservados.
+      </>
+    ),
+    en: (v: { n: string; contas: string }) => (
+      <>
+        This will sell <b className="text-fg">{v.n} unlocked Pokémon</b> from the Depot of <b className="text-fg">{v.contas}</b>.
+        Protected ones in Collection, team, starters, and holding Exp. Share are kept.
+      </>
+    ),
+    es: (v: { n: string; contas: string }) => (
+      <>
+        Esto venderá <b className="text-fg">{v.n} Pokémon no bloqueados</b> del Depot de <b className="text-fg">{v.contas}</b>. Los
+        protegidos en Colección, equipo, iniciales y con Exp. Share se conservan.
+      </>
+    ),
+  },
+  confirmOfflineIgnoradas: {
+    pt: (v: { off: string }) => (
+      <>
+        Contas offline serão ignoradas: <b className="text-fg">{v.off}</b>.
+      </>
+    ),
+    en: (v: { off: string }) => (
+      <>
+        Offline accounts will be skipped: <b className="text-fg">{v.off}</b>.
+      </>
+    ),
+    es: (v: { off: string }) => (
+      <>
+        Las cuentas offline se omitirán: <b className="text-fg">{v.off}</b>.
+      </>
+    ),
+  },
+  confirmDicaUnico: {
+    pt: () => (
+      <>
         Para vender só um, use o menu <b className="text-fg">⋯</b> do Pokémon → <b className="text-fg">Vender ao NPC</b>.
-        <br />
-        <br />
-        <b className="text-danger">Esta ação não pode ser desfeita.</b>
       </>
     ),
-    en: (v: { alvo: string }) => (
+    en: () => (
       <>
-        This will sell <b className="text-fg">all unlocked Pokémon</b> in the Depot of <b className="text-fg">{v.alvo}</b>. Protected/locked
-        ones are kept.
-        <br />
-        <br />
         To sell just one, use the Pokémon's <b className="text-fg">⋯</b> menu → <b className="text-fg">Sell to NPC</b>.
-        <br />
-        <br />
-        <b className="text-danger">This can't be undone.</b>
       </>
     ),
-    es: (v: { alvo: string }) => (
+    es: () => (
       <>
-        Esto venderá <b className="text-fg">todos los Pokémon no bloqueados</b> del Depot de <b className="text-fg">{v.alvo}</b>. Los
-        protegidos/bloqueados se conservan.
-        <br />
-        <br />
         Para vender solo uno, usa el menú <b className="text-fg">⋯</b> del Pokémon → <b className="text-fg">Vender al NPC</b>.
-        <br />
-        <br />
-        <b className="text-danger">Esta acción no se puede deshacer.</b>
       </>
     ),
+  },
+  irreversivel: {
+    pt: "Esta ação não pode ser desfeita.",
+    en: "This can't be undone.",
+    es: "Esta acción no se puede deshacer.",
   },
 });
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 const PAGE = 48;
-type SortKey = "power" | "level" | "grade" | "iv" | "recent" | "name";
+type SortKey = "power" | "level" | "grade" | "quality" | "potency" | "iv" | "recent" | "name";
 type Where = "all" | "team" | "depot" | "colecao";
 
 const SORTS: Record<SortKey, { label: StrMsg; fn: (a: PokemonRow, b: PokemonRow) => number }> = {
   power: { label: { pt: "Poder", en: "Power", es: "Poder" }, fn: (a, b) => (b.power ?? 0) - (a.power ?? 0) },
   level: { label: { pt: "Nível", en: "Level", es: "Nivel" }, fn: (a, b) => b.level - a.level },
   grade: { label: { pt: "Nota", en: "Score", es: "Nota" }, fn: (a, b) => (b.grade ?? 0) - (a.grade ?? 0) },
+  quality: { label: { pt: "Qualidade", en: "Quality", es: "Calidad" }, fn: (a, b) => (b.quality ?? 0) - (a.quality ?? 0) },
+  potency: { label: { pt: "Potência", en: "Potency", es: "Potencia" }, fn: (a, b) => (b.potency ?? 0) - (a.potency ?? 0) },
   iv: { label: { pt: "IV total", en: "IV total", es: "IV total" }, fn: (a, b) => b.ivTotal - a.ivTotal },
   recent: { label: { pt: "Mais recentes", en: "Most recent", es: "Más recientes" }, fn: (a, b) => (b.caughtAt ?? 0) - (a.caughtAt ?? 0) },
   name: { label: { pt: "Nome (A–Z)", en: "Name (A–Z)", es: "Nombre (A–Z)" }, fn: (a, b) => a.name.localeCompare(b.name) },
@@ -150,11 +186,46 @@ const WHERE_TONE: Record<Exclude<Where, "all">, string> = {
   colecao: "bg-info/10 text-info",
 };
 
-/** Valor estimado de um shiny, ao lado do nome. */
+function useMinWidth(px: number) {
+  const q = `(min-width: ${px}px)`;
+  const [ok, setOk] = useState(() => (typeof matchMedia === "function" ? matchMedia(q).matches : true));
+  useEffect(() => {
+    if (typeof matchMedia !== "function") return;
+    const mq = matchMedia(q);
+    const on = () => setOk(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [q]);
+  return ok;
+}
+
+/** Item desabilitado com motivo visível em uma segunda linha (para usuários de toque e desktop). */
+function disabledItem(key: string, Icon: LucideIcon, label: string, reason: string): MenuItem {
+  return {
+    kind: "custom",
+    key,
+    render: () => (
+      <div
+        role="menuitem"
+        aria-disabled="true"
+        className="flex w-full cursor-not-allowed items-start gap-2.5 rounded-md px-2.5 py-2 text-left text-sm text-fg opacity-50"
+      >
+        <Icon className="mt-0.5 size-4 shrink-0 text-mute" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <div className="truncate leading-tight">{label}</div>
+          <div className="mt-0.5 text-[11px] leading-snug text-mute">{reason}</div>
+        </div>
+      </div>
+    ),
+    native: [{ icon: Icon, label: `${label} (${reason})`, disabled: true, onSelect: () => {} }],
+  };
+}
+
+/** Valor estimado de um shiny, em linha própria. */
 function GemTag({ v }: { v: number }) {
   const t = useT();
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-mute tnum" title={t(m.gemTitle)}>
+    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-mute tnum" title={t(m.gemTitle)}>
       <Coin kind="gem" size={12} />
       {fmtShort(Math.round(v))}
     </span>
@@ -176,14 +247,20 @@ export function PokemonsView({ account, valuation }: { account: string; valuatio
   const tl = useT();
   const [refreshNonce, setRefreshNonce] = useState(0);
   const { rows, error } = usePokemons(account, refreshNonce);
+  const ids = useAccountIds();
   const accounts = useAccountsMap();
   const openSheet = useSheet();
+  const isSm = useMinWidth(640);
   const shinyGems = useMemo(() => new Map((valuation?.shinies ?? []).map((v) => [`${v.account}-${v.id}`, v.gems])), [valuation]);
   const gemsOf = (p: PokemonRow) => (p.shiny ? shinyGems.get(`${accountNumber(p.account)}-${p.id}`) : null);
   const [query, setQuery] = useState("");
   const [shiny, setShiny] = usePrefBool("pokemons.shiny", false);
   const [where, setWhere] = usePref<Where>("pokemons.onde", ["all", "team", "depot", "colecao"], "all");
-  const [sort, setSort] = usePref<SortKey>("pokemons.ordem", ["power", "level", "grade", "iv", "recent", "name"], "power");
+  const [sort, setSort] = usePref<SortKey>(
+    "pokemons.ordem",
+    ["power", "level", "grade", "quality", "potency", "iv", "recent", "name"],
+    "power",
+  );
   const [layout, setLayout] = usePref<"grid" | "list">("pokemons.layout", ["grid", "list"], "grid");
   const [page, setPage] = useState(0);
 
@@ -198,19 +275,53 @@ export function PokemonsView({ account, valuation }: { account: string; valuatio
   useEffect(() => setPage(0), [query, shiny, where, sort, account]);
   useEffect(() => {
     if (!notice) return;
-    const t = setTimeout(() => setNotice(null), 6000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(timer);
   }, [notice]);
 
   const nick = (id: string) => accounts[id]?.nick ?? id;
-  const targetLabel = account === "all" ? tl(m.todasContas, { n: Object.keys(accounts).length }) : nick(account);
+  const targetIds = useMemo(() => (account === "all" ? ids : [account]), [account, ids]);
+  const onlineTargets = useMemo(() => targetIds.filter((id) => accounts[id]?.status === "online"), [targetIds, accounts]);
+  const offlineTargets = useMemo(() => targetIds.filter((id) => accounts[id]?.status !== "online"), [targetIds, accounts]);
+
+  const sellableOnline = useMemo(
+    () => (rows ?? []).filter((p) => whereOf(p) === "depot" && !sellBlocker(p) && accounts[p.account]?.status === "online"),
+    [rows, accounts],
+  );
+  const perOnlineAcc = useMemo(
+    () =>
+      onlineTargets
+        .map((id) => ({ id, nick: nick(id), count: sellableOnline.filter((p) => p.account === id).length }))
+        .filter((x) => x.count > 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [onlineTargets, sellableOnline, accounts],
+  );
+
+  const sellTargetSummary =
+    account === "all"
+      ? perOnlineAcc.map((x) => `${x.nick} (${fmtInt(x.count)})`).join(", ") || onlineTargets.map(nick).join(", ")
+      : nick(account);
+
+  const depotDisabledReason = useMemo(() => {
+    if (onlineTargets.length === 0) {
+      return account !== "all" ? tl(m.contaOfflineMotivo, { nick: nick(account) }) : tl(m.nenhumaOnlineMotivo);
+    }
+    if (rows && sellableOnline.length === 0) return tl(m.nenhumVendavelCurto);
+    return null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onlineTargets.length, account, accounts, rows, sellableOnline.length, tl]);
+
+  const canSellDepot = Boolean(rows && onlineTargets.length > 0 && sellableOnline.length > 0);
   const refresh = (delay = 1200) => setTimeout(() => setRefreshNonce((n) => n + 1), delay);
 
   async function handleConfirmSell() {
     setSelling(true);
     setSellFailed(null);
     try {
-      const results = await sellDepot(account);
+      const results =
+        account === "all"
+          ? (await Promise.all(onlineTargets.map((id) => sellDepot(id)))).flat()
+          : await sellDepot(account);
       setSellResult(results);
       setConfirmOpen(false);
       refresh();
@@ -240,44 +351,70 @@ export function PokemonsView({ account, valuation }: { account: string; valuatio
     const w = whereOf(p);
     const freeSlot = teamSlots(accounts[p.account]?.team).indexOf(null);
     const blocked = sellBlocker(p);
-    const off = !online || busyId !== null;
+    const busy = busyId !== null;
+    const statusReason = !online ? tl(m.contaOffline) : busy ? tl(m.acaoEmAndamento) : null;
+
+    const teamItem: MenuItem | false =
+      w !== "team" &&
+      (statusReason || freeSlot < 0
+        ? disabledItem(
+            "team",
+            UserPlus,
+            freeSlot >= 0 ? tl(m.colocarEquipe) : tl(m.colocarCheia),
+            statusReason ?? tl(m.useGerenciar),
+          )
+        : {
+            icon: UserPlus,
+            label: tl(m.colocarEquipe),
+            onSelect: () => void act(p, () => actions.moveTeam(p.account, p.id, freeSlot), tl(m.entrouEquipe, { nome: p.name })),
+          });
+
+    const toColItem: MenuItem | false =
+      w === "depot" &&
+      (statusReason
+        ? disabledItem("to-col", BookLock, tl(m.moverColecao), statusReason)
+        : {
+            icon: BookLock,
+            label: tl(m.moverColecao),
+            onSelect: () => void act(p, () => actions.moveCollection(p.account, p.id, "colecao"), tl(m.foiColecao, { nome: p.name })),
+          });
+
+    const toDepotItem: MenuItem | false =
+      w === "colecao" &&
+      (statusReason
+        ? disabledItem("to-depot", ArchiveRestore, tl(m.moverDepot), statusReason)
+        : {
+            icon: ArchiveRestore,
+            label: tl(m.moverDepot),
+            onSelect: () => void act(p, () => actions.moveCollection(p.account, p.id, "depot"), tl(m.foiDepot, { nome: p.name })),
+          });
+
+    const sellReason = statusReason ?? blocked;
+    const marketItem: MenuItem = sellReason
+      ? disabledItem("market", Store, tl(m.anunciar), sellReason)
+      : {
+          icon: Store,
+          label: tl(m.anunciar),
+          onSelect: () => setSellTarget({ target: { kind: "pokemon", pk: p }, account: p.account, mode: "market" }),
+        };
+
+    const npcItem: MenuItem = sellReason
+      ? disabledItem("npc", Trash2, tl(m.venderNpc), sellReason)
+      : {
+          icon: Trash2,
+          label: tl(m.venderNpc),
+          iconClass: "text-danger",
+          onSelect: () => setSellTarget({ target: { kind: "pokemon", pk: p }, account: p.account, mode: "npc" }),
+        };
+
     return [
       { icon: FileText, label: tl(m.verFicha), onSelect: () => openSheet({ kind: "own", account: accountNumber(p.account), id: p.id }) },
-      w !== "team" && {
-        icon: UserPlus,
-        label: freeSlot >= 0 ? tl(m.colocarEquipe) : tl(m.colocarCheia),
-        hint: freeSlot >= 0 ? undefined : tl(m.useGerenciar),
-        disabled: off || freeSlot < 0,
-        onSelect: () => void act(p, () => actions.moveTeam(p.account, p.id, freeSlot), tl(m.entrouEquipe, { nome: p.name })),
-      },
-      w === "depot" && {
-        icon: BookLock,
-        label: tl(m.moverColecao),
-        disabled: off,
-        onSelect: () => void act(p, () => actions.moveCollection(p.account, p.id, "colecao"), tl(m.foiColecao, { nome: p.name })),
-      },
-      w === "colecao" && {
-        icon: ArchiveRestore,
-        label: tl(m.moverDepot),
-        disabled: off,
-        onSelect: () => void act(p, () => actions.moveCollection(p.account, p.id, "depot"), tl(m.foiDepot, { nome: p.name })),
-      },
+      teamItem,
+      toColItem,
+      toDepotItem,
       { kind: "separator", key: "sep" },
-      {
-        icon: Store,
-        label: tl(m.anunciar),
-        hint: blocked ?? undefined,
-        disabled: off || !!blocked,
-        onSelect: () => setSellTarget({ target: { kind: "pokemon", pk: p }, account: p.account, mode: "market" }),
-      },
-      {
-        icon: Trash2,
-        label: tl(m.venderNpc),
-        hint: blocked ?? undefined,
-        disabled: off || !!blocked,
-        iconClass: "text-danger",
-        onSelect: () => setSellTarget({ target: { kind: "pokemon", pk: p }, account: p.account, mode: "npc" }),
-      },
+      marketItem,
+      npcItem,
     ].filter(Boolean) as MenuItem[];
   };
 
@@ -298,17 +435,20 @@ export function PokemonsView({ account, valuation }: { account: string; valuatio
         (p) =>
           (!shiny || p.shiny) &&
           (where === "all" || whereOf(p) === where) &&
-          (!q || p.name.toLowerCase().includes(q) || p.types.some((t) => t.toLowerCase().includes(q))),
+          (!q ||
+            p.name.toLowerCase().includes(q) ||
+            p.types.some((tp) => tp.toLowerCase().includes(q) || (TYPE_NAME[tp] && tl(TYPE_NAME[tp]).toLowerCase().includes(q)))),
       )
       .sort(SORTS[sort].fn);
-  }, [rows, query, shiny, where, sort]);
+  }, [rows, query, shiny, where, sort, tl]);
 
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const slice = shown.slice(page * PAGE, (page + 1) * PAGE);
+  const effectiveLayout = isSm ? layout : "grid";
 
   return (
     <div className="card p-3 sm:p-4">
-      {/* Barra de filtros: onde está, busca, shiny, ordem, visualização e a venda em massa. */}
+      {/* Barra de filtros: onde está, busca, shiny, ordem, visualização e a venda em massa (só na aba Depot). */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex w-full rounded-well bg-tile p-0.5 text-sm sm:w-auto" role="tablist" aria-label={tl(m.ondeEsta)}>
           {(["all", "team", "depot", "colecao"] as const).map((w) => (
@@ -327,11 +467,18 @@ export function PokemonsView({ account, valuation }: { account: string; valuatio
           ))}
         </div>
         <label className="relative min-w-[12rem] flex-1">
-          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-mute" />
-          <input className="field w-full pl-8" placeholder={tl(m.nomeOuTipo)} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-mute" aria-hidden />
+          <input
+            type="search"
+            aria-label={tl(m.buscarPokemon)}
+            className="field w-full pl-8"
+            placeholder={tl(m.nomeOuTipo)}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
         </label>
         <div className="flex w-full flex-wrap items-center gap-1.5">
-          <button className="btn shrink-0" data-active={shiny} onClick={() => setShiny((v) => !v)}>
+          <button className="btn shrink-0" data-active={shiny} aria-pressed={shiny} onClick={() => setShiny((v) => !v)}>
             ✨ Shiny
           </button>
           <select className="field w-auto shrink-0" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label={tl(m.ordenar)}>
@@ -341,7 +488,7 @@ export function PokemonsView({ account, valuation }: { account: string; valuatio
               </option>
             ))}
           </select>
-          <div className="flex shrink-0 rounded-well bg-tile p-0.5">
+          <div className="hidden shrink-0 rounded-well bg-tile p-0.5 sm:flex">
             {(
               [
                 ["grid", LayoutGrid, tl(m.grade)],
@@ -360,15 +507,33 @@ export function PokemonsView({ account, valuation }: { account: string; valuatio
               </button>
             ))}
           </div>
-          <button
-            className="btn ml-auto shrink-0 border-danger/40 text-danger hover:border-danger hover:bg-danger/10"
-            onClick={() => {
-              setSellFailed(null);
-              setConfirmOpen(true);
-            }}
-          >
-            {tl(m.venderDepot)}
-          </button>
+
+          {where === "depot" && (
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              {depotDisabledReason ? (
+                <span className="text-xs font-medium text-mute">{depotDisabledReason}</span>
+              ) : account === "all" && offlineTargets.length > 0 ? (
+                <span className="text-xs text-mute">
+                  {tl(m.soOnlineAviso, {
+                    on: onlineTargets.length,
+                    tot: targetIds.length,
+                    off: offlineTargets.map(nick).join(", "),
+                  })}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                disabled={!canSellDepot}
+                className="btn shrink-0 border-danger/40 text-danger hover:border-danger hover:bg-danger/10"
+                onClick={() => {
+                  setSellFailed(null);
+                  setConfirmOpen(true);
+                }}
+              >
+                {rows && onlineTargets.length > 0 ? tl(m.venderNDepot, { n: fmtInt(sellableOnline.length) }) : tl(m.venderDepot)}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -379,7 +544,7 @@ export function PokemonsView({ account, valuation }: { account: string; valuatio
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            role="status"
+            role={notice.ok ? "status" : "alert"}
             className={`mt-2 text-sm ${notice.ok ? "text-success" : "text-danger"}`}
           >
             {notice.text}
@@ -430,12 +595,15 @@ export function PokemonsView({ account, valuation }: { account: string; valuatio
 
         {rows && (
           <>
-            <div className="tnum mb-2 text-sm text-mute">
-              {tl(m.deTotal, { a: fmtInt(shown.length), b: fmtInt(rows.length) })}
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="tnum text-sm text-mute">
+                {tl(m.deTotal, { a: fmtInt(shown.length), b: fmtInt(rows.length) })}
+              </span>
+              <SelosLegendButton />
             </div>
             {shown.length === 0 ? (
               <p className="py-10 text-center text-mute">{tl(m.nenhumFiltro)}</p>
-            ) : layout === "grid" ? (
+            ) : effectiveLayout === "grid" ? (
               <ul key={`g${page}`} className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                 {slice.map((p, i) => (
                   <motion.li
@@ -454,17 +622,24 @@ export function PokemonsView({ account, valuation }: { account: string; valuatio
                       <PokemonSprite looktype={p.looktype} size={52} />
                     </button>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 text-sm font-semibold">
-                        <span className="truncate">{p.name}</span>
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm font-semibold">
+                        <span className="max-w-full truncate">{p.name}</span>
                         {p.shiny && <ShinyMark />}
                         <WhereBadge p={p} />
                       </div>
-                      <div className="tnum mt-0.5 flex items-center gap-2 text-xs text-mute">
-                        <span>{tl(m.nv, { n: fmtInt(p.level) })}</span>
-                        <span>⚔ {fmtShort(p.power ?? 0)}</span>
-                        {gemsOf(p) ? <GemTag v={gemsOf(p) as number} /> : null}
+                      <div className="tnum mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-mute">
+                        <span className="whitespace-nowrap">{tl(m.nv, { n: fmtInt(p.level) })}</span>
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap" title={tl(m.poderValor, { n: fmtInt(p.power ?? 0) })}>
+                          <Swords className="size-3 shrink-0" aria-hidden />
+                          {fmtShort(p.power ?? 0)}
+                        </span>
                       </div>
-                      <PokemonSelos pk={p} compact className="mt-1" />
+                      {gemsOf(p) ? (
+                        <div className="mt-0.5">
+                          <GemTag v={gemsOf(p) as number} />
+                        </div>
+                      ) : null}
+                      <PokemonSelos pk={p} compact interactive className="mt-1" />
                       {account === "all" && <div className="mt-0.5 truncate text-[11px] text-mute">{nick(p.account)}</div>}
                     </div>
                     <OverflowMenu items={menuFor(p)} label={tl(m.acoesDe, { nome: p.name })} className="self-start px-2 py-1" />
@@ -508,7 +683,7 @@ export function PokemonsView({ account, valuation }: { account: string; valuatio
                         <td className="tnum px-2 py-1 text-right">{fmtInt(p.level)}</td>
                         <td className="tnum px-2 py-1 text-right">{fmtInt(p.power ?? 0)}</td>
                         <td className="px-3 py-1">
-                          <PokemonSelos pk={p} />
+                          <PokemonSelos pk={p} interactive />
                         </td>
                         <td className="px-2 py-1">
                           <span className="flex flex-wrap gap-1">
@@ -557,14 +732,27 @@ export function PokemonsView({ account, valuation }: { account: string; valuatio
 
       <ConfirmDialog
         open={confirmOpen}
-        title={tl(m.venderTodoQ)}
+        title={tl(m.venderTodoQ, { n: fmtInt(sellableOnline.length) })}
         busy={selling}
         onCancel={() => !selling && setConfirmOpen(false)}
         onConfirm={handleConfirmSell}
-        confirmLabel={tl(m.venderDepot)}
+        confirmLabel={tl(m.venderNDepot, { n: fmtInt(sellableOnline.length) })}
         message={
           <>
-            {tl(m.confirmMsg, { alvo: targetLabel })}
+            {tl(m.confirmResumo, { n: fmtInt(sellableOnline.length), contas: sellTargetSummary })}
+            {account === "all" && offlineTargets.length > 0 && (
+              <>
+                <br />
+                <br />
+                {tl(m.confirmOfflineIgnoradas, { off: offlineTargets.map(nick).join(", ") })}
+              </>
+            )}
+            <br />
+            <br />
+            {tl(m.confirmDicaUnico)}
+            <br />
+            <br />
+            <b className="text-danger">{tl(m.irreversivel)}</b>
             {sellFailed && <div className="mt-2 text-danger">{sellFailed}</div>}
           </>
         }
