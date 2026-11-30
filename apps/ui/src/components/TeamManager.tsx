@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Plus, Search, Star, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PokemonSelos } from "@/components/PokemonSelos";
 import { PokemonSprite, ShinyMark } from "@/components/Sprites";
 import { actions } from "@/lib/actions";
@@ -12,6 +12,7 @@ import type { PokemonRow, TeamPokemon } from "@/lib/types";
 import { fmtInt, fmtShort } from "@/lib/utils";
 import { msgs, useT } from "@/lib/i18n";
 import { useEscape } from "@/lib/escape";
+import { useScrollLock } from "@/lib/scrollLock";
 
 const M = msgs({
   aguardando: { pt: "{done} (aguardando o jogo confirmar)", en: "{done} (waiting for the game to confirm)", es: "{done} (esperando que el juego confirme)" },
@@ -41,7 +42,7 @@ const M = msgs({
   todos: { pt: "Todos", en: "All", es: "Todos" },
   depot: { pt: "Depot", en: "Depot", es: "Depot" },
   colecao: { pt: "Coleção", en: "Collection", es: "Colección" },
-  carregando: { pt: "Carregando Pokémons…", en: "Loading Pokémon…", es: "Cargando Pokémon…" },
+  carregando: { pt: "Carregando Pokémon…", en: "Loading Pokémon…", es: "Cargando Pokémon…" },
   naoDeu: { pt: "Não deu para carregar ({e}).", en: "Couldn't load ({e}).", es: "No se pudo cargar ({e})." },
   nenhum: {
     pt: "Nenhum Pokémon fora da equipe com esse filtro.",
@@ -254,13 +255,23 @@ export function PokemonPicker({
 }) {
   const t = useT();
   useHideDeckViews(open);
+  useScrollLock(open);
   useEscape(onClose, open);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    prevFocusRef.current = document.activeElement as HTMLElement | null;
+    return () => {
+      const prev = prevFocusRef.current;
+      if (prev && prev.isConnected) prev.focus();
+    };
+  }, [open]);
 
   return (
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-6 backdrop-blur-sm sm:pt-12"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: 0.15 } }}

@@ -8,13 +8,13 @@ import {
   Package,
   Pause,
   Play,
-  Radio,
   Sparkles,
+  Sword,
   Swords,
   Target,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ControlPanel, ModeBadge } from "@/components/AccountControl";
 import { FeaturesTab } from "@/components/FeaturesTab";
@@ -26,19 +26,23 @@ import { actions, useHuntCatalog, type AutomationPatch, type Hunt } from "@/lib/
 import { HUNT_PRIORITIES, HUNT_REGIONS, huntModeOf, type HuntMode } from "@/lib/automation";
 import { computeBestHuntSlug, type HuntOrder } from "@/lib/huntAdvisor";
 import { usePokemons } from "@/lib/api";
+import { connectPhase } from "@/lib/connecting";
 import { goToTab } from "@/lib/nav";
 import { useHideDeckViews } from "@/lib/deckOverlay";
 import { accountNumber, useSheet } from "@/lib/sheet";
 import { serverNow, useAccount } from "@/lib/telemetry";
 import type { AccountAutomation } from "@/lib/types";
 import { usePauseToggle } from "@/lib/usePauseToggle";
-import { fmtShort } from "@/lib/utils";
+import { fmtDec, fmtShort } from "@/lib/utils";
 import { msgs, useT, type StrMsg } from "@/lib/i18n";
 import { useEscape } from "@/lib/escape";
+import { useScrollLock } from "@/lib/scrollLock";
 
 const M = msgs({
   tabGeral: { pt: "Visão geral", en: "Overview", es: "Resumen" },
-  tabEquipe: { pt: "Equipe & Pokémons", en: "Team & Pokémon", es: "Equipo y Pokémon" },
+  tabGeralCurto: { pt: "Geral", en: "Overview", es: "General" },
+  tabEquipe: { pt: "Equipe & Pokémon", en: "Team & Pokémon", es: "Equipo y Pokémon" },
+  tabEquipeCurto: { pt: "Equipe", en: "Team", es: "Equipo" },
   tabAutomacao: { pt: "Automação", en: "Automation", es: "Automatización" },
   tabRotinas: { pt: "Rotinas", en: "Routines", es: "Rutinas" },
   modoManual: { pt: "Manual", en: "Manual", es: "Manual" },
@@ -80,7 +84,7 @@ const M = msgs({
     en: (v: { nome: string }) => <>Best hunt now: <b className="text-fg">{v.nome}</b></>,
     es: (v: { nome: string }) => <>Mejor hunt ahora: <b className="text-fg">{v.nome}</b></>,
   },
-  carregandoPokes: { pt: "Carregando Pokémons da conta…", en: "Loading the account's Pokémon…", es: "Cargando los Pokémon de la cuenta…" },
+  carregandoPokes: { pt: "Carregando Pokémon da conta…", en: "Loading the account's Pokémon…", es: "Cargando los Pokémon de la cuenta…" },
   nenhumPoke: { pt: "Nenhum outro Pokémon encontrado.", en: "No other Pokémon found.", es: "No se encontró ningún otro Pokémon." },
   nv: { pt: "Nv.", en: "Lv.", es: "Nv." },
   nota: { pt: " · Nota {n}", en: " · Grade {n}", es: " · Nota {n}" },
@@ -90,8 +94,9 @@ const M = msgs({
   dialogAria: { pt: "Detalhes da conta {nick}", en: "Account details for {nick}", es: "Detalles de la cuenta {nick}" },
   fichaAtivo: { pt: "Abrir ficha completa do Pokémon ativo", en: "Open the active Pokémon's full details", es: "Abrir la ficha completa del Pokémon activo" },
   treinadorNv: { pt: "Treinador Nv. {n}", en: "Trainer Lv. {n}", es: "Entrenador Nv. {n}" },
-  live: { pt: "Live", en: "Live", es: "En vivo" },
+  batalha: { pt: "Batalha", en: "Battle", es: "Batalla" },
   centro: { pt: "Centro", en: "Center", es: "Centro" },
+  travaCombate: { pt: "Aguarde a trava de combate ({n}s)", en: "Wait for battle lock ({n}s)", es: "Espera el bloqueo de combate ({n}s)" },
   fechar: { pt: "Fechar", en: "Close", es: "Cerrar" },
   semAtivo: { pt: "Sem Pokémon ativo", en: "No active Pokémon", es: "Sin Pokémon activo" },
   verFicha: { pt: "Ver ficha completa", en: "View full details", es: "Ver ficha completa" },
@@ -112,7 +117,7 @@ const M = msgs({
   restam: { pt: "Restam {left}", en: "{left} left", es: "Quedan {left}" },
   invConta: { pt: "Inventário desta conta", en: "This account's inventory", es: "Inventario de esta cuenta" },
   capConta: { pt: "Capturas desta conta", en: "This account's catches", es: "Capturas de esta cuenta" },
-  melhoresPokes: { pt: "Melhores Pokémons da conta", en: "Account's best Pokémon", es: "Mejores Pokémon de la cuenta" },
+  melhoresPokes: { pt: "Melhores Pokémon da conta", en: "Account's best Pokémon", es: "Mejores Pokémon de la cuenta" },
   porPoder: { pt: "(por poder)", en: "(by power)", es: "(por poder)" },
   tudoNaHora: {
     pt: <>Tudo aqui vale <b className="text-fg">na hora</b>, sem desconectar a conta: os botões ao clicar e os números ao sair do campo (ou Enter).</>,
@@ -147,8 +152,8 @@ const M = msgs({
     es: "Va al Centro Pokémon si se queda sin pociones y el HP baja demasiado.",
   },
   grpLoja: { pt: "Loja / reposição", en: "Shop / restock", es: "Tienda / reposición" },
-  pisoGold: { pt: "Não compra com menos de {n} gold (Avançado).", en: "Won't buy with less than {n} gold (Advanced).", es: "No compra con menos de {n} de oro (Avanzado)." },
-  semPiso: { pt: "Sem piso de gold (Avançado).", en: "No gold floor (Advanced).", es: "Sin mínimo de oro (Avanzado)." },
+  pisoGold: { pt: "Não compra com menos de {n} Gold (Avançado).", en: "Won't buy with less than {n} Gold (Advanced).", es: "No compra con menos de {n} de Oro (Avanzado)." },
+  semPiso: { pt: "Sem piso de Gold (Avançado).", en: "No Gold floor (Advanced).", es: "Sin mínimo de Oro (Avanzado)." },
   reporPocoes: { pt: "Repor poções", en: "Restock potions", es: "Reponer pociones" },
   compraDesc: {
     pt: "Compra {qtd} un. de {nome} quando o estoque ficar abaixo de {min}.",
@@ -190,11 +195,11 @@ const M = msgs({
   curaSoOnline: { pt: "Cura no jogo (só online)", en: "In-game heal (online only)", es: "Curación en el juego (solo en línea)" },
   curaAgora: { pt: "Cura automática agora em {n}% de HP.", en: "Auto heal now at {n}% HP.", es: "Curación automática ahora en {n}% de HP." },
   centroAbaixo: { pt: "Centro abaixo de", en: "Center below", es: "Centro por debajo de" },
-  reservaGold: { pt: "Reserva mínima de gold", en: "Minimum gold reserve", es: "Reserva mínima de oro" },
+  reservaGold: { pt: "Reserva mínima de Gold", en: "Minimum Gold reserve", es: "Reserva mínima de Oro" },
   avancadoNota: {
-    pt: <>Reserva de gold: 0 = sem piso; abaixo dela o bot não compra nada.</>,
+    pt: <>Reserva de Gold: 0 = sem piso; abaixo dela o bot não compra nada.</>,
     en: <>Gold reserve: 0 = no floor; below it the bot buys nothing.</>,
-    es: <>Reserva de oro: 0 = sin mínimo; por debajo de ella el bot no compra nada.</>,
+    es: <>Reserva de Oro: 0 = sin mínimo; por debajo de ella el bot no compra nada.</>,
   },
   voltar: { pt: "Voltar automático à hunt (jogo)", en: "Auto return to hunt (game)", es: "Volver automáticamente a la hunt (juego)" },
   voltarDesc: {
@@ -210,12 +215,28 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 export type DetailTab = "geral" | "equipe" | "automacao" | "rotinas";
 
 // Inventário e Capturas da conta ficam nas abas globais (filtradas pela conta): veja os atalhos da Visão Geral.
-const TABS: { id: DetailTab; label: StrMsg; Icon: typeof Activity }[] = [
-  { id: "geral", label: M.tabGeral, Icon: Activity },
-  { id: "equipe", label: M.tabEquipe, Icon: Swords },
-  { id: "automacao", label: M.tabAutomacao, Icon: Bot },
-  { id: "rotinas", label: M.tabRotinas, Icon: CalendarClock },
+const TABS: { id: DetailTab; label: StrMsg; shortLabel: StrMsg; Icon: typeof Activity }[] = [
+  { id: "geral", label: M.tabGeral, shortLabel: M.tabGeralCurto, Icon: Activity },
+  { id: "equipe", label: M.tabEquipe, shortLabel: M.tabEquipeCurto, Icon: Swords },
+  { id: "automacao", label: M.tabAutomacao, shortLabel: M.tabAutomacao, Icon: Bot },
+  { id: "rotinas", label: M.tabRotinas, shortLabel: M.tabRotinas, Icon: CalendarClock },
 ];
+
+function BoostIcon({ src }: { src?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  if (!src || failed) return <span aria-hidden>⚡</span>;
+  return (
+    <img
+      src={src}
+      alt=""
+      width={20}
+      height={20}
+      onError={() => setFailed(true)}
+      className="size-5 object-contain [image-rendering:pixelated]"
+    />
+  );
+}
 
 function hpColor(pct: number) {
   return pct > 50 ? "#5fd6a4" : pct > 20 ? "#ffc857" : "#ff7a59";
@@ -527,7 +548,7 @@ function AllAccountPokemons({ accId, onOpenSheet }: { accId: string; onOpenSheet
             </div>
             <div className="tnum text-[11px] text-mute">
               {t(M.nv)}{fmtShort(p.level)} · IV {p.ivTotal}
-              {p.grade != null ? t(M.nota, { n: p.grade.toFixed(1) }) : ""}
+              {p.grade != null ? t(M.nota, { n: fmtDec(p.grade, 1) }) : ""}
             </div>
           </div>
         </button>
@@ -554,12 +575,15 @@ export function AccountDetailModal({
   const t = useT();
   const acc = useAccount(accId);
   useHideDeckViews(open);
+  useScrollLock(open);
   const { data: huntCatalog } = useHuntCatalog(open ? accId : null);
   const openSheet = useSheet();
   const pause = usePauseToggle(accId);
   const [tab, setTab] = useState<DetailTab>(initialTab);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -567,6 +591,47 @@ export function AccountDetailModal({
       setMsg(null);
     }
   }, [open, initialTab]);
+
+  useEffect(() => {
+    if (!open) return;
+    prevFocusRef.current = document.activeElement as HTMLElement | null;
+    const raf = requestAnimationFrame(() => {
+      const root = dialogRef.current;
+      if (!root) return;
+      const first = root.querySelector<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      (first ?? root).focus();
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      const prev = prevFocusRef.current;
+      if (prev && prev.isConnected) prev.focus();
+    };
+  }, [open]);
+
+  const trapFocus = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Tab" || !dialogRef.current) return;
+    const focusable = Array.from(
+      dialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+    if (focusable.length === 0) {
+      e.preventDefault();
+      dialogRef.current.focus();
+      return;
+    }
+    const first = focusable[0]!;
+    const last = focusable[focusable.length - 1]!;
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
   useEscape(onClose, open);
 
@@ -578,6 +643,8 @@ export function AccountDetailModal({
   const auto = acc.automation;
   const accNum = accountNumber(accId);
   const online = acc.status === "online";
+  const phase = connectPhase(acc);
+  const combatLockSec = (acc.combatLockMs ?? 0) > 0 ? Math.ceil(acc.combatLockMs! / 1000) : 0;
   const err = msg?.tone === "error" ? msg : pause.error ? { tone: "error" as const, text: pause.error } : null;
   const shownMsg = err ?? msg;
 
@@ -630,7 +697,7 @@ export function AccountDetailModal({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2.5 backdrop-blur-sm sm:p-5"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-2.5 pt-4 backdrop-blur-sm sm:p-5 sm:pt-10"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: 0.15 } }}
@@ -639,6 +706,8 @@ export function AccountDetailModal({
           role="presentation"
         >
           <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label={t(M.dialogAria, { nick: acc.nick })}
@@ -647,7 +716,8 @@ export function AccountDetailModal({
             exit={{ opacity: 0, y: 10, scale: 0.97, transition: { duration: 0.15 } }}
             transition={{ duration: 0.24, ease: EASE }}
             onClick={(e) => e.stopPropagation()}
-            className="dialog flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden"
+            onKeyDown={trapFocus}
+            className="dialog flex max-h-[calc(100dvh-1.5rem)] w-full max-w-4xl flex-col overflow-hidden outline-none sm:max-h-[calc(100dvh-5rem)]"
           >
             {/* Cabeçalho */}
             <div className="border-b border-line px-4 pt-3.5 sm:px-6 sm:pt-4">
@@ -665,7 +735,7 @@ export function AccountDetailModal({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="truncate font-display text-lg font-bold leading-tight sm:text-xl">{acc.nick}</h2>
-                      <StatusPill status={acc.status} />
+                      <StatusPill status={phase ? "connecting" : acc.status} paused={acc.paused} state={acc.state} reason={acc.lastReason} />
                       <ModeBadge control={acc.control} />
                     </div>
                     <p className="tnum mt-1 truncate text-xs text-mute sm:text-sm">
@@ -685,18 +755,19 @@ export function AccountDetailModal({
                       onOpenLive();
                     }}
                   >
-                    <Radio className="size-3.5 text-danger" aria-hidden />
-                    {t(M.live)}
+                    <Sword className="size-3.5 text-danger" aria-hidden />
+                    {t(M.batalha)}
                   </button>
                   {online && (
                     <button
                       type="button"
-                      disabled={busyKey === "center" || (acc.combatLockMs ?? 0) > 0}
+                      disabled={busyKey === "center" || combatLockSec > 0}
+                      title={combatLockSec > 0 ? t(M.travaCombate, { n: combatLockSec }) : undefined}
                       onClick={() => void sendCenter()}
                       className="btn"
                     >
                       <HeartPulse className="size-3.5 text-danger" aria-hidden />
-                      {t(M.centro)}
+                      {combatLockSec > 0 ? `${t(M.centro)} (${combatLockSec}s)` : t(M.centro)}
                     </button>
                   )}
                   <button
@@ -719,8 +790,8 @@ export function AccountDetailModal({
               </div>
 
               {/* Barra de Abas */}
-              <div className="-mb-px mt-3 flex gap-5 overflow-x-auto" role="tablist">
-                {TABS.map(({ id: tid, label, Icon }) => (
+              <div className="-mb-px mt-3 flex flex-wrap gap-x-3 gap-y-1 sm:gap-5" role="tablist">
+                {TABS.map(({ id: tid, label, shortLabel, Icon }) => (
                   <button
                     key={tid}
                     type="button"
@@ -728,10 +799,11 @@ export function AccountDetailModal({
                     aria-selected={tab === tid}
                     data-active={tab === tid}
                     onClick={() => setTab(tid)}
-                    className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-2.5 pt-1 text-sm font-medium transition-colors ${tab === tid ? "border-brand text-fg" : "border-transparent text-mute hover:text-fg"}`}
+                    className={`inline-flex shrink-0 items-center gap-1 border-b-2 pb-2.5 pt-1 text-xs font-medium transition-colors sm:gap-1.5 sm:text-sm ${tab === tid ? "border-brand text-fg" : "border-transparent text-mute hover:text-fg"}`}
                   >
                     <Icon className="size-3.5" aria-hidden />
-                    {t(label)}
+                    <span className="sm:hidden">{t(shortLabel)}</span>
+                    <span className="hidden sm:inline">{t(label)}</span>
                     {tid === "equipe" && team.length > 0 && (
                       <span className="tnum rounded-full bg-raised px-1.5 text-[11px] text-mute">{team.length}</span>
                     )}
@@ -839,11 +911,7 @@ export function AccountDetailModal({
                               key={b.key}
                               className="inline-flex items-center gap-2 rounded-lg bg-tile px-3 py-2 text-xs"
                             >
-                              {b.icon ? (
-                                <img src={b.icon} alt="" width={20} height={20} className="size-5 object-contain [image-rendering:pixelated]" />
-                              ) : (
-                                <span aria-hidden>⚡</span>
-                              )}
+                              <BoostIcon src={b.icon} />
                               <div>
                                 <div className="font-semibold text-fg">
                                   {b.name}

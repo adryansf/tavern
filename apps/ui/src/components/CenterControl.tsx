@@ -57,6 +57,11 @@ const m = msgs({
     es: "Sale del Centro y retoma la hunt configurada",
   },
   offline: { pt: "A conta precisa estar online", en: "The account must be online", es: "La cuenta debe estar en línea" },
+  pausadaNota: {
+    pt: "A conta está pausada — retome para usar o Centro",
+    en: "The account is paused — resume to use the Center",
+    es: "La cuenta está pausada — reanuda para usar el Centro",
+  },
   erro: { pt: "Não foi possível falar com o Centro.", en: "Couldn't reach the Center.", es: "No se pudo contactar con el Centro." },
 });
 
@@ -89,6 +94,23 @@ export function CenterControl({ accId, onError }: { accId: string; onError?: (ms
   };
 
   const items: (MenuItem | false)[] = [
+    !online && {
+      kind: "custom" as const,
+      key: "offline-note",
+      render: () => (
+        <div className="mb-1 rounded-md bg-warning/10 px-2.5 py-1.5 text-xs leading-snug text-warning">
+          {acc.paused ? t(m.pausadaNota) : t(m.offline)}
+        </div>
+      ),
+      native: [
+        {
+          icon: HeartPulse,
+          label: acc.paused ? t(m.pausadaNota) : t(m.offline),
+          disabled: true,
+          onSelect: () => {},
+        },
+      ],
+    },
     {
       icon: HeartPulse,
       label: inCenter ? t(m.curarAgora) : t(m.irCurar),
@@ -133,7 +155,7 @@ export function CenterControl({ accId, onError }: { accId: string; onError?: (ms
       label={t(m.menuLabel, { nick: acc.nick })}
       triggerClassName={`inline-flex min-h-7 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-medium leading-none sm:h-7 sm:flex-row sm:gap-1 sm:rounded-full sm:py-0 sm:text-xs transition-colors active:scale-95 disabled:opacity-50 ${
         acc.farmPaused ? "bg-brand/10 text-brand hover:bg-brand/15" : "text-mute hover:bg-raised hover:text-fg"
-      }`}
+      } ${!online ? "opacity-75" : ""}`}
       trigger={
         <>
           <HeartPulse className={`size-3.5 ${online ? "text-success" : ""}`} aria-hidden />

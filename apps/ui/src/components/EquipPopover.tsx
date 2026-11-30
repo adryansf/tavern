@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { ItemSprite } from "@/components/Sprites";
 import { actions } from "@/lib/actions";
 import { useHideDeckViews } from "@/lib/deckOverlay";
+import { useAccount } from "@/lib/telemetry";
 import type { EquippedItem } from "@/lib/types";
 import { msgs, useT } from "@/lib/i18n";
 import { fmtInt } from "@/lib/utils";
@@ -54,6 +55,7 @@ const m = msgs({
   naoTrocou: { pt: "Não foi possível trocar.", en: "Couldn't change it.", es: "No se pudo cambiar." },
   semEstoque: { pt: "sem estoque", en: "out of stock", es: "sin stock" },
   semEstoqueCompra: { pt: "sem estoque · o bot compra", en: "out of stock · the bot buys more", es: "sin stock · el bot compra" },
+  semEstoqueDesligada: { pt: "sem estoque · reposição desligada", en: "out of stock · restock off", es: "sin stock · reposición desactivada" },
   emEstoque: {
     pt: (v: { qty: string }) => <>em estoque: <span className="tnum">{v.qty}</span></>,
     en: (v: { qty: string }) => <>in stock: <span className="tnum">{v.qty}</span></>,
@@ -84,6 +86,12 @@ export function EquipPopover({
   const [note, setNote] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const t = useT();
+  const acc = useAccount(accId);
+  const auto = acc?.automation;
+  const gatePaused = Boolean(acc?.control?.paused);
+  const restockOn =
+    !gatePaused &&
+    Boolean(kind === "potion" ? auto?.autoPotion : kind === "ball" ? auto?.autoBallRestock : auto?.autoReviveRestock);
   useEscape(onClose);
 
   useEffect(() => {
@@ -157,7 +165,13 @@ export function EquipPopover({
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate text-sm font-medium leading-tight ${on ? "text-brand" : ""}`}>{o.name}</span>
                   <span className={`block text-xs ${empty ? "text-danger" : "text-mute"}`}>
-                    {empty ? (kind === "ball" && o.id === BEAST_BALL ? t(m.semEstoque) : t(m.semEstoqueCompra)) : t(m.emEstoque, { qty: fmtInt(o.qty) })}
+                    {empty
+                      ? kind === "ball" && o.id === BEAST_BALL
+                        ? t(m.semEstoque)
+                        : restockOn
+                          ? t(m.semEstoqueCompra)
+                          : t(m.semEstoqueDesligada)
+                      : t(m.emEstoque, { qty: fmtInt(o.qty) })}
                   </span>
                 </span>
                 {busy === o.id ? <Loader2 className="size-4 shrink-0 animate-spin text-brand" aria-hidden /> : on ? <Check className="size-4 shrink-0 text-brand" aria-hidden /> : null}
