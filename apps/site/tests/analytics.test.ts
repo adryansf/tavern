@@ -34,16 +34,29 @@ test('enable inicia com a configuração mínima e envia', async () => {
     }),
   )
   a.track('support_clicked', { platform: 'kofi' })
-  expect(ph.capture).toHaveBeenCalledWith('support_clicked', { platform: 'kofi' })
+  expect(ph.capture).toHaveBeenCalledWith('support_clicked', { platform: 'kofi' }, { send_instantly: true })
 })
 
-test('configuração desliga tudo que é automático, sem pesquisas nem flags', async () => {
+// Os links do site abrem na mesma aba: sem envio imediato, a compactação assíncrona do SDK ainda está rodando
+// quando a página descarrega e o clique se perde (visto em teste real com language_switched).
+test('cliques saem na hora, antes de a página trocar', async () => {
+  const ph = fakePostHog()
+  const a = createAnalytics({ key: 'k', host: 'h', load: async () => ph })
+  await a.enable()
+  a.track('github_clicked', { location: 'hero' })
+  expect(ph.capture).toHaveBeenLastCalledWith('github_clicked', { location: 'hero' }, { send_instantly: true })
+})
+
+test('configuração desliga tudo que é automático (menos a saída da página), sem pesquisas nem flags', async () => {
   const ph = fakePostHog()
   await createAnalytics({ key: 'k', host: 'h', load: async () => ph }).enable()
   expect(ph.init).toHaveBeenCalledWith(
     'k',
     expect.objectContaining({
-      capture_pageleave: false,
+      capture_pageleave: true,
+      disable_scroll_properties: false,
+      autocapture: false,
+      rageclick: false,
       disable_surveys: true,
       advanced_disable_flags: true,
       advanced_disable_feature_flags: true,
@@ -95,7 +108,7 @@ test('permitir de novo na mesma visita volta a enviar sem reiniciar o SDK', asyn
   a.track('language_switched', { to: 'en' })
   expect(load).toHaveBeenCalledTimes(1)
   expect(ph.init).toHaveBeenCalledTimes(1)
-  expect(ph.capture).toHaveBeenCalledWith('language_switched', { to: 'en' })
+  expect(ph.capture).toHaveBeenCalledWith('language_switched', { to: 'en' }, { send_instantly: true })
   const beforeSend = ph.init.mock.calls[0]![1].before_send as (e: unknown) => unknown
   expect(beforeSend({ event: 'x' })).toEqual({ event: 'x', properties: { $geoip_disable: true } })
 })

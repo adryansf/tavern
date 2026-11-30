@@ -150,6 +150,8 @@ export interface PrivacyTelemetryState {
 export interface PrivacyBridge {
   get(): Promise<PrivacyTelemetryState | null>;
   update(choices: { analytics: boolean; diagnostics: boolean }): Promise<PrivacyTelemetryState | null>;
+  /** Uso da interface; o processo principal filtra e só envia com permissão (veja lib/usage.ts). */
+  track?(event: unknown): void;
 }
 
 /** Estado da atualização do app (desktop; veja apps/desktop/src/updater.ts). */

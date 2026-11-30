@@ -7,7 +7,7 @@ export type SiteEvent = 'download_clicked' | 'discord_clicked' | 'github_clicked
 /** A parte do SDK do PostHog que o site usa. */
 export interface PostHogLike {
   init(token: string, config: Partial<PostHogConfig>): unknown
-  capture(event: string, properties?: Record<string, unknown>): unknown
+  capture(event: string, properties?: Record<string, unknown>, options?: { send_instantly?: boolean }): unknown
 }
 
 export interface Analytics {
@@ -22,9 +22,13 @@ export interface Analytics {
 }
 
 /**
- * Configuração mínima: nada gravado no navegador (`persistence: 'memory'`), sem perfis, sem nada automático
- * (cliques, pageview, pageleave, heatmaps, dead clicks, erros, web vitals, gravação), sem pesquisas, flags,
- * configuração remota nem scripts extras. O único destino é `api_host`.
+ * Configuração mínima: nada gravado no navegador (`persistence: 'memory'`), sem perfis, sem nada automático além da
+ * saída da página (cliques, pageview, heatmaps, dead clicks, erros, web vitals, gravação ficam desligados), sem
+ * pesquisas, flags, configuração remota nem scripts extras. O único destino é `api_host`.
+ *
+ * `$pageleave` (com o tempo na página e a rolagem máxima) é o que permite ao painel Web Analytics do PostHog calcular
+ * duração e rejeição. Ele vem do núcleo do SDK, sem script extra, e passa pelo mesmo `before_send` (só sai com
+ * permissão). Está na tabela de eventos de docs/PRIVACY_SITE.md.
  *
  * Sem fila de envio (`request_batching: false`): cada evento sai na hora, então nada capturado antes de revogar fica
  * esperando para sair depois. Fuso horário (`$timezone`, `$timezone_offset`) não é enviado: é sinal de localização.
@@ -41,8 +45,8 @@ export function posthogConfig(host: string, isOn: () => boolean): Partial<PostHo
     autocapture: false,
     rageclick: false,
     capture_pageview: false,
-    capture_pageleave: false,
-    disable_scroll_properties: true,
+    capture_pageleave: true,
+    disable_scroll_properties: false,
     capture_heatmaps: false,
     capture_dead_clicks: false,
     capture_exceptions: false,
@@ -83,10 +87,11 @@ export function createAnalytics(opts: { key?: string; host?: string; load?: () =
   let client: PostHogLike | null = null
   let loading: Promise<PostHogLike | null> | null = null
 
-  const send = (event: string, props: Record<string, unknown>) => {
+  const send = (event: string, props: Record<string, unknown>, options?: { send_instantly: true }) => {
     if (!wanted || !client) return
     try {
-      client.capture(event, props)
+      if (options) client.capture(event, props, options)
+      else client.capture(event, props)
     } catch {
       // Estatística nunca quebra o site.
     }
@@ -116,7 +121,10 @@ export function createAnalytics(opts: { key?: string; host?: string; load?: () =
       wanted = false
     },
     track(event, props) {
-      send(event, props)
+      // Os links do site abrem na mesma aba. Sem `send_instantly`, o SDK compacta o corpo de forma assíncrona e a
+      // página descarrega antes do envio: o clique se perde. Com ele, a compactação é síncrona e o envio (fetch com
+      // keepalive) começa ainda no clique, sobrevivendo à troca de página.
+      send(event, props, { send_instantly: true })
     },
     pageview(lang) {
       send('$pageview', { lang })

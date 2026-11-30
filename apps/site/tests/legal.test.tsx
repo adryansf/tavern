@@ -53,8 +53,8 @@ describe('aviso de privacidade do site', () => {
     expect(html).toContain('https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement')
     expect(html).toContain(
       lang === 'pt'
-        ? '<strong>Versão:</strong> 1.0 · <strong>Atualizado em:</strong> 29 de novembro de 2026'
-        : '<strong>Version:</strong> 1.0 · <strong>Updated:</strong> November 29, 2026',
+        ? '<strong>Versão:</strong> 1.1 · <strong>Atualizado em:</strong> 30 de novembro de 2026'
+        : '<strong>Version:</strong> 1.1 · <strong>Updated:</strong> November 30, 2026',
     )
   })
   test.each(['pt', 'en'] as const)('%s cita URL, user agent e identificadores aleatórios não guardados', (lang) => {

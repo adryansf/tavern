@@ -29,6 +29,7 @@ import { useEscape } from "@/lib/escape";
 import { setDeckLayout } from "@/lib/deckState";
 import { closeOnboarding, isOnboardingDone, openOnboarding, useOnboardingState } from "@/lib/onboarding";
 import { useCurrentGame } from "@/lib/games";
+import { trackSection, useUsageSummary } from "@/lib/usage";
 import { toggleNavCollapsed, useNavCollapsed } from "@/lib/navCollapse";
 import { actions } from "@/lib/actions";
 import { admin, call } from "@/lib/admin";
@@ -365,6 +366,7 @@ export default function App() {
   }, [account, ids]);
   const accounts = useAccountsMap();
   const online = ids.filter((i) => accounts[i]?.status === "online").length;
+  useUsageSummary(ids.length);
 
   useEffect(() => startResourceMonitor(), []);
   useEffect(() => {
@@ -508,6 +510,7 @@ export default function App() {
   // As Configurações do sistema continuam acessíveis.
   const browserOnly = game.kind === "browser";
   const showBrowserGame = browserOnly && tab !== "config";
+  useEffect(() => trackSection(showBrowserGame ? "jogo_navegador" : tab), [tab, showBrowserGame]);
   const fullBleed = tab === "navegador" || showBrowserGame;
   const goMobile = (t: Tab) => {
     setMoreOpen(false);

@@ -388,6 +388,10 @@ function registerPrivacyIpc() {
     if (!fromMain(e)) return null;
     return privacyTelemetry.updateChoices(choices);
   });
+  // Uso da interface (seção aberta, guia inicial, resumo diário): o filtro e a permissão ficam em privacy-telemetry.ts.
+  ipcMain.on("privacy:track", (e, event: unknown) => {
+    if (fromMain(e)) privacyTelemetry.track(event);
+  });
 }
 
 async function onRpc(method: string, args: unknown[]): Promise<unknown> {
@@ -670,6 +674,7 @@ function createTray() {
 app.on("second-instance", showMain);
 app.on("activate", showMain); // macOS: clique no ícone do Dock
 app.on("before-quit", () => {
+  if (!quitting) privacyTelemetry.recordQuit();
   quitting = true;
   updates.stop();
   if (resourceTimer) clearInterval(resourceTimer);

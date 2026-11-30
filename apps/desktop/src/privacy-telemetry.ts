@@ -11,8 +11,117 @@ declare const __TAVERN_SENTRY_DSN__: string;
 
 export const PRIVACY_CONTROLLER = "Adryan Freitas";
 export const PRIVACY_CONTACT = "contato@adryanfreitas.dev";
-const CONSENT_VERSION = 1;
+/**
+ * Versão do que as estatísticas coletam. Sobe quando o aviso (docs/PRIVACY.md) amplia a coleta: quem tinha permitido
+ * as estatísticas volta a ser perguntado (a permissão antiga não vale para a coleta nova). A recusa antiga continua
+ * valendo, e a escolha sobre os relatórios de erros (que não mudou) é mantida.
+ * v2: seções abertas, fim do guia inicial, resumo diário em faixas, atualização instalada e duração da sessão.
+ */
+const CONSENT_VERSION = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+
+/** Telas da interface que podem ser informadas em `tavern_section_viewed` (as abas de apps/ui/src/App.tsx). */
+export const USAGE_SECTIONS = [
+  "dashboard",
+  "navegador",
+  "inventario",
+  "colecao",
+  "capturas",
+  "mapa",
+  "mercado",
+  "passe",
+  "pvp",
+  "ajustes",
+  "config",
+  "chat",
+  "jogo_navegador",
+] as const;
+export type UsageSection = (typeof USAGE_SECTIONS)[number];
+
+/** O que a interface pode pedir para registrar. Tudo o mais é descartado pelo processo principal. */
+export type UsageEvent =
+  | { event: "tavern_section_viewed"; section: UsageSection }
+  | { event: "tavern_onboarding_closed"; step: number }
+  | { event: "tavern_usage_summary"; accounts: number; browserGames: number };
+
+/** Propriedades permitidas em cada evento, além de versão, plataforma e arquitetura. */
+const EVENT_PROPS: Record<string, readonly string[]> = {
+  tavern_app_opened: [],
+  tavern_app_active: [],
+  tavern_section_viewed: ["section"],
+  tavern_onboarding_closed: ["step"],
+  tavern_usage_summary: ["accounts", "browser_games"],
+  tavern_app_updated: ["previous_version"],
+  tavern_session_ended: ["duration"],
+};
+
+const COUNT_BUCKETS = ["0", "1", "2-5", "6-10", "11+"] as const;
+const DURATION_BUCKETS = ["<5m", "5-30m", "30m-2h", "2-8h", "8h+"] as const;
+const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[0-9A-Za-z.]{1,32})?$/;
+
+/** Quantidade em faixas: o número exato de contas não sai do computador. */
+export function countBucket(n: unknown): (typeof COUNT_BUCKETS)[number] | null {
+  if (typeof n !== "number" || !Number.isInteger(n) || n < 0) return null;
+  if (n === 0) return "0";
+  if (n === 1) return "1";
+  if (n <= 5) return "2-5";
+  if (n <= 10) return "6-10";
+  return "11+";
+}
+
+/** Duração em faixas largas: não dá para reconstruir horários de uso a partir dela. */
+export function durationBucket(ms: unknown): (typeof DURATION_BUCKETS)[number] | null {
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return null;
+  const min = ms / MINUTE_MS;
+  if (min < 5) return "<5m";
+  if (min < 30) return "5-30m";
+  if (min < 120) return "30m-2h";
+  if (min < 480) return "2-8h";
+  return "8h+";
+}
+
+/** Valida um pedido da interface e devolve só nome e propriedades permitidos (ou null). */
+export function sanitizeUsageEvent(raw: unknown): { event: string; properties: Record<string, string | number> } | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  switch (r.event) {
+    case "tavern_section_viewed":
+      return typeof r.section === "string" && (USAGE_SECTIONS as readonly string[]).includes(r.section)
+        ? { event: r.event, properties: { section: r.section } }
+        : null;
+    case "tavern_onboarding_closed":
+      return typeof r.step === "number" && Number.isInteger(r.step) && r.step >= 0 && r.step <= 3
+        ? { event: r.event, properties: { step: r.step } }
+        : null;
+    case "tavern_usage_summary": {
+      const accounts = countBucket(r.accounts);
+      const browserGames = countBucket(r.browserGames);
+      return accounts && browserGames ? { event: r.event, properties: { accounts, browser_games: browserGames } } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** Filtro final antes do envio: nome na lista e só as propriedades daquele evento. */
+export function allowListedEvent<E extends { event: string; properties?: Record<string, unknown> }>(event: E, appVersion: string): E | null {
+  const allowed = EVENT_PROPS[event.event];
+  if (!allowed) return null;
+  const properties = event.properties ?? {};
+  const kept: Record<string, unknown> = {
+    app_version: typeof properties.app_version === "string" ? properties.app_version : appVersion,
+    platform: process.platform,
+    architecture: process.arch,
+    $geoip_disable: true,
+  };
+  for (const key of allowed) {
+    const value = properties[key];
+    if (typeof value === "string" || typeof value === "number") kept[key] = value;
+  }
+  event.properties = kept;
+  return event;
+}
 
 export interface TelemetryChoices {
   analytics: boolean;
@@ -29,6 +138,11 @@ interface SavedPreferences extends TelemetryChoices {
   diagnosticsRevokedAt: string | null;
   installationId: string | null;
   lastActiveAt: number | null;
+  /** Última versão aberta neste computador, para registrar `tavern_app_updated`. */
+  lastVersion: string | null;
+  lastSummaryAt: number | null;
+  /** Duração da última sessão com estatísticas ligadas, enviada na abertura seguinte (sair do app não espera rede). */
+  pendingSessionMs: number | null;
 }
 
 export interface PrivacyTelemetryState {
@@ -55,6 +169,9 @@ const defaults = (): SavedPreferences => ({
   diagnosticsRevokedAt: null,
   installationId: null,
   lastActiveAt: null,
+  lastVersion: null,
+  lastSummaryAt: null,
+  pendingSessionMs: null,
 });
 
 function configuredString(value: unknown): string {
@@ -125,10 +242,23 @@ export class PrivacyTelemetry {
   private posthog: PostHog | null = null;
   private sentryStarted = false;
   private activeTimer: NodeJS.Timeout | null = null;
+  /** Desde quando as estatísticas estão ligadas nesta sessão (null = desligadas). */
+  private sessionStartedAt: number | null = null;
+  private sectionsSent = new Set<string>();
+  private onboardingSent = false;
+  /** Versão anterior, se o app foi atualizado desde a última abertura (lida antes de gravar a atual). */
+  private updatedFrom: string | null = null;
 
   constructor(userDataDir: string) {
     this.file = join(userDataDir, "privacy-telemetry.json");
     this.preferences = this.read();
+    const current = app.getVersion();
+    const previous = this.preferences.lastVersion;
+    if (previous !== current) {
+      if (previous && VERSION_RE.test(previous)) this.updatedFrom = previous;
+      this.preferences.lastVersion = current;
+      this.trySave();
+    }
   }
 
   state(): PrivacyTelemetryState {
@@ -148,7 +278,46 @@ export class PrivacyTelemetry {
   async start(): Promise<void> {
     if (this.preferences.analytics && posthogKey) await this.startAnalytics();
     if (this.preferences.diagnostics && sentryDsn) this.startDiagnostics();
-    if (this.posthog) this.recordAppUse();
+    if (this.posthog) {
+      this.recordAppUse();
+      this.recordPreviousSession();
+      if (this.updatedFrom) this.capture("tavern_app_updated", { previous_version: this.updatedFrom });
+    } else if (this.preferences.pendingSessionMs !== null) {
+      // Sem permissão agora: a duração guardada não é enviada.
+      this.preferences.pendingSessionMs = null;
+      this.trySave();
+    }
+    this.updatedFrom = null;
+  }
+
+  /** Pedido da interface (seção aberta, guia inicial, resumo diário). Só eventos da lista e com permissão. */
+  track(raw: unknown): void {
+    if (!this.posthog || !this.preferences.installationId) return;
+    const clean = sanitizeUsageEvent(raw);
+    if (!clean) return;
+    if (clean.event === "tavern_section_viewed") {
+      // Uma vez por seção por sessão: mostra o que é usado, não a sequência de cliques.
+      const section = String(clean.properties.section);
+      if (this.sectionsSent.has(section)) return;
+      this.sectionsSent.add(section);
+    } else if (clean.event === "tavern_onboarding_closed") {
+      if (this.onboardingSent) return;
+      this.onboardingSent = true;
+    } else if (clean.event === "tavern_usage_summary") {
+      const now = Date.now();
+      if (this.preferences.lastSummaryAt !== null && now - this.preferences.lastSummaryAt < DAY_MS) return;
+      this.preferences.lastSummaryAt = now;
+      this.trySave();
+    }
+    this.capture(clean.event, clean.properties);
+  }
+
+  /** Ao sair: guarda a duração da sessão (em faixas, enviada na próxima abertura, se a permissão continuar). */
+  recordQuit(): void {
+    if (!this.posthog || this.sessionStartedAt === null) return;
+    this.preferences.pendingSessionMs = Date.now() - this.sessionStartedAt;
+    this.sessionStartedAt = null;
+    this.trySave();
   }
 
   async updateChoices(raw: unknown): Promise<PrivacyTelemetryState> {
@@ -183,6 +352,9 @@ export class PrivacyTelemetry {
       } else {
         const client = this.posthog;
         this.posthog = null;
+        this.sessionStartedAt = null;
+        this.preferences.pendingSessionMs = null;
+        this.save();
         if (this.activeTimer) clearInterval(this.activeTimer);
         this.activeTimer = null;
         if (client) await client.disable().catch(() => undefined);
@@ -218,21 +390,12 @@ export class PrivacyTelemetry {
         flushAt: 1,
         flushInterval: 0,
         enableExceptionAutocapture: false,
-        beforeSend: (event) => {
-          // Only our allow-listed event names and properties should ever reach the service.
-          if (event.event !== "tavern_app_opened" && event.event !== "tavern_app_active") return null;
-          const properties = event.properties ?? {};
-          event.properties = {
-            app_version: typeof properties.app_version === "string" ? properties.app_version : app.getVersion(),
-            platform: process.platform,
-            architecture: process.arch,
-            $geoip_disable: true,
-          };
-          return event;
-        },
+        // Only our allow-listed event names and properties should ever reach the service.
+        beforeSend: (event) => (event ? allowListedEvent(event, app.getVersion()) : null),
       });
     }
     await this.posthog.enable().catch(() => undefined);
+    this.sessionStartedAt ??= Date.now();
     if (!this.activeTimer) this.activeTimer = setInterval(() => this.recordDailyActive(), 60 * 60 * 1000);
   }
 
@@ -274,6 +437,23 @@ export class PrivacyTelemetry {
     }
   }
 
+  private capture(event: string, properties: Record<string, string | number>): void {
+    if (!this.posthog || !this.preferences.installationId) return;
+    this.posthog.capture({
+      distinctId: this.preferences.installationId,
+      event,
+      properties: { app_version: app.getVersion(), platform: process.platform, architecture: process.arch, ...properties },
+      options: { process_person_profile: false },
+    });
+  }
+
+  private recordPreviousSession(): void {
+    const bucket = durationBucket(this.preferences.pendingSessionMs);
+    this.preferences.pendingSessionMs = null;
+    this.trySave();
+    if (bucket) this.capture("tavern_session_ended", { duration: bucket });
+  }
+
   private recordAppUse(): void {
     if (!this.posthog || !this.preferences.installationId) return;
     const properties = {
@@ -309,24 +489,42 @@ export class PrivacyTelemetry {
     try {
       if (!existsSync(this.file)) return defaults();
       const value = JSON.parse(readFileSync(this.file, "utf8")) as Partial<SavedPreferences>;
-      if (value.configFingerprint !== configFingerprint) return { ...defaults(), installationId: typeof value.installationId === "string" ? value.installationId : null };
+      const kept = {
+        installationId: typeof value.installationId === "string" ? value.installationId : null,
+        lastVersion: typeof value.lastVersion === "string" ? value.lastVersion : null,
+      };
+      if (value.configFingerprint !== configFingerprint) return { ...defaults(), ...kept };
+      const sameVersion = value.consentVersion === CONSENT_VERSION;
+      // Coleta ampliada: a permissão antiga às estatísticas não vale mais. Quem tinha permitido é perguntado de novo
+      // (updatedAt = null); a recusa antiga e a escolha sobre os relatórios de erros continuam valendo.
+      const reask = !sameVersion && value.analytics === true;
       return {
         ...defaults(),
-        analytics: value.consentVersion === CONSENT_VERSION && value.analytics === true,
-        diagnostics: value.consentVersion === CONSENT_VERSION && value.diagnostics === true,
+        ...kept,
+        analytics: sameVersion && value.analytics === true,
+        diagnostics: (sameVersion || value.consentVersion === 1) && value.diagnostics === true,
         consentVersion: CONSENT_VERSION,
         configFingerprint,
-        updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : null,
+        updatedAt: !reask && typeof value.updatedAt === "string" ? value.updatedAt : null,
         analyticsGrantedAt: typeof value.analyticsGrantedAt === "string" ? value.analyticsGrantedAt : null,
         analyticsRevokedAt: typeof value.analyticsRevokedAt === "string" ? value.analyticsRevokedAt : null,
         diagnosticsGrantedAt: typeof value.diagnosticsGrantedAt === "string" ? value.diagnosticsGrantedAt : null,
         diagnosticsRevokedAt: typeof value.diagnosticsRevokedAt === "string" ? value.diagnosticsRevokedAt : null,
-        installationId: typeof value.installationId === "string" ? value.installationId : null,
         lastActiveAt: typeof value.lastActiveAt === "number" ? value.lastActiveAt : null,
+        lastSummaryAt: sameVersion && typeof value.lastSummaryAt === "number" ? value.lastSummaryAt : null,
+        pendingSessionMs: sameVersion && typeof value.pendingSessionMs === "number" ? value.pendingSessionMs : null,
       };
     } catch {
       // On unreadable/corrupt preferences, fail closed: no optional data is sent.
       return defaults();
+    }
+  }
+
+  private trySave(): void {
+    try {
+      this.save();
+    } catch {
+      // Sem gravar, o pior caso é repetir um evento diário; nunca quebra o app.
     }
   }
 
