@@ -1,7 +1,9 @@
 import { motion } from "framer-motion";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Coin } from "@/components/ui";
 import { Notice } from "@/components/SettingsView";
+import { useEscape } from "@/lib/escape";
 import { type Moeda } from "@/lib/market";
 import { useAccountIds, useAccountsMap } from "@/lib/telemetry";
 import { fmtInt, fmtShort } from "@/lib/utils";
@@ -195,7 +197,7 @@ export function CurrencyToggle({ value, onChange, allowAll = false, className = 
   return (
     <div className={`flex gap-0.5 rounded-full bg-tile p-0.5 ${className}`} role="group" aria-label={t(m.moeda)}>
       {opts.map((c) => (
-        <button key={c} className={SEG_BTN} data-on={value === c} aria-pressed={value === c} onClick={() => onChange(c)}>
+        <button key={c} type="button" className={SEG_BTN} data-on={value === c} aria-pressed={value === c} onClick={() => onChange(c)}>
           {c === "all" ? <CoinStack size={16} /> : <Coin kind={c === "orb" ? "gem" : "gold"} size={16} />}
           {c === "orb" ? t(m.gemas) : c === "gold" ? t(m.gold) : t(m.tudo)}
         </button>
@@ -290,7 +292,7 @@ export function Seg<T extends string>({ value, onChange, options, label, classNa
   return (
     <div className={`flex gap-0.5 rounded-full bg-tile p-0.5 ${className}`} role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o.id} className={SEG_BTN} data-on={value === o.id} aria-pressed={value === o.id} onClick={() => onChange(o.id)}>
+        <button key={o.id} type="button" className={SEG_BTN} data-on={value === o.id} aria-pressed={value === o.id} onClick={() => onChange(o.id)}>
           {o.label}
         </button>
       ))}
@@ -412,5 +414,85 @@ export function Count({ n, one, many }: { n: number | null | undefined; one: str
     <span className="tnum">
       {fmtInt(n)} <span className="text-mute">{n === 1 ? one : many}</span>
     </span>
+  );
+}
+
+/** Sigla ou rótulo curto que explica seu significado ao tocar/clicar, além de passar o mouse (via portal, sem cortar). */
+export function AbbrTip({ label, text, className = "" }: { label: React.ReactNode; text: string; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const tipId = useId();
+  const TIP_W = 240;
+
+  useEscape(() => setOpen(false), open);
+
+  const measure = useCallback(() => {
+    const r = btnRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const w = Math.min(TIP_W, vw - 24);
+    const left = Math.max(12, Math.min(vw - w - 12, r.left + r.width / 2 - w / 2));
+    const above = r.bottom + 88 > vh && r.top > 88;
+    const top = above ? r.top - 6 : r.bottom + 6;
+    setPos({ left, top, above });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    measure();
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (btnRef.current?.contains(target) || tipRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onScroll = () => setOpen(false);
+    document.addEventListener("pointerdown", onDown);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", measure);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", measure);
+    };
+  }, [open, measure]);
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        title={text}
+        aria-expanded={open}
+        aria-describedby={open ? tipId : undefined}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        className={`inline-flex cursor-help items-center underline decoration-dotted underline-offset-2 transition-colors hover:text-fg ${className}`}
+      >
+        {label}
+      </button>
+      {open && pos && typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={tipRef}
+            id={tipId}
+            role="tooltip"
+            style={{
+              left: pos.left,
+              top: pos.top,
+              width: Math.min(TIP_W, window.innerWidth - 24),
+              transform: pos.above ? "translateY(-100%)" : undefined,
+            }}
+            className="dialog fixed z-50 px-3 py-2 text-left text-xs font-normal normal-case leading-snug tracking-normal text-fg"
+          >
+            {text}
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }

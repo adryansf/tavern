@@ -1,17 +1,19 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, Loader2, Lock, Search, Swords, Timer, X } from "lucide-react";
+import { Check, ChevronDown, Crosshair, Loader2, Lock, Search, Swords, Timer, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BestHuntCard } from "@/components/BestHuntCard";
 import { HuntRow, TypeChip } from "@/components/HuntRow";
 import { PokemonSprite } from "@/components/Sprites";
 import { actions, useCreatures, useHuntCatalog, type Creature, type Hunt, type OutlandTier } from "@/lib/actions";
+import { useEscape } from "@/lib/escape";
 import { computeBestHuntSlug, type HuntOrder, type HuntSimOptions, rankLines, useBestHunts } from "@/lib/huntAdvisor";
+import { locale, msgs, useT, type StrMsg } from "@/lib/i18n";
+import { usePref } from "@/lib/prefs";
 import { inRegion, REGIONS, regionOfHunt } from "@/lib/regions";
 import { useAccountIds, useAccountsMap } from "@/lib/telemetry";
 import { effectiveness, matchup, TYPE_COLOR, TYPE_NAME, TYPES } from "@/lib/typeChart";
 import { fmtInt } from "@/lib/utils";
-import { usePref } from "@/lib/prefs";
-import { locale, msgs, useT, type StrMsg } from "@/lib/i18n";
 
 const M = msgs({
   nivelOutland: { pt: "Nível de Outland", en: "Outland level", es: "Nivel de Outland" },
@@ -38,7 +40,8 @@ const M = msgs({
   fracoA: { pt: "Fraco a", en: "Weak to", es: "Débil a" },
   resisteA: { pt: "Resiste a", en: "Resists", es: "Resiste a" },
   podeDropar: { pt: "Pode dropar", en: "Can drop", es: "Puede dropear" },
-  todasRegioes: { pt: "todas as regiões", en: "all regions", es: "todas las regiones" },
+  todasRegioes: { pt: "Todas as regiões", en: "All regions", es: "Todas las regiones" },
+  todasRegioesMin: { pt: "todas as regiões", en: "all regions", es: "todas las regiones" },
   aConta: { pt: "A conta", en: "The account", es: "La cuenta" },
   agoraCaca: { pt: "{nick} agora caça em {area}.", en: "{nick} is now hunting in {area}.", es: "{nick} ahora caza en {area}." },
   huntFixada: {
@@ -84,6 +87,7 @@ const M = msgs({
   },
   contaCacar: { pt: "Conta que vai caçar", en: "Account that will hunt", es: "Cuenta que va a cazar" },
   conta: { pt: "Conta", en: "Account", es: "Cuenta" },
+  offlineTag: { pt: "(offline)", en: "(offline)", es: "(offline)" },
   localAtual: {
     pt: (v: { label: string; center: boolean }) => <>Local atual: <b className={`font-semibold ${v.center ? "text-success" : "text-fg"}`}>{v.label}</b></>,
     en: (v: { label: string; center: boolean }) => <>Current location: <b className={`font-semibold ${v.center ? "text-success" : "text-fg"}`}>{v.label}</b></>,
@@ -101,7 +105,7 @@ const M = msgs({
   },
   regiao: { pt: "Região", en: "Region", es: "Región" },
   todas: { pt: "Todas", en: "All", es: "Todas" },
-  regioes: { pt: "regiões", en: "regions", es: "regiones" },
+  asRegioes: { pt: "as regiões", en: "regions", es: "las regiones" },
   buscarPh: { pt: "Buscar área ou Pokémon…", en: "Search area or Pokémon…", es: "Buscar área o Pokémon…" },
   buscar: { pt: "Buscar área ou Pokémon", en: "Search area or Pokémon", es: "Buscar área o Pokémon" },
   tipo: { pt: "Tipo", en: "Type", es: "Tipo" },
@@ -137,11 +141,16 @@ const M = msgs({
   nenhumaArea: { pt: "Nenhuma área com esses filtros.", en: "No areas match these filters.", es: "Ningún área con esos filtros." },
   regiaoSemAreas: { pt: "{r} ainda não tem áreas no jogo.", en: "{r} doesn't have areas in the game yet.", es: "{r} aún no tiene áreas en el juego." },
   analise: { pt: "Análise da área", en: "Area analysis", es: "Análisis del área" },
+  fecharAnalise: { pt: "Fechar análise da área", en: "Close area analysis", es: "Cerrar análisis del área" },
+  cacando: { pt: "Caçando aqui", en: "Hunting here", es: "Cazando aquí" },
+  naFila: { pt: "Na fila", en: "Queued", es: "En cola" },
+  trancadaNv: { pt: "Trancada · libera no Nv {n}", en: "Locked · unlocks at Lv {n}", es: "Bloqueada · se desbloquea en Nv {n}" },
+  cacarAqui: { pt: "Caçar aqui", en: "Hunt here", es: "Cazar aquí" },
+  precisaOnline: { pt: "Conta offline", en: "Account offline", es: "Cuenta offline" },
 });
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
 
 const mult = (n: number) => n.toLocaleString(locale(), { maximumFractionDigits: 20, useGrouping: false });
 
@@ -319,6 +328,7 @@ export function MapaView() {
   const [onlyOpen, setOnlyOpen] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [focus, setFocus] = useState<string | null>(null);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [status, setStatus] = useState<Status>(null);
   const [order, setOrder] = usePref<HuntOrder>("mapa.ordem", HUNT_ORDERS, "xp");
   const [simOptions, setSimOptions] = useState<HuntSimOptions>({});
@@ -327,6 +337,13 @@ export function MapaView() {
   }, []);
   const [tierMsg, setTierMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [tierBusy, setTierBusy] = useState(false);
+
+  useEscape(() => setMobileSheetOpen(false), mobileSheetOpen);
+
+  const inspectHunt = useCallback((slug: string) => {
+    setFocus(slug);
+    if (window.innerWidth < 1024) setMobileSheetOpen(true);
+  }, []);
 
   const level = acc?.level ?? cat?.level ?? 0;
   const currentSlug = acc?.location?.inCenter ? null : (acc?.hunt?.slug ?? cat?.current ?? null);
@@ -343,7 +360,7 @@ export function MapaView() {
   }, [area, currentArea, cat]);
   const allRegions = area === "all";
   const region = REGIONS.find((r) => r.id === area) ?? REGIONS[0];
-  const regionLabel = allRegions ? tl(M.todasRegioes) : region.label;
+  const regionLabel = allRegions ? tl(M.todasRegioesMin) : region.label;
 
   const q = query.trim().toLowerCase();
   const list = useMemo(
@@ -463,49 +480,51 @@ export function MapaView() {
   );
 
   const toggleType = (t: string) => setTypes((s) => (s.includes(t) ? s.filter((x) => x !== t) : [...s, t]));
+  const hasStatus = Boolean(pendingSlug || (status && status.state !== "queued"));
 
   if (!ids.length) return <p className="card p-10 text-center text-mute">{tl(M.conectando)}</p>;
 
   return (
     <div className="space-y-3 sm:space-y-4">
       {/* Conta que vai caçar */}
-      <div>
-        <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label={tl(M.contaCacar)}>
-          <span className="label mr-1">{tl(M.conta)}</span>
-          {ids.map((id) => {
-            const a = accounts[id];
-            const on = id === selected;
-            return (
-              <button
-                key={id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                className="btn"
-                data-active={on}
-                onClick={() => {
-                  setPicked(id);
-                  setSimOptions({});
-                  setStatus(null);
-                  setTierMsg(null);
-                  setFocus(null);
-                }}
-              >
-                <span className={`size-2 rounded-full ${a?.status === "online" ? "bg-success" : "bg-mute"}`} aria-hidden />
-                {a?.nick ?? id}
-              </button>
-            );
-          })}
-          {acc && (
-            <span className="ml-auto text-sm text-mute">
-              {acc.location && !acc.location.inHunt ? (
-                tl(M.localAtual, { label: acc.location.label, center: !!acc.location.inCenter })
-              ) : (
-                tl(M.cacandoEm, { nome: acc.huntName ?? cat?.hunts.find((h) => h.slug === currentSlug)?.nome ?? "—" })
-              )}
-            </span>
-          )}
-        </div>
+      <div className="card flex flex-wrap items-center gap-2 px-3 py-2.5 sm:px-4" role="radiogroup" aria-label={tl(M.contaCacar)}>
+        <span className="label mr-1">{tl(M.conta)}</span>
+        {ids.map((id) => {
+          const a = accounts[id];
+          const on = id === selected;
+          const isOnline = a?.status === "online";
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              className="btn !py-1.5 text-xs sm:text-sm"
+              data-active={on}
+              onClick={() => {
+                setPicked(id);
+                setSimOptions({});
+                setStatus(null);
+                setTierMsg(null);
+                setFocus(null);
+                setMobileSheetOpen(false);
+              }}
+            >
+              <span className={`size-2 rounded-full ${isOnline ? (on ? "bg-void" : "bg-success") : "bg-mute"}`} aria-hidden />
+              <span>{a?.nick ?? id}</span>
+              {!isOnline && <span className="text-[10px] opacity-75">{tl(M.offlineTag)}</span>}
+            </button>
+          );
+        })}
+        {acc && (
+          <span className="ml-auto text-xs text-mute sm:text-sm">
+            {acc.location && !acc.location.inHunt ? (
+              tl(M.localAtual, { label: acc.location.label, center: !!acc.location.inCenter })
+            ) : (
+              tl(M.cacandoEm, { nome: acc.huntName ?? cat?.hunts.find((h) => h.slug === currentSlug)?.nome ?? "—" })
+            )}
+          </span>
+        )}
       </div>
 
       {!online && acc && (
@@ -521,12 +540,13 @@ export function MapaView() {
             type="button"
             role="tab"
             aria-selected={allRegions}
+            aria-label={tl(M.todasRegioes)}
             className="btn shrink-0 flex-col !gap-0 !py-1.5"
             data-active={allRegions}
             onClick={() => setArea("all")}
           >
             <span>{tl(M.todas)}</span>
-            <span className="text-[10px] font-semibold opacity-70">{tl(M.regioes)}</span>
+            <span className="text-[10px] font-semibold opacity-70">{tl(M.asRegioes)}</span>
           </button>
           {REGIONS.map((r) => (
             <button
@@ -569,6 +589,7 @@ export function MapaView() {
           busy={status?.state === "sending"}
           canHunt={online}
           onFocus={setFocus}
+          onInspect={inspectHunt}
           onHunt={hunt}
           region={allRegions ? "" : area}
           regionLabel={regionLabel}
@@ -605,13 +626,13 @@ export function MapaView() {
               <input className="field w-full !pl-9" type="search" placeholder={tl(M.buscarPh)} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={tl(M.buscar)} />
             </label>
             <div className="flex gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
-            <button type="button" className="btn" data-active={types.length > 0} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((v) => !v)}>
-              {tl(M.tipo)}{types.length ? `: ${types.length}` : ""}
-              <ChevronDown className={`size-4 transition-transform duration-200 ${filtersOpen ? "rotate-180" : ""}`} aria-hidden />
-            </button>
-            <button type="button" className="btn" data-active={onlyOpen} aria-pressed={onlyOpen} onClick={() => setOnlyOpen((v) => !v)} title={tl(M.soLiberadasTitle)}>
-              {tl(M.soLiberadas)}
-            </button>
+              <button type="button" className="btn" data-active={types.length > 0} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((v) => !v)}>
+                {tl(M.tipo)}{types.length ? `: ${types.length}` : ""}
+                <ChevronDown className={`size-4 transition-transform duration-200 ${filtersOpen ? "rotate-180" : ""}`} aria-hidden />
+              </button>
+              <button type="button" className="btn" data-active={onlyOpen} aria-pressed={onlyOpen} onClick={() => setOnlyOpen((v) => !v)} title={tl(M.soLiberadasTitle)}>
+                {tl(M.soLiberadas)}
+              </button>
             </div>
             <span className="text-xs text-mute sm:ml-auto" aria-live="polite">
               {tl(M.areasEm, { n: fmtInt(list.length), r: regionLabel })}
@@ -663,7 +684,7 @@ export function MapaView() {
         </div>
       </div>
 
-      <div aria-live="polite" className="min-h-5 space-y-1.5">
+      <div aria-live="polite" className={hasStatus ? "space-y-1.5" : "!mt-0 h-0 overflow-hidden"}>
         <AnimatePresence initial={false}>
           {pendingSlug && (
             <motion.div
@@ -716,8 +737,8 @@ export function MapaView() {
                   {query || types.length || onlyOpen ? tl(M.nenhumaArea) : tl(M.regiaoSemAreas, { r: regionLabel })}
                 </li>
               )}
-              {list.map((h) => {
-                const row = (
+              {list.map((h) => (
+                <li key={h.slug}>
                   <HuntRow
                     h={h}
                     creatures={creatures}
@@ -729,19 +750,97 @@ export function MapaView() {
                     busy={status?.state === "sending"}
                     rank={rankBySlug.get(h.slug)}
                     onFocus={setFocus}
+                    onInspect={inspectHunt}
                     onHunt={hunt}
                   />
-                );
-                return <li key={h.slug}>{row}</li>;
-              })}
+                </li>
+              ))}
             </ul>
-            <aside className="card p-3 lg:sticky lg:top-16 lg:max-h-[calc(100vh-22rem)] lg:overflow-y-auto" aria-label={tl(M.analise)}>
+            <aside className="card hidden p-3 lg:sticky lg:top-16 lg:block lg:max-h-[calc(100vh-22rem)] lg:overflow-y-auto" aria-label={tl(M.analise)}>
               <h2 className="section-title mb-2 !text-base">{tl(M.analise)}</h2>
               <Analyser hunt={focused} creatures={creatures} />
             </aside>
           </div>
         </div>
       )}
+
+      {mobileSheetOpen &&
+        focused &&
+        createPortal(
+          <AnimatePresence>
+            <motion.div
+              key="mobile-analysis"
+              className="fixed inset-0 z-50 flex items-end bg-black/65 backdrop-blur-sm lg:hidden"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileSheetOpen(false)}
+              role="presentation"
+            >
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label={tl(M.analise)}
+                initial={{ y: "100%" }}
+                animate={{ y: 0 }}
+                exit={{ y: "100%" }}
+                transition={{ duration: 0.25, ease: EASE }}
+                onClick={(e) => e.stopPropagation()}
+                className="dialog flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-b-none p-0"
+              >
+                <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-line-strong" aria-hidden />
+                <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+                  <h2 className="section-title !text-base">{tl(M.analise)}</h2>
+                  <button
+                    type="button"
+                    onClick={() => setMobileSheetOpen(false)}
+                    aria-label={tl(M.fecharAnalise)}
+                    className="inline-flex size-8 items-center justify-center rounded-full text-mute hover:bg-raised hover:text-fg"
+                  >
+                    <X className="size-4" aria-hidden />
+                  </button>
+                </header>
+                <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                  <Analyser hunt={focused} creatures={creatures} />
+                </div>
+                <footer className="flex items-center justify-between gap-2 border-t border-line bg-void/60 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+                  {focused.slug === currentSlug ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-success">
+                      <Check className="size-4" aria-hidden /> {tl(M.cacando)}
+                    </span>
+                  ) : focused.slug === pendingSlug ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand">
+                      <Timer className="size-4" aria-hidden /> {tl(M.naFila)}
+                    </span>
+                  ) : focused.nivel > level ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-mute">
+                      <Lock className="size-4" aria-hidden /> {tl(M.trancadaNv, { n: fmtInt(focused.nivel) })}
+                    </span>
+                  ) : !online ? (
+                    <span className="text-xs text-mute">{tl(M.precisaOnline)}</span>
+                  ) : (
+                    <span className="text-xs text-mute">{focused.nome}</span>
+                  )}
+                  {focused.slug !== currentSlug && focused.slug !== pendingSlug && focused.nivel <= level && (
+                    <button
+                      type="button"
+                      className="btn shrink-0"
+                      data-active="true"
+                      disabled={!online || status?.state === "sending"}
+                      onClick={() => {
+                        void hunt(focused);
+                        setMobileSheetOpen(false);
+                      }}
+                    >
+                      <Crosshair className="size-4" aria-hidden /> {tl(M.cacarAqui)}
+                    </button>
+                  )}
+                </footer>
+              </motion.div>
+            </motion.div>
+          </AnimatePresence>,
+          document.body,
+        )}
     </div>
   );
 }

@@ -2,13 +2,13 @@
  * Convite de privacidade na primeira abertura (só no app desktop, só se o build tem PostHog e/ou Sentry).
  *
  * LGPD: o consentimento é livre e informado. O convite descreve cada envio (o que vai, para onde e por quanto tempo) e
- * oferece duas respostas de mesmo peso: "Agora não" e "Permitir" (que ativa os envios descritos). Recusar não limita
+ * oferece duas respostas de mesmo peso: "Não permitir" e "Permitir" (que ativa os envios descritos). Recusar não limita
  * nada, e cada envio pode ser ligado ou desligado separadamente em Configurações → Privacidade. A escolha (inclusive a
  * recusa) fica registrada com a data e o convite não volta. Fechar sem escolher só adia: pergunta de novo na próxima abertura. O núcleo zera o registro
  * quando o projeto de destino muda, então o convite reaparece para um destino novo.
  */
 import { AnimatePresence } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/SettingsView";
 import { setRendererDiagnostics } from "@/lib/diagnostics";
 import { msgs, useT } from "@/lib/i18n";
@@ -39,31 +39,51 @@ const m = msgs({
     es: "Los servicios guardan los datos en los Estados Unidos, con la IP descartada. Al hacer clic en Permitir, consientes estos envíos. Puedes activar o desactivar cada uno por separado cuando quieras en Configuración → Privacidad.",
   },
   avisoCompleto: { pt: "Ler o aviso de privacidade completo", en: "Read the full privacy notice", es: "Leer el aviso de privacidad completo" },
-  agoraNao: { pt: "Agora não", en: "Not now", es: "Ahora no" },
+  naoPermitir: { pt: "Não permitir", en: "Don't allow", es: "No permitir" },
   permitir: { pt: "Permitir", en: "Allow", es: "Permitir" },
   falha: { pt: "Não foi possível salvar sua escolha.", en: "Could not save your choice.", es: "No se pudo guardar tu elección." },
 });
 
-export function PrivacyPrompt({ onOpenSettings }: { onOpenSettings: () => void }) {
+export function PrivacyPrompt({ onOpenSettings, onResolved }: { onOpenSettings: () => void; onResolved?: () => void }) {
   const t = useT();
   const [state, setState] = useState<PrivacyTelemetryState | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const resolvedRef = useRef(false);
+
+  const resolve = () => {
+    if (resolvedRef.current) return;
+    resolvedRef.current = true;
+    onResolved?.();
+  };
 
   useEffect(() => {
     let alive = true;
-    void window.tavern?.privacy
-      ?.get()
+    if (!window.tavern?.privacy) {
+      resolve();
+      return;
+    }
+    void window.tavern.privacy
+      .get()
       .then((s) => {
-        if (!alive || !s) return;
+        if (!alive) return;
+        if (!s) {
+          resolve();
+          return;
+        }
         setState(s);
-        setOpen((s.analyticsAvailable || s.diagnosticsAvailable) && s.consentUpdatedAt === null);
+        const need = (s.analyticsAvailable || s.diagnosticsAvailable) && s.consentUpdatedAt === null;
+        setOpen(need);
+        if (!need) resolve();
       })
-      .catch(() => {});
+      .catch(() => {
+        if (alive) resolve();
+      });
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const save = async (choices: { analytics: boolean; diagnostics: boolean }) => {
@@ -75,6 +95,7 @@ export function PrivacyPrompt({ onOpenSettings }: { onOpenSettings: () => void }
       if (!next) throw new Error("privacy settings unavailable");
       await setRendererDiagnostics(next.diagnosticsAvailable && next.choices.diagnostics);
       setOpen(false);
+      resolve();
     } catch {
       setError(true);
     } finally {
@@ -85,7 +106,14 @@ export function PrivacyPrompt({ onOpenSettings }: { onOpenSettings: () => void }
   return (
     <AnimatePresence>
       {open && state && (
-        <Modal title={t(m.titulo)} onClose={() => !busy && setOpen(false)}>
+        <Modal
+          title={t(m.titulo)}
+          onClose={() => {
+            if (busy) return;
+            setOpen(false);
+            resolve();
+          }}
+        >
           <p className="text-sm leading-relaxed text-mute">{t(m.intro)}</p>
           <ul className="space-y-3">
             {state.analyticsAvailable && (
@@ -115,7 +143,7 @@ export function PrivacyPrompt({ onOpenSettings }: { onOpenSettings: () => void }
           {error && <p className="text-sm text-danger">{t(m.falha)}</p>}
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" className="btn" disabled={busy} onClick={() => void save({ analytics: false, diagnostics: false })}>
-              {t(m.agoraNao)}
+              {t(m.naoPermitir)}
             </button>
             <button
               type="button"

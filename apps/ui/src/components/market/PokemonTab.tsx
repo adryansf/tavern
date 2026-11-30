@@ -3,14 +3,16 @@ import { Bell, RotateCcw, Scale, ShoppingCart, SlidersHorizontal, Tags, X } from
 import { useEffect, useMemo, useState } from "react";
 import { PokemonSelos } from "@/components/PokemonSelos";
 import { PokemonSprite, ShinyMark, lookOf } from "@/components/Sprites";
+import { useEscape } from "@/lib/escape";
 import { type Criterio, type Listing, type Moeda, RANGE_KEYS, type RangeKey, type VitrineQuery, marketApi, secondsUntil } from "@/lib/market";
+import { useScrollLock } from "@/lib/scrollLock";
 import { TYPES, TYPE_COLOR } from "@/lib/typeChart";
 import { fmtInt } from "@/lib/utils";
 import { sheetTrigger, useSheet } from "@/lib/sheet";
 import { BuyDialog } from "./BuyDialog";
 import { RuleDialog } from "./RulesTab";
 import { useMarketNav } from "./nav";
-import { Chip, CurrencyToggle, ErrorBox, FilterBlock, Loading, Money, type MoedaSel, Pager, RangeField, TYPE_PT, fmtCountdown, fmtDec, parseNum, useAsync, useTick } from "./shared";
+import { AbbrTip, Chip, CurrencyToggle, ErrorBox, FilterBlock, Loading, Money, type MoedaSel, Pager, RangeField, TYPE_PT, fmtCountdown, fmtDec, parseNum, useAsync, useTick } from "./shared";
 import { usePref } from "@/lib/prefs";
 import { type StrMsg, msgs, useT } from "@/lib/i18n";
 
@@ -53,6 +55,13 @@ const m = msgs({
   nenhum: { pt: "Nenhum Pokémon com esses filtros.", en: "No Pokémon match these filters.", es: "Ningún Pokémon con esos filtros." },
   colPokemon: { pt: "Pokémon", en: "Pokémon", es: "Pokémon" },
   colQual: { pt: "Qual.", en: "Qual.", es: "Cal." },
+  pTip: { pt: "Potência (P1 a P5): bônus percentual em todos os stats.", en: "Potency (P1 to P5): percentage bonus on all stats.", es: "Potencia (P1 a P5): bonificación porcentual en todos los stats." },
+  qualTip: { pt: "Qualidade (0,8 a 1,8): multiplicador dos stats do Pokémon.", en: "Quality (0.8 to 1.8): multiplier for the Pokémon's stats.", es: "Calidad (0,8 a 1,8): multiplicador de los stats del Pokémon." },
+  legendaSelos: {
+    pt: "P = Potência · IV = Valores Individuais (6–192) · Q / Qual. = Qualidade · N = Nota (0–10)",
+    en: "P = Potency · IV = Individual Values (6–192) · Q / Qual. = Quality · N = Score (0–10)",
+    es: "P = Potencia · IV = Valores Individuales (6–192) · Q / Cal. = Calidad · N = Nota (0–10)",
+  },
   abrirFicha: { pt: "Abrir a ficha de {v}", en: "Open {v}'s sheet", es: "Abrir la ficha de {v}" },
   nv: { pt: "nv. {n}", en: "lv. {n}", es: "nv. {n}" },
   liberaEm: { pt: "libera em {t}", en: "unlocks in {t}", es: "se libera en {t}" },
@@ -247,6 +256,8 @@ export function PokemonTab() {
   const [buy, setBuy] = useState<Listing | null>(null);
   const [alert, setAlert] = useState(false);
   const [fetchedAt, setFetchedAt] = useState(Date.now());
+  useEscape(() => setDrawer(false), drawer);
+  useScrollLock(drawer);
   const applied = useDebounced(f, 450);
   const key = JSON.stringify(applied);
 
@@ -350,8 +361,8 @@ export function PokemonTab() {
                 <span className="text-right">{tt(m.nivel)}</span>
                 <span className="text-right">{tt(m.nota)}</span>
                 <span className="text-right">IV</span>
-                <span className="text-right">P</span>
-                <span className="text-right">{tt(m.colQual)}</span>
+                <span className="text-right"><AbbrTip label="P" text={tt(m.pTip)} /></span>
+                <span className="text-right"><AbbrTip label={tt(m.colQual)} text={tt(m.qualTip)} /></span>
                 <span className="text-right">{tt(m.preco)}</span>
                 <span />
               </div>
@@ -415,6 +426,7 @@ export function PokemonTab() {
                   );
                 })}
               </ul>
+              <p className="border-t border-line bg-tile/40 px-3 py-2 text-[11px] text-mute">{tt(m.legendaSelos)}</p>
             </div>
             <Pager page={page} onPage={setPage} hasMore={!!res.data?.more} />
           </>

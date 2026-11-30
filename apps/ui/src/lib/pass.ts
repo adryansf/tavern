@@ -1,6 +1,7 @@
 import { call } from "./admin";
 import { numId } from "./actions";
-import { locale, msgs, tr, type StrMsg } from "@/lib/i18n";
+import { msgs, tr, type StrMsg } from "@/lib/i18n";
+import { fmtInt, fmtShort } from "@/lib/utils";
 
 /**
  * Passe de Batalha: 30 dias de prêmios, na trilha grátis e na premium (VIP).
@@ -97,47 +98,49 @@ const ITEM: Record<number, { name: string; icon: string }> = {
 };
 export const PASS_ICON = { free: `${SITE}/img/passe-free.png`, vip: `${SITE}/img/passe-vip.png` };
 
-const nf = { format: (n: number) => new Intl.NumberFormat(locale()).format(n) };
-
 const m = msgs({
-  mi: { pt: "{n} mi", en: "{n}M", es: "{n} M" },
-  mil: { pt: "{n} mil", en: "{n}K", es: "{n} mil" },
-  coins: { pt: "{n} Coins", en: "{n} Coins", es: "{n} Coins" },
+  gold: { pt: "Gold", en: "Gold", es: "Oro" },
+  coins: { pt: "{n} Gold", en: "{n} Gold", es: "{n} Oro" },
   bola: { pt: "Bola #{id}", en: "Ball #{id}", es: "Ball #{id}" },
   boost: { pt: "Boost de {nome} por {h}h", en: "{nome} boost for {h}h", es: "Boost de {nome} por {h}h" },
   vip: { pt: "{d} dias de VIP", en: "{d} days of VIP", es: "{d} días de VIP" },
+  vipShort: { pt: "VIP", en: "VIP", es: "VIP" },
 });
 
-/** 250000 -> "250 mil"; 1500000 -> "1,5 mi". */
+/** 250000 -> "250K"; 1500000 -> "1.5M". */
 export function shortQty(n: number): string {
-  if (n >= 1_000_000) return tr(m.mi, { n: nf.format(n / 1_000_000) });
-  if (n >= 1000) return tr(m.mil, { n: nf.format(n / 1000) });
-  return nf.format(n);
+  return fmtShort(n);
 }
 
 export interface PrizeView {
   icon: string;
-  /** Rótulo curto embaixo do ícone: "×30", "1h", "250 mil", "3d". */
+  /** Rótulo curto da quantidade: "×30", "1h", "250K", "3d". */
   short: string;
+  /** Nome curto visível do prêmio: "Gold", "Beast Ball", "XP"... */
+  label: string;
   /** Nome completo (dica ao passar o mouse e leitor de tela). */
   name: string;
 }
 export function prizeView(p: Prize): PrizeView {
   switch (p.tipo) {
     case "coins":
-      return { icon: `${SITE}/assets/site/assets/ui/moeda-ouro.png`, short: shortQty(p.qtd), name: tr(m.coins, { n: nf.format(p.qtd) }) };
+      return { icon: `${SITE}/assets/site/assets/ui/moeda-ouro.png`, short: shortQty(p.qtd), label: tr(m.gold), name: tr(m.coins, { n: fmtInt(p.qtd) }) };
     case "bola": {
       const b = BALL[p.id];
-      return { icon: SITE + (b?.icon ?? ""), short: `×${nf.format(p.qtd)}`, name: `${nf.format(p.qtd)}× ${b?.name ?? tr(m.bola, { id: p.id })}` };
+      const label = b?.name ?? tr(m.bola, { id: p.id });
+      return { icon: SITE + (b?.icon ?? ""), short: `×${fmtInt(p.qtd)}`, label, name: `${fmtInt(p.qtd)}× ${label}` };
     }
     case "item": {
       const i = ITEM[p.id];
-      return { icon: SITE + (i?.icon ?? ""), short: `×${nf.format(p.qtd)}`, name: `${nf.format(p.qtd)}× ${i?.name ?? `Item #${p.id}`}` };
+      const label = i?.name ?? `Item #${p.id}`;
+      return { icon: SITE + (i?.icon ?? ""), short: `×${fmtInt(p.qtd)}`, label, name: `${fmtInt(p.qtd)}× ${label}` };
     }
-    case "boost":
-      return { icon: SITE + BOOST_ICON[p.boost], short: `${p.horas}h`, name: tr(m.boost, { nome: tr(BOOST_NAME[p.boost]), h: p.horas }) };
+    case "boost": {
+      const label = tr(BOOST_NAME[p.boost]);
+      return { icon: SITE + BOOST_ICON[p.boost], short: `${p.horas}h`, label, name: tr(m.boost, { nome: label, h: p.horas }) };
+    }
     case "vip":
-      return { icon: `${SITE}/assets/site/assets/loja/vip.png`, short: `${p.dias}d`, name: tr(m.vip, { d: p.dias }) };
+      return { icon: `${SITE}/assets/site/assets/loja/vip.png`, short: `${p.dias}d`, label: tr(m.vipShort), name: tr(m.vip, { d: p.dias }) };
   }
 }
 

@@ -1,11 +1,12 @@
-import { useMemo } from "react";
+import { ChevronDown } from "lucide-react";
+import { useMemo, useState } from "react";
 import { ItemSprite } from "@/components/Sprites";
 import { Coin } from "@/components/ui";
-import { type Valuation, fmtUsd, gemsToUsd } from "@/lib/valuation";
-import { useAccountIds, useAccountsMap } from "@/lib/telemetry";
-import { fmtInt, fmtShort } from "@/lib/utils";
 import { msgs, useT } from "@/lib/i18n";
 import { useItemLabel } from "@/lib/lang";
+import { useAccountIds, useAccountsMap } from "@/lib/telemetry";
+import { fmtInt, fmtShort } from "@/lib/utils";
+import { type Valuation, fmtUsd, gemsToUsd } from "@/lib/valuation";
 
 const m = msgs({
   indisponivel: { pt: "Valor do inventário indisponível agora: {e}", en: "Inventory value unavailable right now: {e}", es: "Valor del inventario no disponible ahora: {e}" },
@@ -15,6 +16,7 @@ const m = msgs({
   aria: { pt: "Valor estimado do inventário", en: "Estimated inventory value", es: "Valor estimado del inventario" },
   valorEstimado: { pt: "Valor estimado", en: "Estimated value", es: "Valor estimado" },
   valorGemas: { pt: "Valor em Gemas", en: "Value in Gems", es: "Valor en Gemas" },
+  expandirValor: { pt: "Expandir ou recolher detalhes do valor estimado", en: "Expand or collapse estimated value details", es: "Expandir o contraer detalles del valor estimado" },
   maisValem: { pt: "Os que mais valem", en: "Most valuable", es: "Los que más valen" },
   shinySuf: { pt: "{name} (shiny)", en: "{name} (shiny)", es: "{name} (shiny)" },
   nota: {
@@ -42,12 +44,23 @@ interface Line {
   shiny?: boolean;
 }
 
-/** Valor estimado do inventário: itens, raros e Pokémon shiny, em Gemas e em dólar. */
-export function ValueCard({ account, valuation, error }: { account: string; valuation: Valuation | null; error: string | null }) {
+/** Valor estimado do inventário: itens raros e Pokémon shiny, em Gemas e em dólar. No celular fica recolhido a uma linha expansível. */
+export function ValueCard({
+  account,
+  valuation,
+  error,
+  collapsible = true,
+}: {
+  account: string;
+  valuation: Valuation | null;
+  error: string | null;
+  collapsible?: boolean;
+}) {
   const t = useT();
   const itemLabel = useItemLabel();
   const accounts = useAccountsMap();
   const ids = useAccountIds();
+  const [expanded, setExpanded] = useState(false);
 
   const calc = useMemo(() => {
     if (!valuation) return null;
@@ -95,63 +108,92 @@ export function ValueCard({ account, valuation, error }: { account: string; valu
   if (!calc || !valuation) return <p className="card p-3 text-sm text-mute">{t(m.calculando)}</p>;
 
   const usd = gemsToUsd(calc.total, valuation);
+  const totalRounded = Math.round(calc.total);
+  const totalShort = fmtShort(totalRounded);
+  const totalExact = fmtInt(totalRounded);
   const parts = [
     { label: `${t(m.itensRaros)}${calc.rareCount ? ` (${fmtInt(calc.rareCount)})` : ""}`, v: calc.rare },
     { label: `${t(m.shiny)}${calc.shinyCount ? ` (${calc.shinyCount})` : ""}`, v: calc.shiny },
   ];
 
+  const detailsHiddenMobile = collapsible && !expanded;
+
   return (
     <section className="card space-y-3 p-3 sm:p-4" aria-label={t(m.aria)}>
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
+      {collapsible && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-label={t(m.expandirValor)}
+          onClick={() => setExpanded((v) => !v)}
+          className="flex w-full items-center justify-between gap-2 text-left xl:hidden"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="label shrink-0">{t(m.valorEstimado)}</span>
+            <span className="inline-flex items-center gap-1.5 font-display text-lg font-bold text-fg tnum" title={totalExact}>
+              <Coin kind="gem" size={18} />
+              {totalShort}
+            </span>
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
+            {usd != null && <span className="font-display text-sm font-semibold text-success tnum">≈ {fmtUsd(usd)}</span>}
+            <ChevronDown className={`size-4 text-mute transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} aria-hidden />
+          </span>
+        </button>
+      )}
+
+      <div className={`${collapsible ? "hidden xl:flex" : "flex"} flex-wrap items-end justify-between gap-x-6 gap-y-1`}>
         <div>
           <p className="label">{t(m.valorEstimado)}</p>
-          <p className="mt-1.5 flex items-center gap-2 font-display text-2xl font-bold tnum sm:text-3xl">
+          <p className="mt-1.5 flex items-center gap-2 font-display text-2xl font-bold tnum sm:text-3xl" title={totalExact}>
             <Coin kind="gem" size={28} />
-            {fmtInt(Math.round(calc.total))}
+            {totalShort}
           </p>
         </div>
         {usd != null && <p className="font-display text-lg font-semibold text-success tnum sm:text-xl">≈ {fmtUsd(usd)}</p>}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 text-center">
-        {parts.map((p) => (
-          <div key={p.label} className="tile p-2">
-            <p className="text-xs text-mute">{p.label}</p>
-            <p className="tnum mt-0.5 inline-flex items-center justify-center gap-1 font-semibold" title={t(m.valorGemas)}>
-              <Coin kind="gem" size={14} />
-              {fmtShort(Math.round(p.v))}
-            </p>
-            {usd != null && valuation.usdPerGem ? <p className="tnum text-[11px] text-mute">{fmtUsd(p.v * valuation.usdPerGem)}</p> : null}
-          </div>
-        ))}
-      </div>
-
-      {calc.top.length > 0 && (
-        <div>
-          <p className="label mb-1.5">{t(m.maisValem)}</p>
-          <ul className="divide-y divide-line">
-            {calc.top.map((l) => (
-              <li key={l.key} className="flex items-center gap-2.5 py-1.5 text-sm">
-                {l.shiny ? <span className="grid size-7 place-items-center text-lg">✨</span> : <ItemSprite icon={l.icon} size={28} alt="" />}
-                <span className="min-w-0 flex-1 truncate font-medium">{l.shiny ? t(m.shinySuf, { name: l.name }) : itemLabel(l.name)}</span>
-                <span className="tnum text-xs text-mute">
-                  {fmtShort(l.qty)} × {fmtShort(Math.round(l.unit))}
-                </span>
-                <span className="inline-flex items-center gap-1 tnum font-semibold">
-                  <Coin kind="gem" size={14} />
-                  {fmtShort(Math.round(l.total))}
-                </span>
-              </li>
-            ))}
-          </ul>
+      <div className={detailsHiddenMobile ? "hidden space-y-3 xl:block" : "space-y-3"}>
+        <div className="grid grid-cols-2 gap-2 text-center">
+          {parts.map((p) => (
+            <div key={p.label} className="tile p-2">
+              <p className="text-xs text-mute">{p.label}</p>
+              <p className="tnum mt-0.5 inline-flex items-center justify-center gap-1 font-semibold" title={t(m.valorGemas)}>
+                <Coin kind="gem" size={14} />
+                {fmtShort(Math.round(p.v))}
+              </p>
+              {usd != null && valuation.usdPerGem ? <p className="tnum text-[11px] text-mute">{fmtUsd(p.v * valuation.usdPerGem)}</p> : null}
+            </div>
+          ))}
         </div>
-      )}
 
-      <p className="text-xs text-mute">
-        {t(m.nota, { dias: valuation.days })}
-        {calc.unpriced > 0 && t(m.semVenda, { n: calc.unpriced })}
-        {calc.shinyUnknown > 0 && t(m.semPreco, { n: calc.shinyUnknown, calc: valuation.pending > 0 ? t(m.calculandoSuf) : "" })}
-      </p>
+        {calc.top.length > 0 && (
+          <div>
+            <p className="label mb-1.5">{t(m.maisValem)}</p>
+            <ul className="divide-y divide-line">
+              {calc.top.map((l) => (
+                <li key={l.key} className="flex items-center gap-2.5 py-1.5 text-sm">
+                  {l.shiny ? <span className="grid size-7 place-items-center text-lg">✨</span> : <ItemSprite icon={l.icon} size={28} alt="" />}
+                  <span className="min-w-0 flex-1 truncate font-medium">{l.shiny ? t(m.shinySuf, { name: l.name }) : itemLabel(l.name)}</span>
+                  <span className="tnum text-xs text-mute">
+                    {fmtShort(l.qty)} × {fmtShort(Math.round(l.unit))}
+                  </span>
+                  <span className="inline-flex items-center gap-1 tnum font-semibold">
+                    <Coin kind="gem" size={14} />
+                    {fmtShort(Math.round(l.total))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <p className="text-xs text-mute">
+          {t(m.nota, { dias: valuation.days })}
+          {calc.unpriced > 0 && t(m.semVenda, { n: calc.unpriced })}
+          {calc.shinyUnknown > 0 && t(m.semPreco, { n: calc.shinyUnknown, calc: valuation.pending > 0 ? t(m.calculandoSuf) : "" })}
+        </p>
+      </div>
     </section>
   );
 }

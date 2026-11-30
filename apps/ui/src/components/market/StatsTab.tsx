@@ -61,7 +61,7 @@ const m = msgs({
   vendasHoraAria: { pt: "Vendas por hora do dia", en: "Sales by hour of the day", es: "Ventas por hora del día" },
   hourAria: { pt: "{span}: {n} vendas", en: "{span}: {n} sales", es: "{span}: {n} ventas" },
   hourSel: { pt: "· {n} vendas ({p}% do dia)", en: "· {n} sales ({p}% of the day)", es: "· {n} ventas ({p}% del día)" },
-  hourHint: { pt: "Toque numa barra para ver as vendas daquela hora. Barras rosa são os 3 maiores picos.", en: "Tap a bar to see that hour's sales. Pink bars are the 3 biggest peaks.", es: "Toca una barra para ver las ventas de esa hora. Las barras rosas son los 3 picos más altos." },
+  hourHint: { pt: "Toque numa barra para ver as vendas daquela hora. Barras em destaque são os 3 maiores picos.", en: "Tap a bar to see that hour's sales. Highlighted bars are the 3 biggest peaks.", es: "Toca una barra para ver las ventas de esa hora. Las barras destacadas son los 3 picos más altos." },
   periodoAria: { pt: "Vendas por período do dia", en: "Sales by time of day", es: "Ventas por período del día" },
   parcialHoras: {
     pt: (v: { span: string }) => <>O painel começou a coletar há <b className="text-fg">{v.span}</b>, então estes horários ainda são parciais. Eles ficam mais confiáveis a cada dia.</>,
@@ -182,7 +182,7 @@ const PERIODS: { id: StatsPeriod; label: StrMsg }[] = [
   { id: "30d", label: { pt: "30 dias", en: "30 days", es: "30 días" } },
 ];
 const BLUE = "#6cb6ff";
-const PINK = "rgb(var(--brand))";
+const BRAND = "rgb(var(--brand))";
 const GRID = "rgb(var(--line))";
 const SHOW_FIRST = 10;
 
@@ -308,7 +308,7 @@ function VolumeChart({ stats }: { stats: MarketStats }) {
                     ) : (
                       <>
                         <span className="block w-full" style={{ height: `${(b.itemVolume / max) * 100}%`, background: BLUE, opacity: pick != null && pick !== i ? 0.45 : 1 }} />
-                        <span className="block w-full rounded-t-sm" style={{ height: `${(b.pokemonVolume / max) * 100}%`, background: PINK, opacity: pick != null && pick !== i ? 0.45 : 1 }} />
+                        <span className="block w-full rounded-t-sm" style={{ height: `${(b.pokemonVolume / max) * 100}%`, background: BRAND, opacity: pick != null && pick !== i ? 0.45 : 1 }} />
                         {b.volume === 0 && <span className="block w-full rounded-sm bg-line" style={{ height: 3 }} />}
                       </>
                     )}
@@ -340,7 +340,7 @@ function VolumeChart({ stats }: { stats: MarketStats }) {
             <span className="size-2.5 rounded-sm" style={{ background: BLUE }} /> {t(m.itens)} <Money v={shown.itemVolume} moeda={stats.moeda} short />
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-sm" style={{ background: PINK }} /> {t(m.pokemon)} <Money v={shown.pokemonVolume} moeda={stats.moeda} short />
+            <span className="size-2.5 rounded-sm" style={{ background: BRAND }} /> {t(m.pokemon)} <Money v={shown.pokemonVolume} moeda={stats.moeda} short />
           </span>
         </p>
         {pick == null && <p className="mt-1.5 text-[11px] text-mute">{t(m.toqueBarra)}</p>}
@@ -377,12 +377,12 @@ function IndexChart({ index }: { index: NonNullable<MarketStats["index"]> }) {
     <div>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full touch-manipulation" role="img" aria-label={t(m.indexAria, { v: fmtPct(index.change) })}>
         <line x1={pad} x2={W - pad} y1={y(100)} y2={y(100)} stroke="rgb(var(--mute))" strokeWidth="1" strokeDasharray="4 4" />
-        <polygon points={`${x(0)},${H - pad} ${line} ${x(pts.length - 1)},${H - pad}`} fill={PINK} opacity="0.1" />
-        <polyline points={line} fill="none" stroke={PINK} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        <polygon points={`${x(0)},${H - pad} ${line} ${x(pts.length - 1)},${H - pad}`} fill={BRAND} opacity="0.1" />
+        <polyline points={line} fill="none" stroke={BRAND} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
         {pts.map((p, i) => (
           <g key={p.day} onMouseEnter={() => setPick(i)} onClick={() => setPick(i)}>
             <rect x={x(i) - (W - pad * 2) / (pts.length - 1) / 2} y={0} width={(W - pad * 2) / (pts.length - 1)} height={H} fill="transparent" />
-            {pick === i && <circle cx={x(i)} cy={y(p.index)} r="5" fill={PINK} stroke="rgb(var(--void))" strokeWidth="2" />}
+            {pick === i && <circle cx={x(i)} cy={y(p.index)} r="5" fill={BRAND} stroke="rgb(var(--void))" strokeWidth="2" />}
           </g>
         ))}
       </svg>
@@ -453,7 +453,7 @@ function HoursChart({ hours, from, now }: { hours: MarketStats["hours"]; from: n
             >
               <span
                 className="block w-full rounded-t-sm transition-opacity"
-                style={{ height: `${d.sales ? Math.max((d.sales / max) * 100, 6) : 3}%`, background: pick === d.h ? "rgb(var(--fg))" : peak.has(d.h) ? PINK : d.sales ? "#3a4057" : "#2c3142", opacity: pick != null && pick !== d.h ? 0.55 : 1 }}
+                style={{ height: `${d.sales ? Math.max((d.sales / max) * 100, 6) : 3}%`, background: pick === d.h ? "rgb(var(--fg))" : peak.has(d.h) ? BRAND : d.sales ? "#3a4057" : "#2c3142", opacity: pick != null && pick !== d.h ? 0.55 : 1 }}
               />
             </button>
           ))}

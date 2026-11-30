@@ -31,6 +31,12 @@ export function fmtShort(n: number): string {
   return `${n < 0 ? "-" : ""}${s}${units[i - 1]}`;
 }
 export const fmtCompact = (n: number) => (Math.abs(n) >= 10_000 ? fmts().compact.format(n) : fmtInt(n));
+/** Decimal no idioma atual com casas fixas: fmtDec(1.35, 2) -> "1,35" (pt) / "1.35" (en). Use em vez de toFixed. */
+export const fmtDec = (n: number, digits = 1) =>
+  new Intl.NumberFormat(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+/** Porcentagem no idioma atual a partir de 0–100: fmtPct(45.2) -> "45,2%" (pt). */
+export const fmtPct = (n: number, digits = 1) =>
+  `${new Intl.NumberFormat(locale(), { maximumFractionDigits: digits }).format(n)}%`;
 
 export function fmtDuration(minutes: number) {
   const s = Math.max(0, Math.round(minutes * 60));

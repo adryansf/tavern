@@ -1,5 +1,5 @@
 import { Info, Scale } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check2 } from "@/components/SettingsView";
 import { PokemonSprite, ShinyMark } from "@/components/Sprites";
 import { actions, type PokemonSheet } from "@/lib/actions";
@@ -28,9 +28,9 @@ const m = msgs({
   nenhumaOnline: { pt: "Nenhuma conta online.", en: "No accounts online.", es: "Ninguna cuenta en línea." },
   conta: { pt: "Conta", en: "Account", es: "Cuenta" },
   meLine: {
-    pt: "nv. {lv} · P{p} · Q {q} · treinador {tr}",
-    en: "lv. {lv} · P{p} · Q {q} · trainer {tr}",
-    es: "nv. {lv} · P{p} · Q {q} · entrenador {tr}",
+    pt: "nv. {lv} · Potência P{p} · Qualidade {q} · treinador {tr}",
+    en: "lv. {lv} · Potency P{p} · Quality {q} · trainer {tr}",
+    es: "nv. {lv} · Potencia P{p} · Calidad {q} · entrenador {tr}",
   },
   carregando: { pt: "Carregando…", en: "Loading…", es: "Cargando…" },
   candTitle: { pt: "Candidato", en: "Candidate", es: "Candidato" },
@@ -71,6 +71,7 @@ const m = msgs({
     es: "5 = igual al actual; 0 = la mitad del XP/h o menos; 10 = el triple (escala teórica). Si tarda en pagarse, pierde hasta 3 puntos.",
   },
   xpSeu: { pt: "XP/h do seu, hoje", en: "Your XP/h, today", es: "XP/h del tuyo, hoy" },
+  naHunt: { pt: "Hunt: {nome}", en: "Hunt: {nome}", es: "Hunt: {nome}" },
   semHunt: { pt: "sem hunt viável", en: "no viable hunt", es: "sin hunt viable" },
   xpDele: { pt: "XP/h dele no nv. {n}", en: "Its XP/h at lv. {n}", es: "Su XP/h en el nv. {n}" },
   empataNivel: { pt: "Empata no nível", en: "Breaks even at level", es: "Empata en el nivel" },
@@ -185,12 +186,19 @@ export function WorthTab() {
   const [cand, setCand] = useState<Cand | null>(null);
   const [prog, setProg] = useState<{ f: number; fase: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
+
+  const scrollResultOnPhone = () => {
+    if (typeof window === "undefined" || !window.matchMedia("(max-width: 1023px)").matches) return;
+    requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
 
   const run = async () => {
     if (!mine.data) return;
     setError(null);
     setResult(null);
     setProg({ f: 0, fase: tr(m.preparando) });
+    scrollResultOnPhone();
     try {
       let c: Cand;
       if (useListing && fromListing?.ficha) {
@@ -211,8 +219,10 @@ export function WorthTab() {
       setCand(c);
       const r = await analisar(mine.data, c, mine.data.trainerLevel, (f, fase) => setProg({ f, fase }));
       setResult(r);
+      scrollResultOnPhone();
     } catch (e) {
       setError(errMsg(e));
+      scrollResultOnPhone();
     } finally {
       setProg(null);
     }
@@ -252,9 +262,9 @@ export function WorthTab() {
         <section className="card space-y-3 p-4">
           <SectionHead title={t(m.candTitle)} hint={t(m.candHint)} />
           {fromListing && (
-            <div className="flex gap-1 rounded-full bg-tile p-0.5 text-xs font-semibold">
+            <div className="flex gap-1 rounded-full bg-tile p-0.5 text-xs font-semibold" role="group" aria-label={t(m.candTitle)}>
               {[true, false].map((v) => (
-                <button key={String(v)} type="button" className={`flex-1 rounded-full px-3 py-1.5 ${useListing === v ? "bg-raised text-fg" : "text-mute"}`} onClick={() => setUseListing(v)}>
+                <button key={String(v)} type="button" aria-pressed={useListing === v} className={`flex-1 rounded-full px-3 py-1.5 ${useListing === v ? "bg-raised text-fg" : "text-mute"}`} onClick={() => setUseListing(v)}>
                   {v ? t(m.doAnuncio) : t(m.aMao)}
                 </button>
               ))}
@@ -297,7 +307,7 @@ export function WorthTab() {
         </section>
       </div>
 
-      <div className="min-w-0 space-y-4">
+      <div ref={resultRef} className="min-w-0 scroll-mt-4 space-y-4">
         {prog ? (
           <div className="card space-y-2 p-6">
             <p className="text-sm font-semibold">{prog.fase}…</p>
@@ -324,8 +334,8 @@ export function WorthTab() {
             </section>
 
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-              <KpiCard label={t(m.xpSeu)} value={fmtShort(result.atual.xpH)} sub={result.atual.hunt?.nome ?? t(m.semHunt)} />
-              <KpiCard label={t(m.xpDele, { n: fmtInt(result.trilha.at(-1)!.nivel) })} value={fmtShort(result.trilha.at(-1)!.xpH)} sub={result.trilha.at(-1)!.hunt?.nome ?? t(m.semHunt)} tone={cmp.ganhoH > 0 ? "up" : cmp.ganhoH < 0 ? "down" : "flat"} />
+              <KpiCard label={t(m.xpSeu)} value={fmtShort(result.atual.xpH)} sub={result.atual.hunt ? t(m.naHunt, { nome: result.atual.hunt.nome }) : t(m.semHunt)} />
+              <KpiCard label={t(m.xpDele, { n: fmtInt(result.trilha.at(-1)!.nivel) })} value={fmtShort(result.trilha.at(-1)!.xpH)} sub={result.trilha.at(-1)!.hunt ? t(m.naHunt, { nome: result.trilha.at(-1)!.hunt!.nome }) : t(m.semHunt)} tone={cmp.ganhoH > 0 ? "up" : cmp.ganhoH < 0 ? "down" : "flat"} />
               <KpiCard label={t(m.empataNivel)} value={cmp.empate ? fmtInt(Math.round(cmp.empate.nivel)) : t(m.nunca)} sub={cmp.empate ? (cmp.empate.horas > 0 ? t(m.depoisDe, { h: horas(cmp.empate.horas) }) : t(m.jaRende)) : t(m.naoAlcanca)} />
               <KpiCard label={t(m.sePaga)} value={horas(cmp.horasRetorno)} sub={!cmp.empate ? t(m.naoPaga) : cmp.xpPerdido ? t(m.xpDeixado, { xp: fmtShort(cmp.xpPerdido) }) : t(m.semXpPerdido)} />
             </div>

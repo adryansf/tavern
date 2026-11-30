@@ -6,8 +6,8 @@ const m = msgs({
   xpCurto: { pt: "XP", en: "XP", es: "XP" },
   xpTreinador: { pt: "XP/h (Treinador)", en: "XP/h (Trainer)", es: "XP/h (Entrenador)" },
   xpTreinadorCurto: { pt: "XP Trein.", en: "Trainer XP", es: "XP Entren." },
-  ouro: { pt: "Ouro/h", en: "Gold/h", es: "Oro/h" },
-  ouroCurto: { pt: "Ouro", en: "Gold", es: "Oro" },
+  ouro: { pt: "Gold/h", en: "Gold/h", es: "Oro/h" },
+  ouroCurto: { pt: "Gold", en: "Gold", es: "Oro" },
   shiny: { pt: "Shiny/h", en: "Shiny/h", es: "Shiny/h" },
   shinyCurto: { pt: "Shiny", en: "Shiny", es: "Shiny" },
   fragmento: { pt: "Fragmento/h", en: "Fragment/h", es: "Fragmento/h" },
@@ -26,7 +26,6 @@ const m = msgs({
   autoCatch: { pt: "Captura", en: "Catch", es: "Captura" },
   autoPassClaim: { pt: "Passe", en: "Pass", es: "Pase" },
   pvpAuto: { pt: "PVP", en: "PvP", es: "PvP" },
-  autoVoltarHunt: { pt: "Voltar à hunt", en: "Back to hunt", es: "Volver a la hunt" },
 });
 
 /** Modo de hunt da conta. Manual = fica onde está; Fixa = sempre a mesma hunt; Automática = melhor hunt do simulador. */
@@ -78,7 +77,7 @@ export function huntModeLabel(a: AccountAutomation | null | undefined, fixedName
   return tr(m.manual);
 }
 
-/** As automações liga/desliga mostradas no resumo do card (o modo de hunt fica à parte). */
+/** As automações liga/desliga mostradas diretamente na aba Automação (o modo de hunt fica à parte; `autoVoltarHunt` fica sob Avançado e é gerida pelo Pausar/Retomar). */
 export const AUTOMATION_FLAGS: { key: keyof AccountAutomation; label: StrMsg }[] = [
   { key: "gameAutoPotion", label: m.gameAutoPotion },
   { key: "gameAutoRevive", label: m.gameAutoRevive },
@@ -90,7 +89,6 @@ export const AUTOMATION_FLAGS: { key: keyof AccountAutomation; label: StrMsg }[]
   { key: "autoCatch", label: m.autoCatch },
   { key: "autoPassClaim", label: m.autoPassClaim },
   { key: "pvpAuto", label: m.pvpAuto },
-  { key: "autoVoltarHunt", label: m.autoVoltarHunt },
 ];
 
 export function automationCount(a?: AccountAutomation | null) {

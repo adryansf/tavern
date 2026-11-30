@@ -1,7 +1,9 @@
 import { Crosshair, HeartPulse, Layers, Pause, Play, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { ConsolidateCoinsPanel } from "@/components/FeaturesTab";
 import { Modal, Notice } from "@/components/SettingsView";
+import { ConfirmDialog } from "@/components/ui";
 import { actions, useHuntCatalog } from "@/lib/actions";
 import { useAccountIds, useAccountsMap } from "@/lib/telemetry";
 import { syncBestHuntBeforeResume } from "@/lib/usePauseToggle";
@@ -9,29 +11,41 @@ import { msgs, tr, useT } from "@/lib/i18n";
 
 const m = msgs({
   erroInesperado: { pt: "Erro inesperado", en: "Unexpected error", es: "Error inesperado" },
-  titulo: { pt: "Ações em massa (modo eco)", en: "Bulk actions (eco mode)", es: "Acciones en masa (modo eco)" },
+  titulo: { pt: "Ações em massa (modo eco)", en: "Bulk actions (echo mode)", es: "Acciones en masa (modo eco)" },
+  emEsperaSuf: { pt: " · {n} em espera", en: " · {n} waiting", es: " · {n} en espera" },
   intro: {
-    pt: (v: { online: number; paused: number; total: number }) => (
+    pt: (v: { online: number; paused: number; waiting: string; total: number }) => (
       <>
-        Aplique comandos de uma só vez em todas as contas gerenciadas (
-        <b className="text-fg">{v.online}</b> online · <b className="text-fg">{v.paused}</b> pausadas ·{" "}
+        Modo eco: envia o mesmo comando de uma só vez para todas as contas gerenciadas (
+        <b className="text-fg">{v.online}</b> online · <b className="text-fg">{v.paused}</b> pausadas{v.waiting} ·{" "}
         <b className="text-fg">{v.total}</b> total).
       </>
     ),
-    en: (v: { online: number; paused: number; total: number }) => (
+    en: (v: { online: number; paused: number; waiting: string; total: number }) => (
       <>
-        Apply commands to all managed accounts at once (
-        <b className="text-fg">{v.online}</b> online · <b className="text-fg">{v.paused}</b> paused ·{" "}
+        Echo mode: sends the same command to all managed accounts at once (
+        <b className="text-fg">{v.online}</b> online · <b className="text-fg">{v.paused}</b> paused{v.waiting} ·{" "}
         <b className="text-fg">{v.total}</b> total).
       </>
     ),
-    es: (v: { online: number; paused: number; total: number }) => (
+    es: (v: { online: number; paused: number; waiting: string; total: number }) => (
       <>
-        Aplica comandos de una sola vez a todas las cuentas gestionadas (
-        <b className="text-fg">{v.online}</b> en línea · <b className="text-fg">{v.paused}</b> pausadas ·{" "}
+        Modo eco: envía el mismo comando de una sola vez a todas las cuentas gestionadas (
+        <b className="text-fg">{v.online}</b> en línea · <b className="text-fg">{v.paused}</b> pausadas{v.waiting} ·{" "}
         <b className="text-fg">{v.total}</b> en total).
       </>
     ),
+  },
+  nenhumaOnlineHint: {
+    pt: "Nenhuma conta online: ações de Centro, equipar e trocar hunt ficam desativadas.",
+    en: "No online account: Center, equip and hunt actions are disabled.",
+    es: "Ninguna cuenta en línea: las acciones de Centro, equipar y cambiar hunt están desactivadas.",
+  },
+  confirmPausarTitulo: { pt: "Pausar todas as contas?", en: "Pause all accounts?", es: "¿Pausar todas las cuentas?" },
+  confirmPausarMsg: {
+    pt: "Todas as {n} contas vão ao Centro Pokémon e desconectam, sem tentar reconectar até você retomar.",
+    en: "All {n} accounts will go to the Pokémon Center and disconnect, without trying to reconnect until you resume them.",
+    es: "Todas las {n} cuentas irán al Centro Pokémon y se desconectarán, sin intentar reconectar hasta que las reanudes.",
   },
   controleGeral: { pt: "Controle geral", en: "General control", es: "Control general" },
   pausadas: {
@@ -115,9 +129,11 @@ export function BulkActionsModal({ onClose }: { onClose: () => void }) {
   const [potionId, setPotionId] = useState(70070);
   const [ballId, setBallId] = useState(4);
   const [huntSlug, setHuntSlug] = useState("");
+  const [confirmPauseAll, setConfirmPauseAll] = useState(false);
 
   const onlineCount = ids.filter((id) => accounts[id]?.status === "online").length;
   const pausedCount = ids.filter((id) => accounts[id]?.paused).length;
+  const waitingCount = ids.filter((id) => accounts[id]?.status === "paused_cooldown" && !accounts[id]?.paused).length;
 
   const run = async (fn: () => Promise<{ tone: "ok" | "warn"; text: string }>) => {
     setBusy(true);
@@ -134,8 +150,16 @@ export function BulkActionsModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={t(m.titulo)} onClose={onClose} wide>
       <p className="text-xs text-mute sm:text-sm">
-        {t(m.intro, { online: onlineCount, paused: pausedCount, total: ids.length })}
+        {t(m.intro, {
+          online: onlineCount,
+          paused: pausedCount,
+          waiting: waitingCount > 0 ? t(m.emEsperaSuf, { n: waitingCount }) : "",
+          total: ids.length,
+        })}
       </p>
+      {onlineCount === 0 && ids.length > 0 && (
+        <p className="text-xs text-warning">{t(m.nenhumaOnlineHint)}</p>
+      )}
 
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
 
@@ -149,12 +173,7 @@ export function BulkActionsModal({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             disabled={busy || ids.length === 0}
-            onClick={() =>
-              void run(async () => {
-                const r = await actions.bulkPause(true);
-                return { tone: "ok", text: t(m.pausadas, { n: r.count }) };
-              })
-            }
+            onClick={() => setConfirmPauseAll(true)}
             className="btn"
           >
             <Pause className="size-4" aria-hidden />
@@ -200,11 +219,12 @@ export function BulkActionsModal({ onClose }: { onClose: () => void }) {
       {/* Equipar Poção / Bola em todas */}
       <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
         <div className="space-y-2.5 border-t border-line pt-4">
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+          <label htmlFor="bulk-potion" className="flex items-center gap-1.5 text-sm font-semibold text-fg">
             <Sparkles className="size-4 text-mute" aria-hidden />
             {t(m.pocaoTodas)}
-          </div>
+          </label>
           <select
+            id="bulk-potion"
             className="field w-full text-sm"
             value={potionId}
             onChange={(e) => setPotionId(Number(e.target.value))}
@@ -237,11 +257,12 @@ export function BulkActionsModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="space-y-2.5 border-t border-line pt-4">
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+          <label htmlFor="bulk-ball" className="flex items-center gap-1.5 text-sm font-semibold text-fg">
             <Sparkles className="size-4 text-mute" aria-hidden />
             {t(m.bolaTodas)}
-          </div>
+          </label>
           <select
+            id="bulk-ball"
             className="field w-full text-sm"
             value={ballId}
             onChange={(e) => setBallId(Number(e.target.value))}
@@ -277,13 +298,14 @@ export function BulkActionsModal({ onClose }: { onClose: () => void }) {
       {/* Trocar Hunt em todas */}
       {catalog && catalog.hunts.length > 0 && (
         <div className="space-y-2.5 border-t border-line pt-4">
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+          <label htmlFor="bulk-hunt" className="flex items-center gap-1.5 text-sm font-semibold text-fg">
             <Crosshair className="size-4 text-mute" aria-hidden />
             {t(m.trocarHunt)}
             <span className="font-normal text-mute">{t(m.filaAuto)}</span>
-          </div>
+          </label>
           <div className="flex flex-col gap-2 sm:flex-row">
             <select
+              id="bulk-hunt"
               className="field flex-1 text-sm"
               value={huntSlug}
               onChange={(e) => setHuntSlug(e.target.value)}
@@ -323,6 +345,24 @@ export function BulkActionsModal({ onClose }: { onClose: () => void }) {
       <div className="border-t border-line pt-4">
         <ConsolidateCoinsPanel />
       </div>
+      {typeof document !== "undefined" &&
+        createPortal(
+          <ConfirmDialog
+            open={confirmPauseAll}
+            title={t(m.confirmPausarTitulo)}
+            message={t(m.confirmPausarMsg, { n: ids.length })}
+            confirmLabel={t(m.pausarTodas)}
+            busy={busy}
+            onCancel={() => !busy && setConfirmPauseAll(false)}
+            onConfirm={() =>
+              void run(async () => {
+                const r = await actions.bulkPause(true);
+                return { tone: "ok", text: t(m.pausadas, { n: r.count }) };
+              }).then(() => setConfirmPauseAll(false))
+            }
+          />,
+          document.body,
+        )}
     </Modal>
   );
 }

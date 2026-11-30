@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { authApi, onVaultLocked, type AuthStatus } from "@/lib/admin";
 import { startTelemetry } from "@/lib/telemetry";
@@ -42,6 +43,30 @@ const m = msgs({
   minimo: { pt: "Mínimo de {n} caracteres.", en: "At least {n} characters.", es: "Mínimo de {n} caracteres." },
   entrando: { pt: "Entrando…", en: "Signing in…", es: "Iniciando sesión…" },
   entrar: { pt: "Entrar", en: "Sign in", es: "Iniciar sesión" },
+  cofreBloqueado: { pt: "Cofre bloqueado", en: "Vault locked", es: "Bóveda bloqueada" },
+  mostrarSenha: { pt: "Mostrar senha", en: "Show password", es: "Mostrar contraseña" },
+  ocultarSenha: { pt: "Ocultar senha", en: "Hide password", es: "Ocultar contraseña" },
+  esqueceuTitulo: { pt: "Esqueceu a senha mestra?", en: "Forgot your master password?", es: "¿Olvidaste la contraseña maestra?" },
+  esqueceuTexto: {
+    pt: (
+      <>
+        A senha mestra <b className="text-fg">não pode ser recuperada</b> porque o cofre é criptografado localmente com ela. Para redefinir o cofre, feche o Tavern, apague o arquivo{" "}
+        <code className="rounded bg-raised px-1 py-0.5 font-mono text-[11px] text-fg">vault.json</code> (e os dados locais, se quiser começar do zero) na pasta de dados do Tavern e abra o app de novo para criar outra senha e reconectar suas contas. Nada muda no jogo.
+      </>
+    ),
+    en: (
+      <>
+        The master password <b className="text-fg">cannot be recovered</b> because the vault is encrypted locally with it. To reset the vault, close Tavern, delete the{" "}
+        <code className="rounded bg-raised px-1 py-0.5 font-mono text-[11px] text-fg">vault.json</code> file (and local data if starting fresh) in Tavern's data folder, and reopen the app to create a new password and reconnect your accounts. Nothing changes in the game.
+      </>
+    ),
+    es: (
+      <>
+        La contraseña maestra <b className="text-fg">no se puede recuperar</b> porque la bóveda se cifra localmente con ella. Para restablecer la bóveda, cierra Tavern, elimina el archivo{" "}
+        <code className="rounded bg-raised px-1 py-0.5 font-mono text-[11px] text-fg">vault.json</code> (y los datos locales si empiezas de cero) en la carpeta de datos de Tavern y vuelve a abrir la app para crear otra contraseña y reconectar tus cuentas. Nada cambia en el juego.
+      </>
+    ),
+  },
   carregando: { pt: "Carregando…", en: "Loading…", es: "Cargando…" },
   semConexao: {
     pt: "Não consegui falar com o Tavern. Ele está rodando?",
@@ -139,6 +164,7 @@ function Setup({ status, onDone }: { status: AuthStatus; onDone: () => void }) {
 function Login({ status, onDone }: { status: AuthStatus; onDone: () => void }) {
   const t = useT();
   const [pw, setPw] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [remember, setRemember] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -159,9 +185,28 @@ function Login({ status, onDone }: { status: AuthStatus; onDone: () => void }) {
   return (
     <Shell>
       <form className="space-y-3" onSubmit={submit}>
+        <h2 className="text-center font-display text-lg font-bold text-fg">{t(m.cofreBloqueado)}</h2>
         <label className="block space-y-1.5">
           <span className="label block">{t(m.senhaMestra)}</span>
-          <input className="field w-full" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" autoFocus />
+          <div className="relative">
+            <input
+              className="field w-full pr-10"
+              type={showPw ? "text" : "password"}
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+              autoComplete="current-password"
+              autoFocus
+            />
+            <button
+              type="button"
+              onClick={() => setShowPw((v) => !v)}
+              aria-label={showPw ? t(m.ocultarSenha) : t(m.mostrarSenha)}
+              aria-pressed={showPw}
+              className="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded text-mute hover:text-fg"
+            >
+              {showPw ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+            </button>
+          </div>
         </label>
         {status.canRemember && <RememberCheck checked={remember} onChange={setRemember} />}
         {error && (
@@ -172,6 +217,10 @@ function Login({ status, onDone }: { status: AuthStatus; onDone: () => void }) {
         <button className="btn w-full" data-active="true" type="submit" disabled={busy || !pw}>
           {busy ? t(m.entrando) : t(m.entrar)}
         </button>
+        <details className="rounded-well border border-line bg-tile/60 px-3 py-2 text-xs text-mute">
+          <summary className="cursor-pointer font-medium text-fg">{t(m.esqueceuTitulo)}</summary>
+          <p className="mt-2 leading-relaxed">{t(m.esqueceuTexto)}</p>
+        </details>
       </form>
     </Shell>
   );

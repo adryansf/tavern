@@ -1,13 +1,15 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Loader2 } from "lucide-react";
+import { Check, ChevronDown, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ItemSprite } from "@/components/Sprites";
 import { actions } from "@/lib/actions";
 import { useHideDeckViews } from "@/lib/deckOverlay";
+import { useAccount } from "@/lib/telemetry";
 import type { EquippedItem } from "@/lib/types";
 import { msgs, useT } from "@/lib/i18n";
 import { fmtInt } from "@/lib/utils";
+import { useEscape } from "@/lib/escape";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const W = 288;
@@ -49,9 +51,11 @@ const m = msgs({
     en: (v: NV) => `${v.name} equipped.`,
     es: (v: NV) => `${v.name} ${EQ_ES[v.kind]}.`,
   },
+  escolher: { pt: "Escolher", en: "Choose", es: "Elegir" },
   naoTrocou: { pt: "Não foi possível trocar.", en: "Couldn't change it.", es: "No se pudo cambiar." },
   semEstoque: { pt: "sem estoque", en: "out of stock", es: "sin stock" },
   semEstoqueCompra: { pt: "sem estoque · o bot compra", en: "out of stock · the bot buys more", es: "sin stock · el bot compra" },
+  semEstoqueDesligada: { pt: "sem estoque · reposição desligada", en: "out of stock · restock off", es: "sin stock · reposición desactivada" },
   emEstoque: {
     pt: (v: { qty: string }) => <>em estoque: <span className="tnum">{v.qty}</span></>,
     en: (v: { qty: string }) => <>in stock: <span className="tnum">{v.qty}</span></>,
@@ -82,17 +86,21 @@ export function EquipPopover({
   const [note, setNote] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const t = useT();
+  const acc = useAccount(accId);
+  const auto = acc?.automation;
+  const gatePaused = Boolean(acc?.control?.paused);
+  const restockOn =
+    !gatePaused &&
+    Boolean(kind === "potion" ? auto?.autoPotion : kind === "ball" ? auto?.autoBallRestock : auto?.autoReviveRestock);
+  useEscape(onClose);
 
   useEffect(() => {
     const out = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && onClose();
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("pointerdown", out);
-    document.addEventListener("keydown", key);
     window.addEventListener("resize", onClose);
     window.addEventListener("scroll", onClose, true);
     return () => {
       document.removeEventListener("pointerdown", out);
-      document.removeEventListener("keydown", key);
       window.removeEventListener("resize", onClose);
       window.removeEventListener("scroll", onClose, true);
     };
@@ -157,7 +165,13 @@ export function EquipPopover({
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate text-sm font-medium leading-tight ${on ? "text-brand" : ""}`}>{o.name}</span>
                   <span className={`block text-xs ${empty ? "text-danger" : "text-mute"}`}>
-                    {empty ? (kind === "ball" && o.id === BEAST_BALL ? t(m.semEstoque) : t(m.semEstoqueCompra)) : t(m.emEstoque, { qty: fmtInt(o.qty) })}
+                    {empty
+                      ? kind === "ball" && o.id === BEAST_BALL
+                        ? t(m.semEstoque)
+                        : restockOn
+                          ? t(m.semEstoqueCompra)
+                          : t(m.semEstoqueDesligada)
+                      : t(m.emEstoque, { qty: fmtInt(o.qty) })}
                   </span>
                 </span>
                 {busy === o.id ? <Loader2 className="size-4 shrink-0 animate-spin text-brand" aria-hidden /> : on ? <Check className="size-4 shrink-0 text-brand" aria-hidden /> : null}
@@ -181,5 +195,57 @@ export function EquipPopover({
       </AnimatePresence>
     </motion.div>,
     document.body,
+  );
+}
+
+/**
+ * Botão com foto, nome e estoque do item equipado (poção, bola ou revive) que abre o mesmo seletor do card da conta.
+ * Usado onde a automação precisa dizer qual item é usado e reposto (ex.: Detalhes → Automação).
+ */
+export function EquipPicker({
+  kind,
+  accId,
+  label,
+  item,
+  options,
+}: {
+  kind: Kind;
+  accId: string;
+  label: string;
+  item?: EquippedItem | null;
+  options?: EquippedItem[];
+}) {
+  const t = useT();
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const can = !!options && options.length > 0;
+  return (
+    <>
+      <button
+        type="button"
+        disabled={!can}
+        aria-haspopup="dialog"
+        aria-label={t(m.trocar, { kind })}
+        title={t(m.trocar, { kind })}
+        onClick={(e) => setAnchor(e.currentTarget.getBoundingClientRect())}
+        className="flex w-full min-w-0 items-center gap-2.5 rounded-well bg-surface px-2.5 py-2 text-left transition-colors enabled:hover:bg-raised enabled:active:scale-[.99] disabled:cursor-default"
+      >
+        <span className="flex size-9 shrink-0 items-center justify-center">
+          <ItemSprite icon={item?.icon} size={32} alt="" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-xs text-mute">{label}</span>
+          <span className="flex min-w-0 items-baseline gap-1.5 text-sm font-semibold">
+            <span className="min-w-0 truncate">{item?.name ?? t(m.escolher)}</span>
+            {item && <span className={`tnum shrink-0 text-xs font-medium ${item.qty > 0 ? "text-mute" : "text-danger"}`}>×{fmtInt(item.qty)}</span>}
+          </span>
+        </span>
+        {can && <ChevronDown className="size-4 shrink-0 text-mute" aria-hidden />}
+      </button>
+      <AnimatePresence>
+        {anchor && options && (
+          <EquipPopover kind={kind} accId={accId} options={options} selectedId={item?.id} anchor={anchor} onClose={() => setAnchor(null)} />
+        )}
+      </AnimatePresence>
+    </>
   );
 }

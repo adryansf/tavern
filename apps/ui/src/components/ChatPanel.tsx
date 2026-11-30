@@ -126,7 +126,7 @@ function renderBody(text: string, mine: string[], linkable: boolean): { nodes: R
 function withPokemonLink(text: string, pk: NonNullable<ChatMsg["pk"]>, open: (el: Element) => void, title: string): ReactNode {
   const at = text.indexOf(pk.label);
   const btn = (
-    <button type="button" className="cm-pk" title={title} onClick={(e) => open(e.currentTarget)}>
+    <button type="button" className="cm-pk text-fg" title={title} onClick={(e) => open(e.currentTarget)}>
       {pk.label}
     </button>
   );
@@ -144,23 +144,32 @@ const Row = memo(function Row({ m, mine }: { m: ChatMsg; mine: string[] }) {
   const parsed = m.kind === "msg" || m.kind === "share" ? renderBody(m.text, mine, !!m.cargo && LINKERS.has(m.cargo)) : null;
   const pk = m.pk;
   const openPk = (el: Element) => pk && openSheet({ kind: "public", nick: pk.nick, id: pk.id }, el);
+  const isAd = m.kind === "ad";
+  const isRare = m.kind === "rare";
+  const isShiny = m.kind === "shiny";
+  const isToMe = Boolean(parsed?.toMe);
   return (
-    <li className={`cm selectable ${role} ${kindCls} ${parsed?.toMe ? "cm-para-mim" : ""}`}>
-      <span className="cm-t">{clock(m.ts, loc)}</span>
-      {m.kind === "ad" && <span aria-hidden>📢 </span>}
-      {m.kind !== "rare" && (
+    <li
+      style={{ "--cm-fala": "rgb(var(--mute))", "--cm-hora": "rgb(var(--mute))" } as CSSProperties}
+      className={`cm selectable ${role} ${kindCls} !font-normal leading-relaxed rounded-r-md border-l-2 py-1 pl-2.5 pr-1.5 ${
+        isToMe ? "border-brand bg-brand/10" : isAd ? "border-transparent" : "border-line/60"
+      }`}
+    >
+      <span className="cm-t !font-normal text-[11px] !opacity-75">{clock(m.ts, loc)}</span>
+      {isAd && <span aria-hidden>📢 </span>}
+      {!isRare && (
         <>
           {m.guild && (
             <span className="cm-guild" style={m.guildColor ? ({ "--gt": m.guildColor } as CSSProperties) : undefined}>
               {m.guild}
             </span>
           )}
-          <span className="cm-de">{m.de}</span>
-          {m.nivel != null && <span className="cm-nv"> [{m.nivel}]</span>}
-          <span>: </span>
+          <span className={`cm-de !font-semibold ${!role && !isAd ? "text-brand" : ""}`}>{m.de}</span>
+          {m.nivel != null && <span className="cm-nv !font-normal text-[11px]"> [{m.nivel}]</span>}
+          <span className="text-mute">: </span>
         </>
       )}
-      <span className="cm-tx">
+      <span className={`cm-tx !font-normal ${!isAd && !isRare && !isShiny ? "!text-mute ![text-shadow:none]" : ""}`}>
         {ad ? (
           <button type="button" className="cm-pk cm-pk-ad" title={t(L.verFichaAd)} onClick={(e) => openSheet({ kind: "listing", id: ad.id }, e.currentTarget)}>
             {t(L.anuncio, {
@@ -375,13 +384,13 @@ export function ChatPanel({ active = true, onClose, onPopout, popoutLabel }: { a
       )}
 
       <div className="relative min-h-0 flex-1">
-        <div ref={scroller} onScroll={onScroll} className="cm-list selectable h-full overflow-y-auto overscroll-contain px-2.5 py-2" tabIndex={0} aria-label={t(L.msgsCanal, { canal: channelLabel(canal) })}>
+        <div ref={scroller} onScroll={onScroll} className="selectable h-full overflow-y-auto overscroll-contain bg-void/60 py-2.5 pl-3 pr-2.5" tabIndex={0} aria-label={t(L.msgsCanal, { canal: channelLabel(canal) })}>
           {list.length === 0 ? (
             <p className="px-3 py-8 text-center text-sm text-mute">
               {chat.link === "open" ? t(L.vazio) : t(L.conectando)}
             </p>
           ) : (
-            <ul className="space-y-0.5" aria-live="off">
+            <ul className="space-y-1" aria-live="off">
               {list.map((m) => (
                 <Row key={m.id} m={m} mine={mineLower} />
               ))}

@@ -3,7 +3,8 @@
  * (cinza, verde, azul, roxo, dourado) conforme o quão raro é o valor. Assim dá para ver de relance se vale a pena.
  */
 
-import { locale, msgs, tr } from "@/lib/i18n";
+import { msgs, tr } from "@/lib/i18n";
+import { fmtDec } from "@/lib/utils";
 
 export const IV_MIN = 6;
 export const IV_MAX = 192;
@@ -45,8 +46,6 @@ export function percentilQualidade(q: number): number {
   }
   return Math.min(1, Math.max(0, acumulado / 100));
 }
-
-const dec = (n: number, d: number) => n.toLocaleString(locale(), { minimumFractionDigits: d, maximumFractionDigits: d });
 
 const m = msgs({
   p1: { pt: "Potência 1: sem bônus nos stats", en: "Potency 1: no stat bonus", es: "Potencia 1: sin bonus en los stats" },
@@ -101,14 +100,14 @@ export function selosDe({ potencia, iv, quality, nota }: SelosInput): Selo[] {
   if (quality != null && Number.isFinite(quality) && quality > 0) {
     const pct = percentilQualidade(quality);
     out.push({
-      key: "q", tier: degrau(pct, CORTES_QUALIDADE), text: `Q ${dec(quality, 3)}`,
-      title: tr(m.q, { q: dec(quality, 3), pct: Math.max(1, Math.round((1 - pct) * 100)) }),
+      key: "q", tier: degrau(pct, CORTES_QUALIDADE), text: `Q ${fmtDec(quality, 3)}`,
+      title: tr(m.q, { q: fmtDec(quality, 3), pct: Math.max(1, Math.round((1 - pct) * 100)) }),
     });
   }
   if (nota != null && Number.isFinite(nota)) {
     out.push({
-      key: "n", tier: degrau(nota, CORTES_NOTA), text: `N ${dec(nota, 3)}`,
-      title: tr(m.n, { n: dec(nota, 3), min: dec(NOTA_MERCADO_MIN, 1) }),
+      key: "n", tier: degrau(nota, CORTES_NOTA), text: `N ${fmtDec(nota, 3)}`,
+      title: tr(m.n, { n: fmtDec(nota, 3), min: fmtDec(NOTA_MERCADO_MIN, 1) }),
     });
   }
   return out;

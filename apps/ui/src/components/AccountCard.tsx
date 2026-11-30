@@ -1,17 +1,19 @@
 import { AnimatePresence, motion, useDragControls, type PanInfo } from "framer-motion";
 import { Bot, ChevronDown, Clock, Crosshair, Crown, FlaskConical, Heart, HeartPulse, Info, MapPin, Pause, Play, ShoppingCart, Star, Sword, Swords, Target } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AccountDetailModal, type DetailTab } from "@/components/AccountDetailModal";
 import { ItemSprite, PokemonSprite, ShinyMark } from "@/components/Sprites";
 import { HpBar, TEAM_SIZE, teamSlots } from "@/components/TeamManager";
 import { EquipPopover } from "@/components/EquipPopover";
 import { LiveModal } from "@/components/LiveModal";
+import { CenterControl } from "@/components/CenterControl";
 import { AutomationGateButton, AutomationPausedStrip, ModeBadge } from "@/components/AccountControl";
 import { StaleChip, StatusPill } from "@/components/StatusPill";
 import { AccountCardSkeleton, ConnectingPill, LoadBar, Shimmer } from "@/components/Loading";
 import { connectPhase, hasNoData } from "@/lib/connecting";
 import { XpMedallion, XpRace, XpSpark, XpVersus } from "@/components/XpMeters";
-import { AnimatedNumber, Coin, GoldPerHourIcon } from "@/components/ui";
+import { AnimatedNumber, Coin, ConfirmDialog, GoldPerHourIcon } from "@/components/ui";
 import { actions } from "@/lib/actions";
 import { automationCount, huntModeLabel, huntModeOf, prettySlug } from "@/lib/automation";
 import { goToTab } from "@/lib/nav";
@@ -21,7 +23,7 @@ import type { AccountAutomation, EquippedItem } from "@/lib/types";
 import { usePauseToggle } from "@/lib/usePauseToggle";
 import { type CardStyle, useCardStyle } from "@/lib/cardStyle";
 import { dragState, justDragged } from "@/lib/useCardOrder";
-import { fmtDuration, fmtShort } from "@/lib/utils";
+import { fmtDuration, fmtInt, fmtShort } from "@/lib/utils";
 import type { AccountLocation, ActiveBoost, MapInfo } from "@/lib/types";
 import { msgs, useLocale, useT } from "@/lib/i18n";
 import { useItemLabel } from "@/lib/lang";
@@ -41,19 +43,23 @@ const m = msgs({
   escolherRevive: { pt: "Clique para escolher o revive", en: "Click to choose the revive", es: "Haz clic para elegir el revivir" },
   gold: { pt: "Gold", en: "Gold", es: "Oro" },
   gemas: { pt: "Gemas", en: "Gems", es: "Gemas" },
-  ouroHora: { pt: "Ouro por hora", en: "Gold per hour", es: "Oro por hora" },
+  ouroHora: { pt: "Gold por hora", en: "Gold per hour", es: "Oro por hora" },
   abatesHora: { pt: "Abates por hora", en: "Kills per hour", es: "Bajas por hora" },
   xpHora: { pt: "XP por hora", en: "XP per hour", es: "XP por hora" },
+  ultimaSessao: { pt: "Última sessão", en: "Last session", es: "Última sesión" },
   pocaoEq: { pt: "Poção equipada", en: "Equipped potion", es: "Poción equipada" },
   bolaEq: { pt: "Bola equipada", en: "Equipped ball", es: "Ball equipada" },
   reviveEq: { pt: "Revive equipado", en: "Equipped revive", es: "Revivir equipado" },
+  pocaoCurto: { pt: "Poção", en: "Potion", es: "Poción" },
+  bolaCurto: { pt: "Bola", en: "Ball", es: "Ball" },
+  reviveCurto: { pt: "Revive", en: "Revive", es: "Revive" },
   abatesNestaHunt: {
     pt: (v: { n: number }) => <><AnimatedNumber value={v.n} /> abates nesta hunt</>,
     en: (v: { n: number }) => <><AnimatedNumber value={v.n} /> kills in this hunt</>,
     es: (v: { n: number }) => <><AnimatedNumber value={v.n} /> bajas en esta hunt</>,
   },
   unidXp: { pt: "XP/h", en: "XP/h", es: "XP/h" },
-  unidOuro: { pt: "ouro/h", en: "gold/h", es: "oro/h" },
+  unidOuro: { pt: "Gold/h", en: "Gold/h", es: "Oro/h" },
   unidAbates: { pt: "abates/h", en: "kills/h", es: "bajas/h" },
   nestaHunt: { pt: "{n} nesta hunt", en: "{n} in this hunt", es: "{n} en esta hunt" },
   tempoSessao: { pt: "Tempo da sessão", en: "Session time", es: "Tiempo de sesión" },
@@ -85,6 +91,21 @@ const m = msgs({
     en: "Automations: {on} of {total} on. Open settings",
     es: "Automatizaciones: {on} de {total} activadas. Abrir ajustes",
   },
+  resumoDesligada: {
+    pt: "desligada · {on}/{total} configuradas",
+    en: "off · {on}/{total} set",
+    es: "apagada · {on}/{total} configuradas",
+  },
+  resumoDesligadaTitle: {
+    pt: "Automação desligada ({on} de {total} configuradas). {tips}. Clique para ajustar",
+    en: "Automation off ({on} of {total} set). {tips}. Click to adjust",
+    es: "Automatización desactivada ({on} de {total} configuradas). {tips}. Haz clic para ajustar",
+  },
+  resumoDesligadaAria: {
+    pt: "Automação desligada: {on} de {total} configuradas. Abrir ajustes",
+    en: "Automation off: {on} of {total} set. Open settings",
+    es: "Automatización desactivada: {on} de {total} configuradas. Abrir ajustes",
+  },
   verFicha: { pt: "Ver ficha completa de {name}", en: "View full details for {name}", es: "Ver ficha completa de {name}" },
   detalhesTitle: {
     pt: "Abrir painel detalhado da conta (abas: Visão Geral, Equipe, Automação)",
@@ -115,6 +136,16 @@ const m = msgs({
     en: "🏥 Account paused at the Pokémon Center — disconnected (won't try to reconnect).",
     es: "🏥 Cuenta pausada en el Centro Pokémon — desconectada (no intenta reconectar).",
   },
+  pausadaCombinada: {
+    pt: "🏥 Conta pausada no Pokécentro (desconectada) · automação desativada.",
+    en: "🏥 Account paused at the Pokémon Center (disconnected) · automation off.",
+    es: "🏥 Cuenta pausada en el Centro Pokémon (desconectada) · automatización desactivada.",
+  },
+  esperaMotivo: {
+    pt: "Em espera para reconectar (cooldown do jogo).",
+    en: "Waiting to reconnect (game cooldown).",
+    es: "En espera para reconectar (cooldown del juego).",
+  },
   ropeTitle: {
     pt: "Usa 1 Escape Rope para ir ao Centro Pokémon imediatamente sem perder XP e pausar",
     en: "Uses 1 Escape Rope to go to the Pokémon Center right away without losing XP, then pauses",
@@ -130,6 +161,17 @@ const m = msgs({
     en: "Forfeit the fight on {nick}, go to the Pokémon Center and pause?\n\nGame warning: forfeiting a fight can cost up to 10% of the current level's XP (0% with the Latecomers Boost).",
     es: "¿Rendirte en el combate en {nick}, ir al Centro Pokémon y pausar?\n\nAviso del juego: rendirte en combate puede costar hasta el 10% del XP del nivel actual (0% con el Boost de los Atrasados).",
   },
+  paradaCentro: {
+    pt: "🏥 Desistiu da hunt — parada no Pokécentro, online. Use Centro → Voltar para a hunt.",
+    en: "🏥 Forfeited the hunt — parked at the Pokémon Center, online. Use Center → Back to the hunt.",
+    es: "🏥 Se rindió en la hunt — parada en el Centro Pokémon, en línea. Usa Centro → Volver a la hunt.",
+  },
+  saindoHunt: {
+    pt: "⏳ Saindo da hunt: indo ao Pokécentro…",
+    en: "⏳ Leaving the hunt: heading to the Pokémon Center…",
+    es: "⏳ Saliendo de la hunt: yendo al Centro Pokémon…",
+  },
+  desistirTitulo: { pt: "Desistir do combate?", en: "Forfeit the fight?", es: "¿Rendirse en el combate?" },
   sairAgora: { pt: "🏳️ Sair agora", en: "🏳️ Leave now", es: "🏳️ Salir ahora" },
   equipe: { pt: "Equipe", en: "Team", es: "Equipo" },
   gerenciar: { pt: "Gerenciar", en: "Manage", es: "Gestionar" },
@@ -144,6 +186,7 @@ const m = msgs({
   ativoSelo: { pt: "ATIVO", en: "ACTIVE", es: "ACTIVO" },
   tornarAtivo: { pt: "Tornar {name} o Pokémon ativo", en: "Make {name} the active Pokémon", es: "Hacer de {name} el Pokémon activo" },
   ativar: { pt: "Ativar {name}", en: "Activate {name}", es: "Activar {name}" },
+  ativarCurto: { pt: "Ativar", en: "Activate", es: "Activar" },
   abates: { pt: "{n} abates", en: "{n} kills", es: "{n} bajas" },
   naFila: { pt: " → {name} (na fila)", en: " → {name} (queued)", es: " → {name} (en cola)" },
   modoTitle: {
@@ -151,7 +194,7 @@ const m = msgs({
     en: "Hunt mode (Manual, Fixed or Automatic). Click to change",
     es: "Modo de hunt (Manual, Fija o Automática). Haz clic para cambiar",
   },
-  pokemons: { pt: "{n} Pokémons", en: "{n} Pokémon", es: "{n} Pokémon" },
+  pokemons: { pt: "{n} Pokémon", en: "{n} Pokémon", es: "{n} Pokémon" },
 });
 // No map da equipe "m" é o Pokémon; lá as mensagens vêm por este apelido.
 const msg = m;
@@ -194,13 +237,21 @@ function Tile({
   icon,
   label,
   hint,
+  ariaLabel,
+  showLabel = false,
   children,
   className = "",
   onPress,
+  bare = false,
 }: {
   icon: React.ReactNode;
   label: string;
+  /** Mostra o rótulo também no celular (ex.: aba Sessão). */
+  showLabel?: boolean;
+  /** Só ícone + conteúdo: o conteúdo monta as próprias linhas (sem o rótulo fixo em cima). */
+  bare?: boolean;
   hint?: string;
+  ariaLabel?: string;
   children: React.ReactNode;
   className?: string;
   /** Torna o bloco clicável (abre o seletor). Recebe o próprio elemento para ancorar o popover. */
@@ -211,6 +262,7 @@ function Tile({
         role: "button" as const,
         tabIndex: 0,
         "aria-haspopup": "dialog" as const,
+        "aria-label": ariaLabel ?? label,
         onClick: (e: React.MouseEvent<HTMLElement>) => !justDragged() && onPress(e.currentTarget),
         onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
           if (e.key === "Enter" || e.key === " ") {
@@ -225,11 +277,26 @@ function Tile({
       title={hint ?? label}
       whileTap={onPress ? { scale: 0.98 } : undefined}
       {...press}
-      className={`${onPress ? "cursor-pointer transition-colors duration-150 hover:bg-raised focus-visible:outline focus-visible:outline-1 focus-visible:outline-edge " : ""}tile flex min-w-0 items-center gap-1.5 px-2 py-1.5 sm:grid sm:grid-cols-[auto_1fr] sm:grid-rows-[auto_auto] sm:gap-x-2.5 sm:gap-y-0.5 sm:px-2.5 sm:py-2 ${className}`}
+      className={`${onPress ? "cursor-pointer transition-colors duration-150 hover:bg-raised focus-visible:outline focus-visible:outline-1 focus-visible:outline-edge " : ""}tile flex min-w-0 items-center ${
+        showLabel
+          ? "gap-2 px-2.5 py-2 sm:gap-2.5 sm:px-3"
+          : "gap-1.5 px-2 py-1.5 sm:grid sm:grid-cols-[auto_1fr] sm:grid-rows-[auto_auto] sm:gap-x-2.5 sm:gap-y-0.5 sm:px-2.5 sm:py-2"
+      } ${className}`}
     >
-      <span className="flex size-5 shrink-0 items-center justify-center sm:row-span-2 sm:size-8">{icon}</span>
-      <div className="hidden truncate text-xs leading-none text-mute sm:block">{label}</div>
-      <div className="min-w-0 truncate text-sm font-semibold leading-tight">{children}</div>
+      <span className={`flex shrink-0 items-center justify-center ${showLabel ? "size-6 sm:size-8" : "size-5 sm:row-span-2 sm:size-8"}`}>{icon}</span>
+      {bare ? (
+        <div className="min-w-0 flex-1">{children}</div>
+      ) : showLabel ? (
+        <div className="min-w-0 flex-1">
+          <div className="line-clamp-2 text-[11px] leading-tight text-mute sm:text-xs">{label}</div>
+          <div className="mt-0.5 min-w-0 truncate text-sm font-semibold leading-tight">{children}</div>
+        </div>
+      ) : (
+        <>
+          <div className="hidden truncate text-xs leading-none text-mute sm:block">{label}</div>
+          <div className="min-w-0 truncate text-sm font-semibold leading-tight">{children}</div>
+        </>
+      )}
     </motion.div>
   );
 }
@@ -250,6 +317,22 @@ function fmtBoostLeft(expiresAt?: number | null): string | null {
   return remH > 0 ? `${d}d ${remH}h` : `${d}d`;
 }
 
+function BoostIcon({ src }: { src?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  if (!src || failed) return <span aria-hidden>⚡</span>;
+  return (
+    <img
+      src={src}
+      alt=""
+      width={14}
+      height={14}
+      onError={() => setFailed(true)}
+      className="size-3.5 object-contain [image-rendering:pixelated]"
+    />
+  );
+}
+
 export function BoostsBar({ boosts, className = "mt-3" }: { boosts?: ActiveBoost[]; className?: string }) {
   const t = useT();
   const [, tick] = useState(0);
@@ -265,7 +348,7 @@ export function BoostsBar({ boosts, className = "mt-3" }: { boosts?: ActiveBoost
 
   return (
     <div className={`flex flex-wrap items-center gap-1 ${className}`}>
-      <span className="mr-1 shrink-0 text-xs text-mute">{t(m.boosts)}</span>
+      <span className="mr-1 hidden shrink-0 text-xs text-mute sm:inline">{t(m.boosts)}</span>
       {active.map((b) => {
         const left = fmtBoostLeft(b.expiresAt);
         return (
@@ -274,11 +357,7 @@ export function BoostsBar({ boosts, className = "mt-3" }: { boosts?: ActiveBoost
             title={`${b.name}${b.detail ? ` (${b.detail})` : ""}${left ? t(m.resta, { left }) : ""}`}
             className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand"
           >
-            {b.icon ? (
-              <img src={b.icon} alt="" width={14} height={14} className="size-3.5 object-contain [image-rendering:pixelated]" />
-            ) : (
-              <span aria-hidden>⚡</span>
-            )}
+            <BoostIcon src={b.icon} />
             <span>{b.name}</span>
             {b.detail && <span className="opacity-75">{b.detail}</span>}
             {left && <span className="tnum text-mute">· {left}</span>}
@@ -347,15 +426,34 @@ function Stat({ icon, label, children }: { icon: React.ReactNode; label: string;
 }
 
 /** Celular: "×79". Desktop: "Golden Potion ×79". Só no modelo Padrão. */
-function Equipped({ item }: { item?: EquippedItem | null }) {
-  if (!item) return <span className="text-mute">—</span>;
+/**
+ * Item equipado no card Padrão: tipo e estoque numa linha e o nome inteiro na outra (antes o nome dividia a linha com
+ * o estoque e virava "Golden P…"; no celular nem aparecia, só "×120").
+ */
+function EquipTile({ item, label, fullLabel, hint, onPress }: { item?: EquippedItem | null; label: string; fullLabel: string; hint: string; onPress?: (el: HTMLElement) => void }) {
+  const t = useT();
   return (
-    <span className="flex min-w-0 items-baseline gap-1">
-      <span className="hidden min-w-0 truncate sm:inline">{item.name}</span>
-      <span className="tnum shrink-0 font-medium text-mute">
-        ×<AnimatedNumber value={item.qty} />
+    <Tile
+      icon={<ItemSprite icon={item?.icon} size={28} alt={item?.name} />}
+      label={label}
+      hint={hint}
+      ariaLabel={item ? t(m.equipAria, { label: fullLabel, name: item.name, qty: fmtInt(item.qty) }) : t(m.escolher, { label: fullLabel.toLowerCase() })}
+      onPress={onPress}
+      bare
+      className="!gap-1 !px-1.5 !py-1.5 sm:!flex sm:!gap-2.5 sm:!px-2.5 sm:!py-2"
+    >
+      <span className="flex min-w-0 items-baseline justify-between gap-1 text-[10px] font-normal leading-none text-mute sm:text-xs">
+        <span className="truncate">{label}</span>
+        {item && (
+          <span className={`tnum shrink-0 font-medium ${item.qty > 0 ? "" : "text-danger"}`}>
+            ×<AnimatedNumber value={item.qty} />
+          </span>
+        )}
       </span>
-    </span>
+      <span className="mt-0.5 block line-clamp-2 break-words text-[11px] font-semibold leading-tight sm:text-sm" title={item?.name}>
+        {item?.name ?? "—"}
+      </span>
+    </Tile>
   );
 }
 
@@ -367,7 +465,7 @@ function EquipChip({ item, label, onPress, block = false }: { item?: EquippedIte
       type="button"
       disabled={!onPress}
       aria-haspopup="dialog"
-      aria-label={item ? t(m.equipAria, { label, name: item.name, qty: item.qty }) : t(m.escolher, { label: label.toLowerCase() })}
+      aria-label={item ? t(m.equipAria, { label, name: item.name, qty: fmtInt(item.qty) }) : t(m.escolher, { label: label.toLowerCase() })}
       title={item ? t(m.equipTitle, { label, name: item.name }) : t(m.escolher, { label: label.toLowerCase() })}
       onClick={(e) => !justDragged() && onPress?.(e.currentTarget)}
       className={`inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-full bg-tile py-1 pl-1.5 pr-2.5 text-sm font-semibold transition-colors enabled:hover:bg-raised enabled:active:scale-[.98] disabled:cursor-default ${block ? "w-full" : ""}`}
@@ -375,7 +473,7 @@ function EquipChip({ item, label, onPress, block = false }: { item?: EquippedIte
       <ItemSprite icon={item?.icon} size={26} alt="" />
       {item ? (
         <>
-          <span className="hidden min-w-0 truncate sm:inline">{item.name}</span>
+          <span className={`min-w-0 text-xs leading-tight sm:text-sm ${block ? "line-clamp-2" : "line-clamp-2 sm:truncate"}`}>{item.name}</span>
           <span className="tnum shrink-0 text-mute sm:text-fg">×<AnimatedNumber value={item.qty} /></span>
         </>
       ) : (
@@ -399,25 +497,29 @@ function ResumoBody({ id, variant }: { id: string; variant: CardStyle }) {
   const killsPerHour = acc.hunt && acc.hunt.minutes >= 1 ? Math.round(acc.hunt.kills / (acc.hunt.minutes / 60)) : null;
   const open = (kind: "ball" | "potion" | "revive") => (el: HTMLElement) => setPicker({ kind, anchor: el.getBoundingClientRect() });
   const pk = acc.pokemon;
-  const trainer = { level: acc.level, bar: acc.xp, perHour: acc.xpPerHour };
-  const mon = { level: pk?.level, bar: pk?.xp, name: pk?.name, fallbackPerHour: acc.xpPerHour };
+  const isLive = acc.status === "online" && !acc.paused;
+  const trainer = { level: acc.level, bar: acc.xp, perHour: isLive ? acc.xpPerHour : undefined };
+  const mon = { level: pk?.level, bar: pk?.xp, name: pk?.name, fallbackPerHour: isLive ? acc.xpPerHour : undefined };
 
   const xpHour = (
-    <span className="text-success">
+    <span className={isLive ? "text-success" : "text-mute"}>
       +<AnimatedNumber value={acc.xpPerHour} />
     </span>
   );
   const unitHour = <span className="text-xs font-normal text-mute"> /h</span>;
   const stats = (
-    <div className="grid grid-cols-2 gap-x-3 gap-y-3 rounded-well bg-tile px-3 py-2.5 sm:grid-cols-4">
+    <div className={`grid grid-cols-2 gap-x-3 gap-y-3 rounded-well bg-tile px-3 py-2.5 sm:grid-cols-4 ${!isLive ? "opacity-75" : ""}`}>
+      {!isLive && (
+        <div className="col-span-2 text-[11px] font-medium text-mute sm:col-span-4">{t(m.ultimaSessao)}</div>
+      )}
       <Stat icon={<Coin kind="gold" />} label={t(m.gold)}><AnimatedNumber value={acc.gold} /></Stat>
       <Stat icon={<Coin kind="gem" />} label={t(m.gemas)}><AnimatedNumber value={acc.gems} /></Stat>
       <Stat icon={<GoldPerHourIcon />} label={t(m.ouroHora)}>
-        <span className="text-coin">+<AnimatedNumber value={acc.goldPerHour} /></span>
+        <span className={isLive ? "text-coin" : "text-mute"}>+<AnimatedNumber value={acc.goldPerHour} /></span>
         {unitHour}
       </Stat>
-      <Stat icon={<Swords className="size-full text-fg" />} label={t(m.abatesHora)}>
-        {killsPerHour == null ? "—" : <AnimatedNumber value={killsPerHour} />}
+      <Stat icon={<Swords className={`size-full ${isLive ? "text-fg" : "text-mute"}`} />} label={t(m.abatesHora)}>
+        <span className={isLive ? "" : "text-mute"}>{killsPerHour == null ? "—" : <AnimatedNumber value={killsPerHour} />}</span>
         {unitHour}
       </Stat>
     </div>
@@ -438,8 +540,11 @@ function ResumoBody({ id, variant }: { id: string; variant: CardStyle }) {
     ) : null;
   const xpRow = (
     <div className="mb-3 flex items-center justify-between gap-2 text-sm">
-      <span className="text-mute">{t(m.xpHora)}</span>
-      <span className="font-display text-base font-bold">{xpHour}</span>
+      <span className="text-mute">
+        {t(m.xpHora)}
+        {!isLive && <span className="ml-1.5 text-xs">· {t(m.ultimaSessao)}</span>}
+      </span>
+      <span className={`font-display text-base font-bold ${!isLive ? "opacity-75" : ""}`}>{xpHour}</span>
     </div>
   );
   const popover = (
@@ -472,17 +577,20 @@ function ResumoBody({ id, variant }: { id: string; variant: CardStyle }) {
     );
     return (
       <div className="space-y-3">
-        {/* Rendimento: o que mais importa no card, só número e cor. */}
-        <div className="grid grid-cols-3 divide-x divide-line">
-          {rate(t(m.xpHora), "text-success", <>+<AnimatedNumber value={acc.xpPerHour} /></>, t(m.unidXp))}
-          {rate(t(m.ouroHora), "text-coin", <>+<AnimatedNumber value={acc.goldPerHour} /></>, t(m.unidOuro))}
-          {rate(
-            t(m.abatesHora),
-            "text-fg",
-            killsPerHour == null ? "—" : <AnimatedNumber value={killsPerHour} />,
-            t(m.unidAbates),
-            huntKills && <div className="tnum mt-1 truncate text-xs text-mute">{t(m.nestaHunt, { n: fmtShort(acc.hunt!.kills) })}</div>,
-          )}
+        {/* Rendimento: o que mais importa no card, só número e cor (cinza + "Última sessão" se não estiver online). */}
+        <div className={!isLive ? "opacity-75" : ""}>
+          {!isLive && <p className="mb-1 text-[11px] font-medium text-mute">{t(m.ultimaSessao)}</p>}
+          <div className="grid grid-cols-3 divide-x divide-line">
+            {rate(t(m.xpHora), isLive ? "text-success" : "text-mute", <>+<AnimatedNumber value={acc.xpPerHour} /></>, t(m.unidXp))}
+            {rate(t(m.ouroHora), isLive ? "text-coin" : "text-mute", <>+<AnimatedNumber value={acc.goldPerHour} /></>, t(m.unidOuro))}
+            {rate(
+              t(m.abatesHora),
+              isLive ? "text-fg" : "text-mute",
+              killsPerHour == null ? "—" : <AnimatedNumber value={killsPerHour} />,
+              t(m.unidAbates),
+              huntKills && <div className="tnum mt-1 truncate text-xs text-mute">{t(m.nestaHunt, { n: fmtShort(acc.hunt!.kills) })}</div>,
+            )}
+          </div>
         </div>
         {/* Saldo e itens equipados: informação de apoio, em tom mais baixo. */}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line pt-2.5 text-sm">
@@ -498,15 +606,9 @@ function ResumoBody({ id, variant }: { id: string; variant: CardStyle }) {
           </span>
         </div>
         <div className="grid grid-cols-3 gap-1.5">
-          <Tile icon={<ItemSprite icon={potion?.icon} size={28} alt={potion?.name} />} label={t(m.pocaoEq)} hint={potion ? t(m.equipHint, { label: t(m.pocaoEq), name: potion.name }) : t(m.escolherPocao)} onPress={options ? open("potion") : undefined}>
-            <Equipped item={potion} />
-          </Tile>
-          <Tile icon={<ItemSprite icon={ball?.icon} size={28} alt={ball?.name} />} label={t(m.bolaEq)} hint={ball ? t(m.equipHint, { label: t(m.bolaEq), name: ball.name }) : t(m.escolherBola)} onPress={options ? open("ball") : undefined}>
-            <Equipped item={ball} />
-          </Tile>
-          <Tile icon={<ItemSprite icon={revive?.icon} size={28} alt={revive?.name} />} label={t(m.reviveEq)} hint={revive ? t(m.equipHint, { label: t(m.reviveEq), name: revive.name }) : t(m.escolherRevive)} onPress={options?.revive ? open("revive") : undefined}>
-            <Equipped item={revive} />
-          </Tile>
+          <EquipTile item={potion} label={t(m.pocaoCurto)} fullLabel={t(m.pocaoEq)} hint={potion ? t(m.equipHint, { label: t(m.pocaoEq), name: potion.name }) : t(m.escolherPocao)} onPress={options ? open("potion") : undefined} />
+          <EquipTile item={ball} label={t(m.bolaCurto)} fullLabel={t(m.bolaEq)} hint={ball ? t(m.equipHint, { label: t(m.bolaEq), name: ball.name }) : t(m.escolherBola)} onPress={options ? open("ball") : undefined} />
+          <EquipTile item={revive} label={t(m.reviveCurto)} fullLabel={t(m.reviveEq)} hint={revive ? t(m.equipHint, { label: t(m.reviveEq), name: revive.name }) : t(m.escolherRevive)} onPress={options?.revive ? open("revive") : undefined} />
         </div>
         {popover}
       </div>
@@ -540,11 +642,12 @@ function ResumoBody({ id, variant }: { id: string; variant: CardStyle }) {
               </div>
               <div>
                 <div className="flex items-center justify-center gap-1 text-xs leading-none text-mute">
-                  <Star className="size-3.5 text-success" aria-hidden /> {t(m.xpHora)}
+                  <Star className={`size-3.5 ${isLive ? "text-success" : "text-mute"}`} aria-hidden /> {t(m.xpHora)}
                 </div>
-                <div className="mt-1.5 font-display text-2xl font-bold leading-none tracking-tight sm:text-3xl">{xpHour}</div>
+                <div className={`mt-1.5 font-display text-2xl font-bold leading-none tracking-tight sm:text-3xl ${!isLive ? "opacity-75" : ""}`}>{xpHour}</div>
+                {!isLive && <div className="mt-1 text-[10px] text-mute">{t(m.ultimaSessao)}</div>}
               </div>
-              <div className="w-full max-w-[200px]"><XpSpark id={id} /></div>
+              <div className="w-full max-w-[200px]"><XpSpark id={id} color={isLive ? "#5fd6a4" : "rgb(var(--mute))"} /></div>
               <div className="flex w-full max-w-[200px] flex-col gap-1.5">{equipChips(true)}</div>
             </div>
           </XpVersus>
@@ -580,6 +683,7 @@ function SessaoBody({ id }: { id: string }) {
   const itemLabel = useItemLabel();
   const acc = useAccount(id);
   if (!acc) return null;
+  const isLive = acc.status === "online" && !acc.paused;
   // Outland só dropa itens raros e as outras áreas só têm shinies: mostra o que faz sentido para a hunt atual.
   // O que já rendeu na sessão continua aparecendo, mesmo ao trocar de área, até zerar a sessão.
   const sh = acc.session?.shinies;
@@ -587,26 +691,27 @@ function SessaoBody({ id }: { id: string }) {
   const showShinies = !!sh && (outland === false || sh.seen + sh.captured > 0);
   const showItems = outland !== false || SESSION_ITEMS.some((it) => (acc.session?.items[it.key] ?? 0) > 0);
   return (
-    <div className="space-y-1.5 sm:space-y-2.5">
-      <Tile icon={<Clock className="size-5 text-mute sm:size-6" />} label={t(m.tempoSessao)} className="sm:py-2.5">
-        <span className="font-display text-xl font-bold leading-none tracking-tight text-fg sm:text-3xl">
+    <div className={`space-y-1.5 sm:space-y-2.5 ${!isLive ? "opacity-80" : ""}`}>
+      {!isLive && <p className="text-[11px] font-medium text-mute">{t(m.ultimaSessao)}</p>}
+      <Tile icon={<Clock className="size-5 text-mute sm:size-6" />} label={t(m.tempoSessao)} showLabel className="sm:py-2.5">
+        <span className={`font-display text-xl font-bold leading-none tracking-tight sm:text-3xl ${isLive ? "text-fg" : "text-mute"}`}>
           <SessionClock startedAt={acc.session?.startedAt} />
         </span>
       </Tile>
       {showShinies && sh && (
         <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5">
-          <Tile icon={<span className="text-xl">✨</span>} label={t(m.shiniesVistos)}>
+          <Tile icon={<span className="text-xl">✨</span>} label={t(m.shiniesVistos)} showLabel>
             <span className="font-display font-bold sm:text-2xl"><AnimatedNumber value={sh.seen} /></span>
           </Tile>
-          <Tile icon={<span className="text-xl">✨</span>} label={t(m.shiniesCapturados)}>
+          <Tile icon={<span className="text-xl">✨</span>} label={t(m.shiniesCapturados)} showLabel>
             <span className="font-display font-bold sm:text-2xl"><AnimatedNumber value={sh.captured} /></span>
           </Tile>
         </div>
       )}
       {showItems && (
-        <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-2 sm:gap-2.5">
+        <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5">
         {SESSION_ITEMS.map((it) => (
-          <Tile key={it.key} icon={<ItemSprite icon={it.icon} size={32} alt={itemLabel(it.label)} />} label={itemLabel(it.label)}>
+          <Tile key={it.key} icon={<ItemSprite icon={it.icon} size={32} alt={itemLabel(it.label)} />} label={itemLabel(it.label)} showLabel>
             <span className="font-display font-bold sm:text-2xl">
               <AnimatedNumber value={acc.session?.items[it.key] ?? 0} />
             </span>
@@ -618,8 +723,8 @@ function SessaoBody({ id }: { id: string }) {
   );
 }
 
-/** Resumo das automações no card ("8/11" + ícones das críticas); o ajuste fica só na aba Automação do modal. */
-function AutomationSummary({ auto, onOpen }: { auto: AccountAutomation; onOpen: () => void }) {
+/** Resumo das automações no card ("8/10" + ícones das críticas); o ajuste fica só na aba Automação do modal. */
+function AutomationSummary({ auto, gatePaused, onOpen }: { auto: AccountAutomation; gatePaused: boolean; onOpen: () => void }) {
   const t = useT();
   const { on, total } = automationCount(auto);
   const restock = [auto.autoPotion, auto.autoBallRestock, Boolean(auto.autoReviveRestock)];
@@ -630,11 +735,12 @@ function AutomationSummary({ auto, onOpen }: { auto: AccountAutomation; onOpen: 
     { key: "loja", on: restockOn > 0, partial: restockOn > 0 && restockOn < 3, Icon: ShoppingCart, tip: t(m.tipLoja, { n: restockOn }) },
     { key: "captura", on: auto.autoCatch, Icon: Target, tip: t(m.tipCaptura, { on: auto.autoCatch }) },
   ];
+  const tips = icons.map((i) => i.tip).join(" · ");
   return (
     <button
       type="button"
-      title={t(m.resumoTitle, { on, total, tips: icons.map((i) => i.tip).join(" · ") })}
-      aria-label={t(m.resumoAria, { on, total })}
+      title={gatePaused ? t(m.resumoDesligadaTitle, { on, total, tips }) : t(m.resumoTitle, { on, total, tips })}
+      aria-label={gatePaused ? t(m.resumoDesligadaAria, { on, total }) : t(m.resumoAria, { on, total })}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
@@ -642,13 +748,19 @@ function AutomationSummary({ auto, onOpen }: { auto: AccountAutomation; onOpen: 
       }}
       className="inline-flex items-center gap-1.5 rounded-full bg-tile px-2 py-0.5 text-xs font-medium text-mute transition-colors hover:bg-raised hover:text-fg"
     >
-      <Bot className="size-3.5 text-fg" aria-hidden />
+      <Bot className={`size-3.5 ${gatePaused ? "text-mute" : "text-fg"}`} aria-hidden />
       <span className="tnum">
-        {on}/{total}
+        {gatePaused ? t(m.resumoDesligada, { on, total }) : `${on}/${total}`}
       </span>
-      {icons.map(({ key, on: isOn, partial, Icon }) => (
-        <Icon key={key} className={`size-3.5 ${isOn ? (partial ? "text-warning" : "text-success") : "text-mute/40"}`} aria-hidden />
-      ))}
+      {icons.map(({ key, on: isOn, partial, Icon }) => {
+        const cls = gatePaused || !isOn ? "text-mute" : partial ? "text-warning" : "text-success";
+        return (
+          <span key={key} className={`relative inline-flex items-center justify-center ${cls}`} aria-hidden>
+            <Icon className="size-3.5" />
+            {!isOn && <span className="pointer-events-none absolute h-[1.5px] w-4 -rotate-45 rounded-full bg-current" />}
+          </span>
+        );
+      })}
     </button>
   );
 }
@@ -674,6 +786,8 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailTab, setDetailTab] = useState<DetailTab>("geral");
   const pause = usePauseToggle(id);
+  const [centerError, setCenterError] = useState<string | null>(null);
+  const [forfeitOpen, setForfeitOpen] = useState(false);
   const [autoBusy, setAutoBusy] = useState<string | null>(null);
   const openDetail = (t: DetailTab = "geral") => {
     setDetailTab(t);
@@ -756,13 +870,14 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
   const hpColor = hpPct > 50 ? "#5fd6a4" : hpPct > 20 ? "#ffc857" : "#ff7a59";
   const phase = connectPhase(acc); // conectando: animação no lugar de escurecer
   const noData = hasNoData(acc); // nem dado ao vivo nem salvo: esqueleto no lugar de zeros
+  const isLive = acc.status === "online" && !acc.paused;
 
   return (
     <motion.article
       layout="position"
       data-card-id={id}
       initial={{ opacity: 0, y: 18, scale: 0.98 }}
-      animate={{ opacity: acc.status === "offline" && !phase ? 0.62 : 1, y: 0, scale: 1 }}
+      animate={{ opacity: isLive ? 1 : acc.status === "offline" ? 0.78 : 0.88, y: 0, scale: 1 }}
       transition={{
         duration: 0.5,
         ease: EASE,
@@ -839,10 +954,10 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
                   e.stopPropagation();
                   if (!justDragged()) openDetail();
                 }}
-                className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-medium transition-colors active:scale-95 text-mute hover:bg-raised hover:text-fg"
+                className="inline-flex min-h-7 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-medium leading-none sm:h-7 sm:flex-row sm:gap-1 sm:rounded-full sm:py-0 sm:text-xs transition-colors active:scale-95 text-mute hover:bg-raised hover:text-fg"
               >
                 <Info className="size-3.5" aria-hidden />
-                <span className="hidden md:inline">{t(m.detalhes)}</span>
+                <span>{t(m.detalhes)}</span>
               </button>
               <button
                 type="button"
@@ -853,10 +968,10 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
                   e.stopPropagation();
                   if (!justDragged()) setLiveOpen(true);
                 }}
-                className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-medium transition-colors active:scale-95 text-mute hover:bg-raised hover:text-fg"
+                className="inline-flex min-h-7 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-medium leading-none sm:h-7 sm:flex-row sm:gap-1 sm:rounded-full sm:py-0 sm:text-xs transition-colors active:scale-95 text-mute hover:bg-raised hover:text-fg"
               >
                 <Sword className={`size-3.5 ${acc.status === "online" ? "text-danger" : "text-mute"}`} aria-hidden />
-                <span className="hidden sm:inline">{t(m.batalha)}</span>
+                <span>{t(m.batalha)}</span>
               </button>
               <button
                 type="button"
@@ -869,18 +984,19 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
                   if (justDragged()) return;
                   void pause.toggle();
                 }}
-                className={`inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-medium transition-colors active:scale-95 disabled:opacity-50 ${
+                className={`inline-flex min-h-7 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-medium leading-none sm:h-7 sm:flex-row sm:gap-1 sm:rounded-full sm:py-0 sm:text-xs transition-colors active:scale-95 disabled:opacity-50 ${
                   acc.paused ? "bg-success/10 text-success hover:bg-success/15" : "text-mute hover:bg-raised hover:text-fg"
                 }`}
               >
                 {acc.paused ? <Play className="size-3.5" aria-hidden /> : <Pause className="size-3.5" aria-hidden />}
-                <span className="hidden sm:inline">{pause.pending ? t(m.cancelar) : pause.label}</span>
+                <span>{pause.pending ? t(m.cancelar) : pause.label}</span>
               </button>
+              <CenterControl accId={id} onError={setCenterError} />
               <AutomationGateButton accId={id} nick={acc.nick} />
             </div>
             <span className="flex shrink-0 items-center gap-1.5">
               {acc.stale && <StaleChip at={acc.staleAt} />}
-              {phase ? <ConnectingPill label={phase} /> : <StatusPill status={acc.status} />}
+              {phase ? <ConnectingPill label={phase} /> : <StatusPill status={acc.status} paused={acc.paused} state={acc.state} reason={acc.lastReason} />}
             </span>
           </div>
           {noData ? (
@@ -941,14 +1057,16 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
         <AccountCardSkeleton label={phase ?? t(m.carregando)} />
       ) : (
         <>
-      <AutomationPausedStrip accId={id} />
+      {!acc.paused && <AutomationPausedStrip accId={id} />}
 
       {acc.paused && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-well bg-brand/10 px-3 py-2 text-xs text-brand">
-          <span className="min-w-0 flex-1 truncate">
+          <span className="min-w-0 flex-1 leading-snug">
             {acc.farmPausePending
               ? t(m.aguardando)
-              : t(m.pausada)}
+              : acc.control?.paused
+                ? t(m.pausadaCombinada)
+                : t(m.pausada)}
           </span>
           <div className="flex shrink-0 flex-wrap items-center gap-1">
             {acc.farmPausePending && (acc.escapeRopes ?? 0) > 0 && (
@@ -974,8 +1092,7 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (!window.confirm(t(m.desistirConfirm, { nick: acc.nick }))) return;
-                  void pause.setPaused(true, "forfeit");
+                  setForfeitOpen(true);
                 }}
                 className="rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-medium text-danger transition-colors hover:bg-danger/20 disabled:opacity-50"
               >
@@ -986,7 +1103,35 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
         </div>
       )}
 
+      {acc.status === "paused_cooldown" && !acc.paused && (
+        <p className="mt-2.5 rounded-well bg-tile px-3 py-2 text-xs leading-snug text-mute">
+          ⏳ {acc.lastReason || t(m.esperaMotivo)}
+        </p>
+      )}
+
+      {acc.farmPaused && !acc.paused && (
+        <div className="mt-3 rounded-well bg-brand/10 px-3 py-2 text-xs text-brand">
+          {acc.farmPausePending ? t(m.saindoHunt) : t(m.paradaCentro)}
+        </div>
+      )}
+
+      {createPortal(
+        <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+          <ConfirmDialog
+            open={forfeitOpen}
+            title={t(m.desistirTitulo)}
+            busy={pause.busy}
+            confirmLabel={t(m.sairAgora)}
+            onCancel={() => setForfeitOpen(false)}
+            onConfirm={() => void pause.setPaused(true, "forfeit").then(() => setForfeitOpen(false))}
+            message={<p className="whitespace-pre-line">{t(m.desistirConfirm, { nick: acc.nick })}</p>}
+          />
+        </div>,
+        document.body,
+      )}
+
       {pause.error && <p className="mt-1.5 text-xs font-semibold text-danger" role="alert">{pause.error}</p>}
+      {centerError && <p className="mt-1.5 text-xs font-semibold text-danger" role="alert">{centerError}</p>}
 
       <div className="mt-3 sm:mt-4">
         <AnimatePresence mode="wait" initial={false}>
@@ -1028,7 +1173,7 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
             {teamSlots(acc.team).map((m, idx) => {
               if (!m)
                 return (
-                  <li key={`e${idx}`} className="grid min-h-[68px] place-items-center rounded-well border border-dashed border-line text-[10px] text-mute/70" aria-label={t(msg.slotVazio, { n: idx + 1 })}>
+                  <li key={`e${idx}`} className="grid min-h-[68px] place-items-center rounded-well border border-dashed border-line-strong text-[11px] font-medium text-mute" aria-label={t(msg.slotVazio, { n: idx + 1 })}>
                     {t(msg.vazio)}
                   </li>
                 );
@@ -1036,7 +1181,7 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
               return (
                 <li
                   key={m.id ?? idx}
-                  className={`group relative flex min-w-0 flex-col items-center rounded-well px-1 pb-1.5 pt-1 transition-colors ${
+                  className={`relative flex min-w-0 flex-col items-center rounded-well px-1 pb-1.5 pt-1 transition-colors ${
                     m.active ? "bg-brand/10 ring-1 ring-brand/50" : "bg-tile/60 hover:bg-tile"
                   }`}
                 >
@@ -1076,9 +1221,9 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
                           setAutoBusy(`active:${m.id}`);
                           void actions.setActivePokemon(id, m.id!).finally(() => setAutoBusy(null));
                         }}
-                        className="absolute right-0.5 top-0.5 grid size-5 place-items-center rounded-full bg-surface text-mute opacity-0 transition-opacity hover:text-brand focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-50 [@media(hover:none)]:opacity-100"
+                        className="mt-1.5 w-full rounded-md bg-surface px-1 py-0.5 text-[10px] font-semibold leading-tight text-fg transition-colors hover:bg-raised hover:text-brand disabled:opacity-50"
                       >
-                        <Star size={11} />
+                        {t(msg.ativarCurto)}
                       </button>
                     )
                   )}
@@ -1111,14 +1256,16 @@ function AccountCardImpl({ id, mode, index = 0, drag }: { id: string; mode: Card
                 if (!justDragged()) openDetail("automacao");
               }}
               className={`inline-flex max-w-[11rem] items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium transition-colors ${
-                huntModeOf(acc.automation) === "manual" ? "bg-tile text-mute hover:bg-raised hover:text-fg" : "bg-brand/10 text-brand hover:bg-brand/20"
+                acc.control?.paused || huntModeOf(acc.automation) === "manual"
+                  ? "bg-tile text-mute hover:bg-raised hover:text-fg"
+                  : "bg-brand/10 text-brand hover:bg-brand/20"
               }`}
             >
               <span className="truncate">
                 {huntModeLabel(acc.automation, acc.automation.huntSlug && acc.automation.huntSlug === acc.hunt?.slug ? acc.huntName : null)}
               </span>
             </button>
-            <AutomationSummary auto={acc.automation} onOpen={() => !justDragged() && openDetail("automacao")} />
+            <AutomationSummary auto={acc.automation} gatePaused={Boolean(acc.control?.paused)} onOpen={() => !justDragged() && openDetail("automacao")} />
           </span>
         )}
         {acc.captured && (

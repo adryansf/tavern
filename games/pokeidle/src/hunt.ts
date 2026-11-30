@@ -6,6 +6,7 @@
  * servidor via envelopes `batalha` (eventos `ataque` e `morte`) — é um idle
  * game, o cliente não decide o golpe nem quando atacar. Os únicos comandos
  * Cliente → Servidor confirmados neste doc são `hunt.select` e `centro.ir`.
+ * `centro.curar` (botão da Enfermeira Joy) vem do cliente oficial: chegar ao Centro não cura a equipe.
  */
 import {
   createLogger,
@@ -115,6 +116,18 @@ export class HuntManager {
     }
     await this._ws.send(JSON.stringify({ t: "centro.ir" }));
     log.info(`[${this.accountName}] centro.ir enviado`);
+  }
+
+  /**
+   * Cliente → Servidor: centro.curar — a Enfermeira Joy cura a equipe toda (botão "Curar" do cliente oficial,
+   * só aparece na praça do Centro). Responde com o evento `curado`, ou `joy` com fala `jaCurado` se já estava curada.
+   */
+  async healAtCenter(): Promise<void> {
+    if (this._ws === null) {
+      throw new Error("HuntManager.bind(ws) não foi chamado");
+    }
+    await this._ws.send(JSON.stringify({ t: "centro.curar" }));
+    log.info(`[${this.accountName}] centro.curar enviado`);
   }
 
   /** Cliente → Servidor: centro.desistir (sai imediatamente do combate para o Centro Pokémon). */
@@ -438,6 +451,11 @@ export class HuntManager {
       const motivo = ev.motivo ?? null;
       this._pushLiveEvent("center", { name: this.accountName, reason: motivo, manual: motivo === null });
       log.info(`[${this.accountName}] centro.ir confirmado (motivo=${motivo})`);
+    } else if (k === "curado") {
+      this._pushLiveEvent("healed", { name: this.accountName });
+      log.info(`[${this.accountName}] equipe curada no Centro`);
+    } else if (k === "joy" && ev.fala === "jaCurado") {
+      log.debug(`[${this.accountName}] equipe já estava curada`);
     }
   }
 

@@ -6,13 +6,13 @@ import { Coin } from "@/components/ui";
 import { type Listing, type MarketItem, type Moeda, type Wallet, marketApi } from "@/lib/market";
 import { useAccountsMap } from "@/lib/telemetry";
 import { fmtUsd } from "@/lib/valuation";
-import { fmtInt } from "@/lib/utils";
+import { fmtDec, fmtInt } from "@/lib/utils";
 import { PokemonSelos } from "@/components/PokemonSelos";
 import { sheetTrigger, useSheet } from "@/lib/sheet";
 import { useItemLabel } from "@/lib/lang";
 import { CalcCard } from "./CalcTab";
 import { AccountPicker, ErrorBox, Loading, Money, fmtWhen, secondsLabel, useAsync, useOnlineAccounts } from "./shared";
-import { type StrMsg, msgs, useT } from "@/lib/i18n";
+import { type StrMsg, msgs, tr, useT } from "@/lib/i18n";
 
 const MOTIVO: Record<string, StrMsg> = {
   compra: { pt: "Depósito (compra de Gemas)", en: "Deposit (gem purchase)", es: "Depósito (compra de gemas)" },
@@ -24,7 +24,7 @@ const MOTIVO: Record<string, StrMsg> = {
   loja_estorno: { pt: "Estorno da loja", en: "Shop refund", es: "Reembolso de la tienda" },
   afiliado: { pt: "Afiliado", en: "Affiliate", es: "Afiliado" },
   ajuste_admin: { pt: "Ajuste da administração", en: "Admin adjustment", es: "Ajuste de la administración" },
-  pvp_mensal: { pt: "Prêmio PvP mensal", en: "Monthly PvP prize", es: "Premio PvP mensual" },
+  pvp_mensal: { pt: "Prêmio PVP mensal", en: "Monthly PvP prize", es: "Premio PvP mensual" },
 };
 const SAQUE_STATUS: Record<string, StrMsg> = {
   pendente: { pt: "Pendente", en: "Pending", es: "Pendiente" },
@@ -78,6 +78,7 @@ const m = msgs({
   recusado: { pt: "Recusado", en: "Refused", es: "Rechazado" },
   extrato: { pt: "Extrato", en: "Statement", es: "Extracto" },
   semMovimento: { pt: "Sem movimento.", en: "No activity.", es: "Sin movimientos." },
+  falhaCarteira: { pt: "Não foi possível ler os dados da carteira.", en: "Couldn't read wallet data.", es: "No se pudieron leer los datos de la cartera." },
 });
 
 const CARO = 0.15; // mesmo corte da tag "Caro" da aba Preços
@@ -238,9 +239,17 @@ export function MineTab() {
       Promise.allSettled(ids.map((id) => marketApi.wallet(id))),
       Promise.allSettled(ids.map((id) => marketApi.mine(id))),
     ]);
-    const wallets = w.flatMap((x) => (x.status === "fulfilled" ? [x.value] : []));
-    const mines: Mine[] = mn.flatMap((x, i) => (x.status === "fulfilled" ? [{ ...x.value, nick: targets[i]?.nick ?? t(m.conta, { n: x.value.account }) }] : []));
-    if (!wallets.length && w.length && w[0].status === "rejected") throw (w[0] as PromiseRejectedResult).reason;
+    const wallets = w.flatMap((x) => (x.status === "fulfilled" && x.value && typeof x.value === "object" ? [x.value] : []));
+    const mines: Mine[] = mn.flatMap((x, i) =>
+      x.status === "fulfilled" && x.value && typeof x.value === "object"
+        ? [{ ...x.value, listings: Array.isArray(x.value.listings) ? x.value.listings : [], nick: targets[i]?.nick ?? t(m.conta, { n: x.value.account }) }]
+        : [],
+    );
+    if (!wallets.length && w.length) {
+      const rej = w.find((x): x is PromiseRejectedResult => x.status === "rejected");
+      if (rej) throw rej.reason;
+      if (!mines.length) throw new Error(tr(m.falhaCarteira));
+    }
     return { wallets, mines };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel, accs.map((a) => a.id).join(",")]);
@@ -256,15 +265,15 @@ export function MineTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accounts, sel, accs.length]);
 
-  const wallets: Wallet[] = data.data?.wallets ?? [];
-  const gems = wallets.reduce((s, w) => s + (w.balance ?? 0), 0);
+  const wallets: Wallet[] = (data.data?.wallets ?? []).filter((w): w is Wallet => !!w);
+  const gems = wallets.reduce((s, w) => s + (w?.balance ?? 0), 0);
   const gold = targets.reduce((s, a) => s + a.gold, 0);
-  const rate = wallets.find((w) => w.prices.saque)?.prices.saque;
-  const withdrawals = wallets.flatMap((w) => w.withdrawals.map((x) => ({ ...x, nick: w.nick })));
+  const rate = wallets.find((w) => w?.prices?.saque)?.prices?.saque;
+  const withdrawals = wallets.flatMap((w) => (w?.withdrawals ?? []).map((x) => ({ ...x, nick: w.nick })));
   const ledger = wallets
-    .flatMap((w) => w.ledger.map((x) => ({ ...x, nick: w.nick })))
+    .flatMap((w) => (w?.ledger ?? []).map((x) => ({ ...x, nick: w.nick })))
     .sort((a, b) => (b.em ?? b.ts ?? 0) - (a.em ?? a.ts ?? 0));
-  const rows: Row[] = (data.data?.mines ?? []).flatMap((m) => m.listings.map((l) => ({ l, nick: m.nick, drift: m.now - Date.now() })));
+  const rows: Row[] = (data.data?.mines ?? []).flatMap((mn) => (mn?.listings ?? []).map((l) => ({ l, nick: mn.nick, drift: (mn.now ?? Date.now()) - Date.now() })));
   const groups = useMemo(() => {
     const items = rows.filter((r) => r.l.tipo !== "pokemon").sort((x, y) => (x.l.ficha?.nome ?? market.get(x.l.itemId ?? 0)?.name ?? "").localeCompare(y.l.ficha?.nome ?? market.get(y.l.itemId ?? 0)?.name ?? "") || x.nick.localeCompare(y.nick));
     const mons = rows.filter((r) => r.l.tipo === "pokemon").sort((x, y) => y.l.preco - x.l.preco);
@@ -275,7 +284,7 @@ export function MineTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.data, market]);
   const listed = (moeda: Moeda) => rows.filter((r) => r.l.moeda === moeda).reduce((s, r) => s + r.l.preco * (r.l.tipo === "pokemon" ? 1 : r.l.qtd), 0);
-  const locked = wallets.filter((w) => w.withdrawLocked);
+  const locked = wallets.filter((w) => w?.withdrawLocked);
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -309,7 +318,7 @@ export function MineTab() {
             {all && targets.length > 1 && (
               <ul className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                 {targets.map((a) => {
-                  const w = wallets.find((x) => x.account === a.id);
+                  const w = wallets.find((x) => x?.account === a.id);
                   return (
                     <li key={a.id} className="tile min-w-0 px-3 py-2">
                       <p className="truncate text-sm font-semibold">{a.nick}</p>
@@ -331,7 +340,7 @@ export function MineTab() {
             ))}
             <p className="flex items-center gap-1.5 px-1 text-xs text-mute">
               <Lock className="size-3.5 shrink-0" aria-hidden /> {t(m.leitura)}
-              {rate ? t(m.taxaSaque, { v: rate.toFixed(4) }) : ""}
+              {rate ? t(m.taxaSaque, { v: fmtDec(rate, 4) }) : ""}
             </p>
           </section>
 

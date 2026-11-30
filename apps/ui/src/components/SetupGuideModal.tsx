@@ -1,5 +1,5 @@
 import { AnimatePresence } from "framer-motion";
-import { Bell, Bot, CheckCircle2, ChevronLeft, ChevronRight, Compass, Globe, Monitor, Plus, ShieldCheck, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Bell, Bot, CheckCircle2, ChevronLeft, ChevronRight, Globe, Monitor, Plus, ShieldCheck, SlidersHorizontal, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AccountDetailModal } from "@/components/AccountDetailModal";
 import { AddAccountDialog } from "@/components/GameSettingsView";
@@ -12,9 +12,27 @@ import { msgs, useT } from "@/lib/i18n";
 const m = msgs({
   titulo: { pt: "Passo a passo inicial · PokéIdle", en: "Getting started step by step · PokéIdle", es: "Paso a paso inicial · PokéIdle" },
   intro: {
-    pt: "Siga estas etapas rápidas na primeira vez que configurar suas contas. Você pode reabrir este guia quando quiser no menu lateral ou na barra do Navegador.",
-    en: "Follow these quick steps the first time you set up your accounts. You can reopen this guide anytime from the side menu or the Browser bar.",
-    es: "Sigue estos pasos rápidos la primera vez que configures tus cuentas. Puedes volver a abrir esta guía cuando quieras desde el menú lateral o la barra del Navegador.",
+    pt: (
+      <>
+        Siga estas etapas rápidas na primeira vez que configurar suas contas. Você pode reabrir este guia quando quiser{" "}
+        <span className="hidden sm:inline">no menu lateral ou na barra do Navegador.</span>
+        <span className="sm:hidden">no menu Mais.</span>
+      </>
+    ),
+    en: (
+      <>
+        Follow these quick steps the first time you set up your accounts. You can reopen this guide anytime{" "}
+        <span className="hidden sm:inline">from the side menu or the Browser bar.</span>
+        <span className="sm:hidden">from the More menu.</span>
+      </>
+    ),
+    es: (
+      <>
+        Sigue estos pasos rápidos la primera vez que configures tus cuentas. Puedes volver a abrir esta guía cuando quieras{" "}
+        <span className="hidden sm:inline">desde el menú lateral o la barra del Navegador.</span>
+        <span className="sm:hidden">desde el menú Más.</span>
+      </>
+    ),
   },
   etapas: { pt: "Etapas do passo a passo", en: "Step-by-step stages", es: "Etapas del paso a paso" },
   p1: { pt: "Passo 1 — Entre com sua conta pelo navegador embutido", en: "Step 1 — Sign in to your account in the built-in browser", es: "Paso 1 — Inicia sesión con tu cuenta en el navegador integrado" },
@@ -39,7 +57,7 @@ const m = msgs({
     es: (v: { n: number }) => <>Cuentas registradas en este equipo: <b>{v.n} / 4</b>.</>,
   },
   adicionarAgora: { pt: "Adicionar conta agora", en: "Add account now", es: "Añadir cuenta ahora" },
-  abrirAjustes: { pt: "Abrir Ajustes das contas", en: "Open account game settings", es: "Abrir Ajustes del juego de las cuentas" },
+  abrirAjustes: { pt: "Abrir Contas e jogo", en: "Open Accounts & game", es: "Abrir Cuentas y juego" },
   p2: {
     pt: "Passo 2 — Revise itens equipados, hunt e automações antes de ligar",
     en: "Step 2 — Review equipped items, hunt and automations before turning on",
@@ -64,9 +82,9 @@ const m = msgs({
   },
   c3t: { pt: "3. Segurança e cura", en: "3. Safety and healing", es: "3. Seguridad y curación" },
   c3d: {
-    pt: "Configure Auto-Centro de emergência (% de HP), fallback de poção e piso mínimo de gold.",
-    en: "Set up the emergency Auto-Center (% HP), potion fallback and minimum gold floor.",
-    es: "Configura el Auto-Centro de emergencia (% de HP), la poción de respaldo y el mínimo de oro.",
+    pt: "Configure Auto-Centro de emergência (% de HP), poção reserva e piso mínimo de Gold.",
+    en: "Set up the emergency Auto-Center (% HP), backup potion and minimum Gold floor.",
+    es: "Configura el Auto-Centro de emergencia (% de HP), la poción de reserva y el mínimo de Oro.",
   },
   c4t: { pt: "4. Ativar automação", en: "4. Turn on automation", es: "4. Activar automatización" },
   c4d: {
@@ -92,7 +110,7 @@ const m = msgs({
     es: () => <><b className="text-fg">Pestaña Navegador:</b> ejecuta hasta 4 cuentas lado a lado (<b className="text-fg">Cuadrícula</b>, <b className="text-fg">Columnas</b>, <b className="text-fg">Filas</b> o <b className="text-fg">Foco</b>), con zoom, control de sonido, desacoplar en ventana propia y panel lateral completo.</>,
   },
   p3b: {
-    pt: () => <><b className="text-fg">Pausar conta vs Automação:</b> <b className="text-fg">Pausar</b> manda a conta para o Pokécentro e desconecta; <b className="text-fg">Pausar/Ativar automação</b> mantém a conta logada e liga ou segura apenas as ações do bot. Se a conta estiver pausada e você clicar em <b className="text-fg">Ativar automação</b>, ela volta e já inicia.</>,
+    pt: () => <><b className="text-fg">Pausar conta vs Automação:</b> <b className="text-fg">Pausar</b> manda a conta para o Centro Pokémon e desconecta; <b className="text-fg">Pausar/Ativar automação</b> mantém a conta logada e liga ou segura apenas as ações do bot. Se a conta estiver pausada e você clicar em <b className="text-fg">Ativar automação</b>, ela volta e já inicia.</>,
     en: () => <><b className="text-fg">Pause account vs Automation:</b> <b className="text-fg">Pause</b> sends the account to the Pokémon Center and disconnects; <b className="text-fg">Pause/Turn on automation</b> keeps the account signed in and only starts or holds the bot's actions. If the account is paused and you click <b className="text-fg">Turn on automation</b>, it comes back and starts right away.</>,
     es: () => <><b className="text-fg">Pausar cuenta vs Automatización:</b> <b className="text-fg">Pausar</b> envía la cuenta al Centro Pokémon y la desconecta; <b className="text-fg">Pausar/Activar automatización</b> mantiene la cuenta conectada y solo activa o detiene las acciones del bot. Si la cuenta está pausada y haces clic en <b className="text-fg">Activar automatización</b>, vuelve y empieza enseguida.</>,
   },
@@ -110,7 +128,6 @@ const m = msgs({
     es: () => <>Puedes recibir avisos en <b className="text-fg">Discord</b> o <b className="text-fg">Telegram</b> cuando encuentres shinies, caídas, ventas en el mercado o el informe diario, además de ajustar el tiempo de espera si abres la cuenta fuera de la aplicación.</>,
   },
   configNotif: { pt: "Configurar notificações", en: "Set up notifications", es: "Configurar notificaciones" },
-  verAjustes: { pt: "Ver Ajustes do PokéIdle", en: "See PokéIdle game settings", es: "Ver Ajustes del juego de PokéIdle" },
   pular: { pt: "Pular guia", en: "Skip guide", es: "Saltar guía" },
   anterior: { pt: "Anterior", en: "Previous", es: "Anterior" },
   proximo: { pt: "Próximo", en: "Next", es: "Siguiente" },
@@ -120,7 +137,7 @@ const m = msgs({
 const STEPS = [
   { id: "conta", label: { pt: "1. Conectar conta", en: "1. Connect account", es: "1. Conectar cuenta" } },
   { id: "automacao", label: { pt: "2. Configurar automações", en: "2. Set up automations", es: "2. Configurar automatizaciones" } },
-  { id: "navegador", label: { pt: "3. Navegador e Direto", en: "3. Browser and Direct", es: "3. Navegador y Directo" } },
+  { id: "navegador", label: { pt: "3. Navegador e Conexão direta", en: "3. Browser and Direct connection", es: "3. Navegador y Conexión directa" } },
   { id: "extras", label: { pt: "4. Alertas e dicas", en: "4. Alerts and tips", es: "4. Alertas y consejos" } },
 ] as const;
 
@@ -180,6 +197,7 @@ export function SetupGuideModal({
             })}
           </nav>
 
+          <div className="min-h-[360px]">
           {step === 0 && (
             <div className="space-y-3 rounded-card border border-line bg-tile/60 p-4">
               <div className="flex items-center gap-2 text-sm font-bold text-fg">
@@ -367,15 +385,16 @@ export function SetupGuideModal({
                     finish();
                   }}
                 >
-                  <Compass className="size-4" aria-hidden />
-                  {t(m.verAjustes)}
+                  <SlidersHorizontal className="size-4" aria-hidden />
+                  {t(m.abrirAjustes)}
                 </button>
               </div>
             </div>
           )}
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-            <button type="button" className="btn text-xs" onClick={finish}>
+            <button type="button" className="btn" onClick={finish}>
               {t(m.pular)}
             </button>
             <div className="flex items-center gap-2">

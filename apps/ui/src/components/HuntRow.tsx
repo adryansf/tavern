@@ -2,9 +2,9 @@ import { Check, Crosshair, Lock, Skull, Star, Timer } from "lucide-react";
 import { memo } from "react";
 import { PokemonSprite } from "@/components/Sprites";
 import type { Creature, Hunt } from "@/lib/actions";
-import { TYPE_COLOR, TYPE_NAME } from "@/lib/typeChart";
-import { fmtInt } from "@/lib/utils";
 import { msgs, useLocale, useT } from "@/lib/i18n";
+import { TYPE_COLOR, TYPE_NAME } from "@/lib/typeChart";
+import { fmtDec, fmtInt } from "@/lib/utils";
 
 const m = msgs({
   umHit: { pt: "Um golpe do selvagem pode tirar todo o HP do Pokémon", en: "One hit from the wild Pokémon can take all of your Pokémon's HP", es: "Un golpe del salvaje puede quitarle todo el HP al Pokémon" },
@@ -18,6 +18,7 @@ const m = msgs({
   trancada: { pt: "Trancada", en: "Locked", es: "Bloqueada" },
   mandarCacar: { pt: "Mandar a conta caçar em {nome}", en: "Send the account to hunt in {nome}", es: "Mandar la cuenta a cazar en {nome}" },
   precisaOnline: { pt: "A conta precisa estar online", en: "The account needs to be online", es: "La cuenta tiene que estar en línea" },
+  offlineCurto: { pt: "Offline", en: "Offline", es: "Offline" },
   cacar: { pt: "Caçar", en: "Hunt", es: "Cazar" },
   posicao: { pt: "Posição {n}", en: "Rank {n}", es: "Posición {n}" },
   nv: { pt: "Nv {n}", en: "Lv {n}", es: "Nv {n}" },
@@ -56,7 +57,7 @@ export interface HuntCalc {
   /** O número grande da direita (ex.: "71,5M") e a unidade embaixo (ex.: "XP/h"). */
   main: string;
   unit: string;
-  /** Linha de apoio (ex.: "495 abates/h · Ouro 1,3M/h"). */
+  /** Linha de apoio (ex.: "495 abates/h · Gold 1,3M/h"). */
   sub: string;
   /** "one" = um golpe do selvagem pode matar; número = mortes por hora estimadas (só avisa a partir de 0,5). */
   risk?: "one" | number | null;
@@ -75,7 +76,7 @@ function Risk({ risk, hitPct }: { risk: HuntCalc["risk"]; hitPct?: number | null
   if (typeof risk === "number" && risk >= 0.5)
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-danger/10 px-2 py-0.5 text-[11px] font-medium leading-none text-danger" title={t(m.mortesHora)}>
-        <Skull className="size-3" aria-hidden /> ~{risk.toFixed(1)}/h
+        <Skull className="size-3" aria-hidden /> ~{fmtDec(risk, 1)}/h
       </span>
     );
   if (typeof hitPct === "number" && Number.isFinite(hitPct) && hitPct > 0) {
@@ -106,9 +107,11 @@ export const HuntRow = memo(function HuntRow({
   focused,
   canHunt,
   busy,
+  primary = false,
   rank,
   calc,
   onFocus,
+  onInspect,
   onHunt,
 }: {
   h: Hunt;
@@ -119,10 +122,13 @@ export const HuntRow = memo(function HuntRow({
   focused: boolean;
   canHunt: boolean;
   busy: boolean;
+  /** Só a hunt recomendada (#1) usa o botão dourado; as demais usam estilo secundário. */
+  primary?: boolean;
   /** Posição (1 a 3) entre as melhores hunts para o Pokémon equipado. */
   rank?: number;
   calc?: HuntCalc;
   onFocus: (slug: string) => void;
+  onInspect?: (slug: string) => void;
   onHunt: (h: Hunt) => void;
 }) {
   const t = useT();
@@ -145,26 +151,32 @@ export const HuntRow = memo(function HuntRow({
       <Lock className="size-3.5" aria-hidden /> {t(m.trancada)}
     </span>
   ) : (
-    <button
-      type="button"
-      className="btn shrink-0"
-      data-active="true"
-      disabled={!canHunt || busy}
-      title={canHunt ? t(m.mandarCacar, { nome: h.nome }) : t(m.precisaOnline)}
-      onClick={(e) => {
-        e.stopPropagation();
-        onHunt(h);
-      }}
-    >
-      <Crosshair className="size-4" aria-hidden /> {t(m.cacar)}
-    </button>
+    <div className="flex shrink-0 flex-col items-end gap-0.5">
+      <button
+        type="button"
+        className="btn shrink-0"
+        data-active={primary || undefined}
+        disabled={!canHunt || busy}
+        title={canHunt ? t(m.mandarCacar, { nome: h.nome }) : t(m.precisaOnline)}
+        onClick={(e) => {
+          e.stopPropagation();
+          onHunt(h);
+        }}
+      >
+        <Crosshair className="size-4" aria-hidden /> {t(m.cacar)}
+      </button>
+      {!canHunt && <span className="text-[10px] text-mute">{t(m.offlineCurto)}</span>}
+    </div>
   );
 
   return (
     <div
       onPointerEnter={(e) => e.pointerType === "mouse" && onFocus(h.slug)}
-      onClick={() => onFocus(h.slug)}
-      className={`tile flex items-center gap-2.5 px-2 py-1.5 transition-colors duration-150 sm:gap-3 sm:px-3 ${
+      onClick={() => {
+        onFocus(h.slug);
+        onInspect?.(h.slug);
+      }}
+      className={`tile flex cursor-pointer items-center gap-2.5 px-2 py-1.5 transition-colors duration-150 sm:gap-3 sm:px-3 ${
         current ? "!border-success/40 bg-success/5" : focused ? "!border-edge/60" : ""
       } ${locked ? "text-mute" : ""}`}
     >

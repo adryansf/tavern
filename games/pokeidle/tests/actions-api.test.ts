@@ -523,4 +523,48 @@ describe("actions api", () => {
       expect(sent(conn)).toEqual([{ t: "shop.sellPokemon", pokemonId: 3 }]);
     });
   });
+
+  describe("Centro Pokémon", () => {
+    it("go-to-center sends centro.ir outside the Center and heals right away when already there", async () => {
+      const { c, conn, accId } = makeEnv();
+      expect((await c.post(`/api/accounts/${accId}/center`)).body).toEqual({ ok: true });
+      expect(sent(conn).map((m) => m.t)).toEqual(["centro.ir"]);
+      conn.hunt._ws.sent.length = 0;
+      conn.estado.noCentro = true;
+      expect((await c.post(`/api/accounts/${accId}/center`)).body).toEqual({ ok: true, method: "heal" });
+      expect(sent(conn)).toEqual([{ t: "centro.curar" }]);
+    });
+
+    it("bulk center heals accounts already at the Center", async () => {
+      const { c, conn } = makeEnv();
+      conn.estado.noCentro = true;
+      const r = await c.post("/api/bulk/center");
+      expect(r.body.sent).toEqual(["Ash"]);
+      expect(sent(conn)).toEqual([{ t: "centro.curar" }]);
+    });
+
+    it("arriving at the Center asks Nurse Joy to heal once per visit", async () => {
+      const { conn } = makeEnv();
+      await conn._healOnCenterArrival();
+      expect(sent(conn)).toEqual([]); // na hunt: nada
+      conn.hunt.handleFrame({ t: "batalha", ev: [{ k: "centro", motivo: "morte" }] });
+      await conn._healOnCenterArrival();
+      await conn._healOnCenterArrival();
+      expect(sent(conn)).toEqual([{ t: "centro.curar" }]);
+      conn.hunt.handleFrame({ t: "batalha", ev: [{ k: "curado" }] });
+      expect(conn.hunt.liveEvents[0].kind).toBe("healed");
+      // Dentro da casa não há Enfermeira; ao voltar à praça, pede de novo.
+      conn.estado.casa = { dentro: true };
+      await conn._healOnCenterArrival();
+      conn.estado.casa = { dentro: false };
+      await conn._healOnCenterArrival();
+      expect(sent(conn)).toEqual([{ t: "centro.curar" }, { t: "centro.curar" }]);
+      // Sai para a hunt e volta: nova visita, nova cura.
+      conn.hunt.handleFrame({ t: "batalha", ev: [{ k: "hunt", slug: "shellder", nome: "Shellder" }] });
+      await conn._healOnCenterArrival();
+      conn.hunt.handleFrame({ t: "campo.init", mapa: "centro" });
+      await conn._healOnCenterArrival();
+      expect(sent(conn).filter((m) => m.t === "centro.curar")).toHaveLength(3);
+    });
+  });
 });

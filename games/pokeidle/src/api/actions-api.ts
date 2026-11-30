@@ -668,9 +668,14 @@ export function registerActionRoutes(router: Router, manager: AccountManager, st
       conn.hunt._pushLiveEvent("center", { name: conn.acc.nick, manual: true, method: "forfeit" });
       return { ok: true, method: "forfeit" };
     }
+    if (conn.isInCenterPlaza()) {
+      // Já no Centro: `centro.ir` não faz nada e chegar não cura; pede a cura à Enfermeira Joy de novo.
+      await conn.hunt.healAtCenter();
+      return { ok: true, method: "heal" };
+    }
     const lock = conn.combatLockMs();
     if (lock > 0) return json(409, { error: tx(m.emCombate, { s: floorDiv(lock + 999, 1000) }) });
-    await conn.hunt.goToCenter();
+    await conn.hunt.goToCenter(); // a cura sai sozinha ao chegar (AccountConnection._healOnCenterArrival)
     conn.hunt._pushLiveEvent("center", { name: conn.acc.nick, manual: true });
     return { ok: true };
   });
@@ -962,11 +967,16 @@ export function registerActionRoutes(router: Router, manager: AccountManager, st
     const sent: string[] = [];
     const skipped: string[] = [];
     for (const c of manager.connections()) {
-      if (!c.canSend || c.combatLockMs() > 0) {
+      if (!c.canSend || (c.combatLockMs() > 0 && !c.isInCenterPlaza())) {
         skipped.push(c.acc.nick);
         continue;
       }
       try {
+        if (c.isInCenterPlaza()) {
+          await c.hunt.healAtCenter();
+          sent.push(c.acc.nick);
+          continue;
+        }
         await c.hunt.goToCenter();
         c.hunt._pushLiveEvent("center", { name: c.acc.nick, manual: true });
         sent.push(c.acc.nick);

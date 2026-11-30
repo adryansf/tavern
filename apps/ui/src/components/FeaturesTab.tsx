@@ -1,5 +1,6 @@
-import { Coins, Crown, Flame, Gift, Loader2, RefreshCw, ShoppingBag, Store, Target } from "lucide-react";
+import { Check, Coins, Crown, Flame, Gift, Loader2, RefreshCw, ShoppingBag, Store, Target } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { ConfirmDialog } from "@/components/ui";
 import { numId } from "@/lib/actions";
 import {
@@ -15,7 +16,7 @@ import {
 } from "@/lib/features";
 import { marketApi, type Listing } from "@/lib/market";
 import { useAccount, useAccountIds, useAccountsMap } from "@/lib/telemetry";
-import { fmtInt, fmtShort } from "@/lib/utils";
+import { fmtDec, fmtInt, fmtShort } from "@/lib/utils";
 import { msgs, useLocale, useT } from "@/lib/i18n";
 
 const m = msgs({
@@ -34,7 +35,7 @@ const m = msgs({
   automacaoExtra: { pt: "Automação extra", en: "Extra automation", es: "Automatización extra" },
   autoVendaLabel: { pt: "Auto-venda do Depot (jogo)", en: "Depot auto-sell (game)", es: "Autoventa del Depot (juego)" },
   autoVendaDesc: {
-    pt: "Vende ao NPC, na hora da captura, todo pokémon que iria para o Depot. Nunca vende shiny, lendário, mega, P5, refinado, com TM, o inicial nem a equipe; o que o Auto-Coleção guarda fica.",
+    pt: "Vende ao NPC, na hora da captura, todo Pokémon que iria para o Depot. Nunca vende shiny, lendário, mega, P5, refinado, com TM, o inicial nem a equipe; o que o Auto-Coleção guarda fica.",
     en: "Sells to the NPC, right when it's caught, every Pokémon that would go to the Depot. Never sells shiny, legendary, mega, P5, refined, with TM, the starter or the team; whatever Auto-Collection keeps stays.",
     es: "Vende al NPC, en el momento de la captura, todo Pokémon que iría al Depot. Nunca vende shiny, legendario, mega, P5, refinado, con TM, el inicial ni el equipo; lo que guarda la Auto-Colección se queda.",
   },
@@ -45,7 +46,7 @@ const m = msgs({
   autoVendaMsg: {
     pt: () => (
       <>
-        Todo pokémon capturado (hunt e Safari) que iria para o Depot é <b>vendido ao NPC na hora</b>. Ajuste o Auto-Coleção antes:{" "}
+        Todo Pokémon capturado (hunt e Safari) que iria para o Depot é <b>vendido ao NPC na hora</b>. Ajuste o Auto-Coleção antes:{" "}
         <b>o vendido não volta</b>. O que já está no Depot fica onde está.
       </>
     ),
@@ -68,12 +69,12 @@ const m = msgs({
     en: "Only does the FREE roll of each card and picks the species from the current hunt (or the highest unlocked hunt). Never uses a paid roll.",
     es: "Solo hace la tirada GRATIS de cada cartilla y elige la especie de la hunt actual (o de la hunt más alta desbloqueada). Nunca usa tiradas pagas.",
   },
-  preyDia: { pt: "Prey · dia {dia}", en: "Prey · day {dia}", es: "Prey · día {dia}" },
+  preyDia: { pt: "Prey · até {dia}", en: "Prey · until {dia}", es: "Prey · hasta {dia}" },
   cartela: { pt: "Cartela {n}", en: "Card {n}", es: "Cartilla {n}" },
   bloqueada: {
-    pt: "Bloqueada (desbloqueia no jogo com diamantes).",
-    en: "Locked (unlock it in the game with diamonds).",
-    es: "Bloqueada (se desbloquea en el juego con diamantes).",
+    pt: "Bloqueada (desbloqueia no jogo com Gemas).",
+    en: "Locked (unlock it in the game with Gems).",
+    es: "Bloqueada (se desbloquea en el juego con Gemas).",
   },
   roletadaFeita: { pt: "Roletada grátis feita.", en: "Free roll done.", es: "Tirada gratis hecha." },
   roletar: { pt: "Roletar grátis", en: "Free roll", es: "Tirar gratis" },
@@ -96,16 +97,18 @@ const m = msgs({
   },
   cartelaOk: { pt: "Cartela {n}: {nome}.", en: "Card {n}: {nome}.", es: "Cartilla {n}: {nome}." },
   eventos: { pt: "Eventos recentes", en: "Recent events", es: "Eventos recientes" },
+  atualizarEventos: { pt: "Atualizar eventos", en: "Refresh events", es: "Actualizar eventos" },
   semEventos: {
-    pt: "Nada por enquanto (vendas, ovos, boss, prey e coins aparecem aqui).",
-    en: "Nothing yet (sales, eggs, boss, prey and coins show up here).",
-    es: "Nada por ahora (ventas, huevos, boss, prey y coins aparecen aquí).",
+    pt: "Nada por enquanto (vendas, ovos, boss, prey e Gold aparecem aqui).",
+    en: "Nothing yet (sales, eggs, boss, prey and Gold show up here).",
+    es: "Nada por ahora (ventas, huevos, boss, prey y Oro aparecen aquí).",
   },
   semBoss: {
     pt: "O jogo não informou arenas de boss para esta conta (reconecte para atualizar).",
     en: "The game didn't report any boss arenas for this account (reconnect to refresh).",
     es: "El juego no informó arenas de boss para esta cuenta (reconecta para actualizar).",
   },
+  escolherBoss: { pt: "Escolher boss", en: "Select boss", es: "Elegir boss" },
   bossOpt: {
     pt: "{nome} · Nv {lv}+ · {n} entrada(s)",
     en: "{nome} · Lv {lv}+ · {n} entry(ies)",
@@ -115,6 +118,12 @@ const m = msgs({
   entrar: { pt: "Entrar", en: "Enter", es: "Entrar" },
   saindo: { pt: "Saindo da arena.", en: "Leaving the arena.", es: "Saliendo de la arena." },
   sair: { pt: "Sair", en: "Leave", es: "Salir" },
+  sairBossQ: { pt: "Sair da arena de boss?", en: "Leave the boss arena?", es: "¿Salir de la arena de boss?" },
+  sairBossMsg: {
+    pt: "A conta sai da luta atual de boss e volta para a hunt ou para o Centro Pokémon.",
+    en: "The account leaves the current boss fight and returns to the hunt or Pokémon Center.",
+    es: "La cuenta sale de la pelea actual de boss y vuelve a la hunt o al Centro Pokémon.",
+  },
   entrada: {
     pt: "Entrada: {qty}× {item} (tem {have})",
     en: "Entry: {qty}× {item} (you have {have})",
@@ -133,21 +142,23 @@ const m = msgs({
   publicar: { pt: "Publicar", en: "Post", es: "Publicar" },
   pokemonN: { pt: "Pokémon #{id}", en: "Pokémon #{id}", es: "Pokémon #{id}" },
   gemas: { pt: "Gemas", en: "Gems", es: "Gemas" },
-  coins: { pt: "coins", en: "coins", es: "coins" },
+  gold: { pt: "Gold", en: "Gold", es: "Oro" },
+  moedaLabel: { pt: "Moeda", en: "Currency", es: "Moneda" },
+  precoItem: { pt: "Preço de {nome}", en: "Price for {nome}", es: "Precio de {nome}" },
   publicarMsg: {
     pt: (v: { what: string; preco: string; moeda: string; cada: boolean }) => <>{v.what} por <b>{v.preco}</b> {v.moeda}{v.cada ? " cada" : ""}.</>,
     en: (v: { what: string; preco: string; moeda: string; cada: boolean }) => <>{v.what} for <b>{v.preco}</b> {v.moeda}{v.cada ? " each" : ""}.</>,
     es: (v: { what: string; preco: string; moeda: string; cada: boolean }) => <>{v.what} por <b>{v.preco}</b> {v.moeda}{v.cada ? " cada uno" : ""}.</>,
   },
   voceRecebe: {
-    pt: (v: { net: string }) => <> Você recebe ≈ <b>{v.net}</b> coins após a taxa.</>,
-    en: (v: { net: string }) => <> You get ≈ <b>{v.net}</b> coins after the fee.</>,
-    es: (v: { net: string }) => <> Recibes ≈ <b>{v.net}</b> coins después de la tasa.</>,
+    pt: (v: { net: string }) => <> Você recebe ≈ <b>{v.net}</b> Gold após a taxa.</>,
+    en: (v: { net: string }) => <> You get ≈ <b>{v.net}</b> Gold after the fee.</>,
+    es: (v: { net: string }) => <> Recibes ≈ <b>{v.net}</b> Oro después de la tasa.</>,
   },
   estadia: {
-    pt: (v: { dias: number; stay: string }) => <> A estadia de {v.dias} dia(s) custa <b>{v.stay}</b> coins agora (experimental).</>,
-    en: (v: { dias: number; stay: string }) => <> The {v.dias}-day stay costs <b>{v.stay}</b> coins now (experimental).</>,
-    es: (v: { dias: number; stay: string }) => <> La estadía de {v.dias} día(s) cuesta <b>{v.stay}</b> coins ahora (experimental).</>,
+    pt: (v: { dias: number; stay: string }) => <> A estadia de {v.dias} dia(s) custa <b>{v.stay}</b> Gold agora (experimental).</>,
+    en: (v: { dias: number; stay: string }) => <> The {v.dias}-day stay costs <b>{v.stay}</b> Gold now (experimental).</>,
+    es: (v: { dias: number; stay: string }) => <> La estadía de {v.dias} día(s) cuesta <b>{v.stay}</b> Oro ahora (experimental).</>,
   },
   publicado: { pt: "Anúncio publicado.", en: "Listing posted.", es: "Anuncio publicado." },
   venderMercado: { pt: "Vender no mercado", en: "Sell on the market", es: "Vender en el mercado" },
@@ -156,7 +167,7 @@ const m = msgs({
   pokemonExp: { pt: "Pokémon (experimental)", en: "Pokémon (experimental)", es: "Pokémon (experimental)" },
   escolha: { pt: "Escolha…", en: "Choose…", es: "Elige…" },
   idPokemon: {
-    pt: "ID do pokémon (fora da equipe e da Coleção)",
+    pt: "ID do Pokémon (fora da equipe e da Coleção)",
     en: "Pokémon ID (not in the team or Collection)",
     es: "ID del Pokémon (fuera del equipo y de la Colección)",
   },
@@ -165,9 +176,9 @@ const m = msgs({
   preco: { pt: "Preço {un} (mín. {min})", en: "Price {un} (min. {min})", es: "Precio {un} (mín. {min})" },
   porUnidade: { pt: "por unidade", en: "per unit", es: "por unidad" },
   recebe: {
-    pt: "Recebe ≈ {net} coins (taxa {pct}%).",
-    en: "You get ≈ {net} coins ({pct}% fee).",
-    es: "Recibes ≈ {net} coins (tasa {pct}%).",
+    pt: "Recebe ≈ {net} Gold (taxa {pct}%).",
+    en: "You get ≈ {net} Gold ({pct}% fee).",
+    es: "Recibes ≈ {net} Oro (tasa {pct}%).",
   },
   gemasTaxa: {
     pt: "Gemas: taxa por faixa, calculada pelo jogo.",
@@ -177,7 +188,6 @@ const m = msgs({
   anunciar: { pt: "Anunciar", en: "List", es: "Anunciar" },
   meusAnuncios: { pt: "Meus anúncios", en: "My listings", es: "Mis anuncios" },
   atualizar: { pt: "Atualizar", en: "Refresh", es: "Actualizar" },
-  carregar: { pt: "Carregar", en: "Load", es: "Cargar" },
   nenhumAnuncio: { pt: "Nenhum anúncio ativo.", en: "No active listings.", es: "Ningún anuncio activo." },
   nv: { pt: " Nv {lv}", en: " Lv {lv}", es: " Nv {lv}" },
   qtdItem: { pt: "{qtd}× item #{id}", en: "{qtd}× item #{id}", es: "{qtd}× ítem #{id}" },
@@ -190,9 +200,9 @@ const m = msgs({
     es: (v: { preco: string }) => <>Nuevo precio: <b>{v.preco}</b>. </>,
   },
   estender: {
-    pt: "Estender {dias} dia(s) (cobra a estadia em coins).",
-    en: "Extend {dias} day(s) (charges the stay in coins).",
-    es: "Extender {dias} día(s) (cobra la estadía en coins).",
+    pt: "Estender {dias} dia(s) (cobra a estadia em Gold).",
+    en: "Extend {dias} day(s) (charges the stay in Gold).",
+    es: "Extender {dias} día(s) (cobra la estadía en Oro).",
   },
   atualizado: { pt: "Anúncio atualizado.", en: "Listing updated.", es: "Anuncio actualizado." },
   removerQ: { pt: "Remover anúncio?", en: "Remove listing?", es: "¿Eliminar anuncio?" },
@@ -204,12 +214,12 @@ const m = msgs({
   },
   removido: { pt: "Anúncio removido.", en: "Listing removed.", es: "Anuncio eliminado." },
   nomeNv: { pt: "{nome} Nv {lv}", en: "{nome} Lv {lv}", es: "{nome} Nv {lv}" },
-  oferendaQ: { pt: "Oferenda com {n} pokémon?", en: "Offering with {n} Pokémon?", es: "¿Ofrenda con {n} Pokémon?" },
-  sacrificarQ: { pt: "Sacrificar {n} pokémon?", en: "Sacrifice {n} Pokémon?", es: "¿Sacrificar {n} Pokémon?" },
+  oferendaQ: { pt: "Oferenda com {n} Pokémon?", en: "Offering with {n} Pokémon?", es: "¿Ofrenda con {n} Pokémon?" },
+  sacrificarQ: { pt: "Sacrificar {n} Pokémon?", en: "Sacrifice {n} Pokémon?", es: "¿Sacrificar {n} Pokémon?" },
   girarOferenda: { pt: "Girar a Oferenda", en: "Spin the Offering", es: "Girar la Ofrenda" },
   sacrificar: { pt: "Sacrificar", en: "Sacrifice", es: "Sacrificar" },
   somem: {
-    pt: (v: { nomes: string }) => <><b>Os pokémon somem para sempre</b>: {v.nomes}.{" "}</>,
+    pt: (v: { nomes: string }) => <><b>Os Pokémon somem para sempre</b>: {v.nomes}.{" "}</>,
     en: (v: { nomes: string }) => <><b>The Pokémon are gone forever</b>: {v.nomes}.{" "}</>,
     es: (v: { nomes: string }) => <><b>Los Pokémon desaparecen para siempre</b>: {v.nomes}.{" "}</>,
   },
@@ -227,44 +237,45 @@ const m = msgs({
   sacrificioFeito: { pt: "Sacrifício feito.", en: "Sacrifice done.", es: "Sacrificio hecho." },
   oferendaTitulo: { pt: "Oferenda e Sacrifício (manual)", en: "Offering and Sacrifice (manual)", es: "Ofrenda y Sacrificio (manual)" },
   soDepot: {
-    pt: "Só pokémon do Depot entram. Shiny, Coleção/travados, vitrine, equipe, ativo, inicial, P5, refinados, com TM ou item, lendários, formas especiais e os protegidos do jogo são sempre bloqueados.",
+    pt: "Só Pokémon do Depot entram. Shiny, Coleção/travados, vitrine, equipe, ativo, inicial, P5, refinados, com TM ou item, lendários, formas especiais e os protegidos do jogo são sempre bloqueados.",
     en: "Only Depot Pokémon are allowed. Shiny, Collection/locked, showcase, team, active, starter, P5, refined, with TM or item, legendaries, special forms and the game's protected ones are always blocked.",
     es: "Solo entran Pokémon del Depot. Shiny, Colección/bloqueados, vitrina, equipo, activo, inicial, P5, refinados, con TM o ítem, legendarios, formas especiales y los protegidos del juego siempre se bloquean.",
   },
   atualizarLista: { pt: "Atualizar lista", en: "Refresh list", es: "Actualizar lista" },
-  carregarPokemon: { pt: "Carregar pokémon", en: "Load Pokémon", es: "Cargar Pokémon" },
   oferendaBtn: { pt: "Oferenda ({n}/5)", en: "Offering ({n}/5)", es: "Ofrenda ({n}/5)" },
   sacrificarBtn: { pt: "Sacrificar ({n}/50)", en: "Sacrifice ({n}/50)", es: "Sacrificar ({n}/50)" },
   boostResgatado: { pt: "Boost do Sacrifício resgatado.", en: "Sacrifice boost claimed.", es: "Boost del Sacrificio reclamado." },
   resgatarBoost: { pt: "Resgatar boost", en: "Claim boost", es: "Reclamar boost" },
   liberados: { pt: "{a} liberado(s) · {b} bloqueado(s)", en: "{a} allowed · {b} blocked", es: "{a} permitido(s) · {b} bloqueado(s)" },
   nota: { pt: "nota {n}", en: "score {n}", es: "nota {n}" },
+  juntarGoldTitulo: { pt: "Transferir Gold (Banco)", en: "Transfer Gold (Bank)", es: "Transferir Oro (Banco)" },
+  contasOrigem: { pt: "Contas de origem", en: "Source accounts", es: "Cuentas de origen" },
   consolidateIntro: {
     pt: () => (
       <>
-        Envia, pelo Banco do jogo, o ouro <b>acima da reserva</b> de cada conta marcada para o nick de destino. A taxa de <b>15% é queimada</b>, o mínimo é 1.000 coins por
+        Envia, pelo Banco do jogo, o Gold <b>acima da reserva</b> de cada conta marcada para o nick de destino. A taxa de <b>15% é queimada</b>, o mínimo é {fmtInt(1000)} Gold por
         envio, as duas pontas precisam de nível 10 e <b>o envio não se desfaz</b>. Nada é enviado sem a sua confirmação.
       </>
     ),
     en: () => (
       <>
-        Sends, through the game's Bank, the gold <b>above the reserve</b> of each selected account to the target nick. The <b>15% fee is burned</b>, the minimum is 1,000 coins per
+        Sends, through the game's Bank, the Gold <b>above the reserve</b> of each selected account to the target nick. The <b>15% fee is burned</b>, the minimum is {fmtInt(1000)} Gold per
         transfer, both ends need level 10 and <b>transfers can't be undone</b>. Nothing is sent without your confirmation.
       </>
     ),
     es: () => (
       <>
-        Envía, por el Banco del juego, el oro <b>por encima de la reserva</b> de cada cuenta marcada al nick de destino. La tasa del <b>15% se quema</b>, el mínimo es 1.000 coins por
+        Envía, por el Banco del juego, el Oro <b>por encima de la reserva</b> de cada cuenta marcada al nick de destino. La tasa del <b>15% se quema</b>, el mínimo es {fmtInt(1000)} Oro por
         envío, ambos extremos necesitan nivel 10 y <b>el envío no se deshace</b>. Nada se envía sin tu confirmación.
       </>
     ),
   },
   nickDestino: { pt: "Nick de destino", en: "Target nick", es: "Nick de destino" },
-  reserva: { pt: "Reserva por conta (coins que ficam)", en: "Reserve per account (coins that stay)", es: "Reserva por cuenta (coins que se quedan)" },
+  reserva: { pt: "Reserva por conta (Gold que fica)", en: "Reserve per account (Gold to keep)", es: "Reserva por cuenta (Oro que se queda)" },
   marcarTodas: { pt: "Marcar todas", en: "Select all", es: "Marcar todas" },
   limpar: { pt: "Limpar", en: "Clear", es: "Limpiar" },
   simular: { pt: "Simular", en: "Simulate", es: "Simular" },
-  enviarCoins: { pt: "Enviar coins", en: "Send coins", es: "Enviar coins" },
+  enviarGold: { pt: "Enviar Gold", en: "Send Gold", es: "Enviar Oro" },
   thConta: { pt: "Conta", en: "Account", es: "Cuenta" },
   thSaldo: { pt: "Saldo", en: "Balance", es: "Saldo" },
   thEnvia: { pt: "Envia", en: "Sends", es: "Envía" },
@@ -277,19 +288,19 @@ const m = msgs({
   totalMsg: {
     pt: (v: { label: string; amount: string; n: number; fee: string; net: string; alvo: string }) => (
       <>
-        {v.label}: <b className="text-fg">{v.amount}</b> coins de {v.n} conta(s) · taxa {v.fee} · chegam{" "}
+        {v.label}: <b className="text-fg">{v.amount}</b> Gold de {v.n} conta(s) · taxa {v.fee} · chegam{" "}
         <b className="text-coin">{v.net}</b> em {v.alvo}
       </>
     ),
     en: (v: { label: string; amount: string; n: number; fee: string; net: string; alvo: string }) => (
       <>
-        {v.label}: <b className="text-fg">{v.amount}</b> coins from {v.n} account(s) · fee {v.fee} ·{" "}
+        {v.label}: <b className="text-fg">{v.amount}</b> Gold from {v.n} account(s) · fee {v.fee} ·{" "}
         <b className="text-coin">{v.net}</b> arrive at {v.alvo}
       </>
     ),
     es: (v: { label: string; amount: string; n: number; fee: string; net: string; alvo: string }) => (
       <>
-        {v.label}: <b className="text-fg">{v.amount}</b> coins de {v.n} cuenta(s) · tasa {v.fee} · llegan{" "}
+        {v.label}: <b className="text-fg">{v.amount}</b> Oro de {v.n} cuenta(s) · tasa {v.fee} · llegan{" "}
         <b className="text-coin">{v.net}</b> a {v.alvo}
       </>
     ),
@@ -299,19 +310,19 @@ const m = msgs({
   confirmMsg: {
     pt: (v: { amount: string; n: number; alvo: string; net: string; fee: string }) => (
       <>
-        Enviar <b>{v.amount}</b> coins de {v.n} conta(s) para <b>{v.alvo}</b>. Chegam {v.net}; a taxa de{" "}
+        Enviar <b>{v.amount}</b> Gold de {v.n} conta(s) para <b>{v.alvo}</b>. Chegam {v.net}; a taxa de{" "}
         {v.fee} é queimada. <b>Confira o nick: o envio não se desfaz.</b>
       </>
     ),
     en: (v: { amount: string; n: number; alvo: string; net: string; fee: string }) => (
       <>
-        Send <b>{v.amount}</b> coins from {v.n} account(s) to <b>{v.alvo}</b>. {v.net} arrive; the{" "}
+        Send <b>{v.amount}</b> Gold from {v.n} account(s) to <b>{v.alvo}</b>. {v.net} arrive; the{" "}
         {v.fee} fee is burned. <b>Double-check the nick: transfers can't be undone.</b>
       </>
     ),
     es: (v: { amount: string; n: number; alvo: string; net: string; fee: string }) => (
       <>
-        Enviar <b>{v.amount}</b> coins de {v.n} cuenta(s) a <b>{v.alvo}</b>. Llegan {v.net}; la tasa de{" "}
+        Enviar <b>{v.amount}</b> Oro de {v.n} cuenta(s) a <b>{v.alvo}</b>. Llegan {v.net}; la tasa de{" "}
         {v.fee} se quema. <b>Revisa el nick: el envío no se deshace.</b>
       </>
     ),
@@ -319,6 +330,14 @@ const m = msgs({
 });
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** O dia do Prey vira às 18:00 de Brasília (21:00 UTC); formata o fim do ciclo no idioma e fuso do usuário. */
+function formatPreyDay(dia: string, loc: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dia);
+  if (!match) return dia;
+  const dt = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 21, 0));
+  return new Intl.DateTimeFormat(loc, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(dt);
+}
 
 function ToggleRow({
   label,
@@ -343,6 +362,7 @@ function ToggleRow({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={label}
         disabled={disabled}
         onClick={onToggle}
         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
@@ -475,7 +495,7 @@ export function FeaturesTab({ accId }: { accId: string }) {
         </div>
       </Section>
 
-      <Section title={t(m.preyDia, { dia: view.prey.dia })} Icon={Target}>
+      <Section title={t(m.preyDia, { dia: formatPreyDay(view.prey.dia, loc) })} Icon={Target}>
         <div className="grid gap-2 sm:grid-cols-2">
           {Array.from({ length: 2 }, (_, i) => {
             const c = view.prey.cartelas[i];
@@ -531,13 +551,27 @@ export function FeaturesTab({ accId }: { accId: string }) {
         </div>
       </Section>
 
-      <BossSection accId={accId} view={view} busy={busy} act={act} offline={offline} />
+      <BossSection accId={accId} view={view} busy={busy} act={act} ask={ask} offline={offline} />
 
       <MarketSection accId={accId} view={view} offline={offline} ask={ask} act={act} inventory={acc?.inventory?.items ?? []} />
 
       <DestroySection accId={accId} offline={offline} ask={ask} act={act} />
 
-      <Section title={t(m.eventos)} Icon={Gift} right={<button className="btn px-2 py-1 text-xs" onClick={() => void reload()}><RefreshCw className="size-3" /></button>}>
+      <Section
+        title={t(m.eventos)}
+        Icon={Gift}
+        right={
+          <button
+            type="button"
+            aria-label={t(m.atualizarEventos)}
+            title={t(m.atualizarEventos)}
+            className="btn px-2 py-1 text-xs"
+            onClick={() => void reload()}
+          >
+            <RefreshCw className="size-3" aria-hidden />
+          </button>
+        }
+      >
         {view.events.length === 0 ? (
           <p className="text-xs text-mute">{t(m.semEventos)}</p>
         ) : (
@@ -552,16 +586,20 @@ export function FeaturesTab({ accId }: { accId: string }) {
         )}
       </Section>
 
-      <ConfirmDialog
-        open={pending != null}
-        title={pending?.title ?? ""}
-        message={pending?.message ?? ""}
-        confirmLabel={pending?.label}
-        danger={pending?.danger ?? true}
-        busy={confirmBusy}
-        onConfirm={() => void runPending()}
-        onCancel={() => setPending(null)}
-      />
+      {typeof document !== "undefined" &&
+        createPortal(
+          <ConfirmDialog
+            open={pending != null}
+            title={pending?.title ?? ""}
+            message={pending?.message ?? ""}
+            confirmLabel={pending?.label}
+            danger={pending?.danger ?? true}
+            busy={confirmBusy}
+            onConfirm={() => void runPending()}
+            onCancel={() => setPending(null)}
+          />,
+          document.body,
+        )}
     </div>
   );
 }
@@ -569,7 +607,7 @@ export function FeaturesTab({ accId }: { accId: string }) {
 type Act = (key: string, fn: () => Promise<unknown>, ok?: string) => Promise<void>;
 type Ask = (p: NonNullable<Pending>) => void;
 
-function BossSection({ accId, view, busy, act, offline }: { accId: string; view: FeaturesView; busy: string | null; act: Act; offline: boolean }) {
+function BossSection({ accId, view, busy, act, ask, offline }: { accId: string; view: FeaturesView; busy: string | null; act: Act; ask: Ask; offline: boolean }) {
   const bosses = view.boss.bosses;
   const [key, setKey] = useState<string>(view.boss.autoKey ?? bosses[0]?.key ?? "");
   useEffect(() => {
@@ -584,7 +622,7 @@ function BossSection({ accId, view, busy, act, offline }: { accId: string; view:
       ) : (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <select className={`${inputCls} w-auto`} value={key} onChange={(e) => setKey(e.target.value)}>
+            <select aria-label={t(m.escolherBoss)} className={`${inputCls} w-auto`} value={key} onChange={(e) => setKey(e.target.value)}>
               {bosses.map((b) => (
                 <option key={b.key} value={b.key}>
                   {t(m.bossOpt, { nome: b.name, lv: b.minLevel, n: b.entries })}
@@ -592,13 +630,27 @@ function BossSection({ accId, view, busy, act, offline }: { accId: string; view:
               ))}
             </select>
             <button
+              type="button"
               className="btn"
               disabled={offline || !sel || !sel.levelOk || sel.entries < 1 || busy === "boss-enter"}
               onClick={() => void act("boss-enter", () => featuresApi.bossEnter(accId, key), t(m.entrando))}
             >
               {t(m.entrar)}
             </button>
-            <button className="btn" disabled={offline || busy === "boss-leave"} onClick={() => void act("boss-leave", () => featuresApi.bossLeave(accId), t(m.saindo))}>
+            <button
+              type="button"
+              className="btn"
+              disabled={offline || busy === "boss-leave"}
+              onClick={() =>
+                ask({
+                  title: t(m.sairBossQ),
+                  label: t(m.sair),
+                  danger: true,
+                  message: t(m.sairBossMsg),
+                  run: () => act("boss-leave", () => featuresApi.bossLeave(accId), t(m.saindo)),
+                })
+              }
+            >
               {t(m.sair)}
             </button>
           </div>
@@ -649,6 +701,7 @@ function MarketSection({
   const [dias, setDias] = useState(view.market.diasMin);
   const [mine, setMine] = useState<Listing[] | null>(null);
   const [mineErr, setMineErr] = useState<string | null>(null);
+  const [mineLoading, setMineLoading] = useState(false);
   const items = useMemo(() => inventory.filter((i) => i.qty > 0).sort((a, b) => a.name.localeCompare(b.name)), [inventory]);
   const item = items.find((i) => i.id === itemId);
   const min = moeda === "orb" ? view.market.precoMinOrb : view.market.precoMinGold;
@@ -658,13 +711,20 @@ function MarketSection({
   const valid = preco >= min && (tipo === "item" ? !!item && qtd >= 1 && qtd <= item.qty : Number(pokemonId) > 0 && dias >= view.market.diasMin && dias <= view.market.diasMax);
 
   const loadMine = useCallback(async () => {
+    setMineLoading(true);
     try {
       setMine((await marketApi.mine(numId(accId))).listings);
       setMineErr(null);
     } catch (e) {
       setMineErr(errMsg(e));
+    } finally {
+      setMineLoading(false);
     }
   }, [accId]);
+
+  useEffect(() => {
+    if (!offline) void loadMine();
+  }, [offline, loadMine]);
 
   const submit = () => {
     const l: NewListing = tipo === "item" ? { tipo, itemId, qtd, preco, moeda } : { tipo, pokemonId: Number(pokemonId), qtd: 1, preco, moeda, dias };
@@ -676,7 +736,7 @@ function MarketSection({
           {t(m.publicarMsg, {
             what: tipo === "item" ? `${qtd}× ${item?.name}` : t(m.pokemonN, { id: pokemonId }),
             preco: fmtInt(preco),
-            moeda: moeda === "orb" ? t(m.gemas) : t(m.coins),
+            moeda: moeda === "orb" ? t(m.gemas) : t(m.gold),
             cada: tipo === "item" && qtd > 1,
           })}
           {net != null && t(m.voceRecebe, { net: fmtInt(net) })}
@@ -726,19 +786,19 @@ function MarketSection({
             <input className={inputCls} type="number" min={view.market.diasMin} max={view.market.diasMax} value={dias} onChange={(e) => setDias(Math.floor(Number(e.target.value) || view.market.diasMin))} />
           </label>
         )}
-        <label className="text-xs text-mute">
-          {t(m.preco, { un: tipo === "item" ? t(m.porUnidade) : "", min })}
+        <div className="text-xs text-mute">
+          <label htmlFor={`mk-price-${accId}`}>{t(m.preco, { un: tipo === "item" ? t(m.porUnidade) : "", min: fmtInt(min) })}</label>
           <div className="flex gap-1">
-            <input className={inputCls} type="number" min={min} value={preco || ""} onChange={(e) => setPreco(Math.floor(Number(e.target.value) || 0))} />
-            <select className={`${inputCls} w-24`} value={moeda} onChange={(e) => setMoeda(e.target.value as "gold" | "orb")}>
-              <option value="gold">{t(m.coins)}</option>
+            <input id={`mk-price-${accId}`} className={inputCls} type="number" min={min} value={preco || ""} onChange={(e) => setPreco(Math.floor(Number(e.target.value) || 0))} />
+            <select aria-label={t(m.moedaLabel)} className={`${inputCls} w-24`} value={moeda} onChange={(e) => setMoeda(e.target.value as "gold" | "orb")}>
+              <option value="gold">{t(m.gold)}</option>
               <option value="orb">{t(m.gemas)}</option>
             </select>
           </div>
-        </label>
+        </div>
         <div className="flex items-end justify-between gap-2 sm:col-span-2">
           <span className="text-xs text-mute">{net != null && preco > 0 ? t(m.recebe, { net: fmtInt(net), pct: view.market.taxaGoldPct }) : moeda === "orb" ? t(m.gemasTaxa) : ""}</span>
-          <button className="btn" disabled={offline || !valid} onClick={submit}>
+          <button type="button" className="btn" disabled={offline || !valid} onClick={submit}>
             {t(m.anunciar)}
           </button>
         </div>
@@ -746,10 +806,11 @@ function MarketSection({
 
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium text-fg">{t(m.meusAnuncios)}</span>
-        <button className="btn px-2 py-1 text-xs" disabled={offline} onClick={() => void loadMine()}>
-          {mine ? t(m.atualizar) : t(m.carregar)}
+        <button type="button" className="btn px-2 py-1 text-xs" disabled={offline || mineLoading} onClick={() => void loadMine()}>
+          {mineLoading ? t(m.carregando) : t(m.atualizar)}
         </button>
       </div>
+      {mineLoading && !mine && <p className="text-xs text-mute">{t(m.carregando)}</p>}
       {mineErr && <p className="text-xs text-danger">{mineErr}</p>}
       {mine && mine.length === 0 && <p className="text-xs text-mute">{t(m.nenhumAnuncio)}</p>}
       {mine && mine.length > 0 && (
@@ -772,12 +833,13 @@ function ListingRow({ l, accId, ask, act, offline, reload, diasMax }: { l: Listi
   return (
     <li className="flex flex-wrap items-center gap-2 rounded-lg bg-tile px-2.5 py-1.5 text-xs">
       <span className="min-w-0 flex-1 truncate text-fg">{name}</span>
-      <input className={`${inputCls} w-28 py-1 text-xs`} type="number" min={1} value={preco} onChange={(e) => setPreco(Math.floor(Number(e.target.value) || 0))} />
-      <span className="text-mute">{l.moeda === "orb" ? t(m.gemas) : t(m.coins)}</span>
+      <input aria-label={t(m.precoItem, { nome: name })} className={`${inputCls} w-28 py-1 text-xs`} type="number" min={1} value={preco} onChange={(e) => setPreco(Math.floor(Number(e.target.value) || 0))} />
+      <span className="text-mute">{l.moeda === "orb" ? t(m.gemas) : t(m.gold)}</span>
       {l.tipo === "pokemon" && (
-        <input className={`${inputCls} w-16 py-1 text-xs`} type="number" min={0} max={diasMax} title={t(m.diasEstender)} value={dias} onChange={(e) => setDias(Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
+        <input aria-label={t(m.diasEstender)} className={`${inputCls} w-16 py-1 text-xs`} type="number" min={0} max={diasMax} title={t(m.diasEstender)} value={dias} onChange={(e) => setDias(Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
       )}
       <button
+        type="button"
         className="btn px-2 py-1 text-xs"
         disabled={offline || !changed || preco < 1}
         onClick={() =>
@@ -822,7 +884,7 @@ function DestroySection({ accId, offline, ask, act }: { accId: string; offline: 
   const [loading, setLoading] = useState(false);
   const [sel, setSel] = useState<number[]>([]);
   const t = useT();
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       setRows((await featuresApi.destroyCandidates(accId)).pokemons);
@@ -833,7 +895,10 @@ function DestroySection({ accId, offline, ask, act }: { accId: string; offline: 
     } finally {
       setLoading(false);
     }
-  };
+  }, [accId]);
+  useEffect(() => {
+    if (!offline) void load();
+  }, [offline, load]);
   const allowed = rows?.filter((r) => r.allowed) ?? [];
   const blocked = rows ? rows.length - allowed.length : 0;
   const names = (rows ?? []).filter((r) => sel.includes(r.id)).map((r) => t(m.nomeNv, { nome: r.nome ?? "#" + r.id, lv: r.level ?? "?" }));
@@ -854,19 +919,20 @@ function DestroySection({ accId, offline, ask, act }: { accId: string; offline: 
     <Section title={t(m.oferendaTitulo)} Icon={Flame}>
       <p className="text-xs text-mute">{t(m.soDepot)}</p>
       <div className="flex flex-wrap gap-2">
-        <button className="btn" disabled={offline || loading} onClick={() => void load()}>
-          {loading ? t(m.carregando) : rows ? t(m.atualizarLista) : t(m.carregarPokemon)}
+        <button type="button" className="btn" disabled={offline || loading} onClick={() => void load()}>
+          {loading ? t(m.carregando) : t(m.atualizarLista)}
         </button>
-        <button className="btn" disabled={offline || sel.length < 1 || sel.length > 5} onClick={() => run("oferenda")}>
+        <button type="button" className="btn" disabled={offline || sel.length < 1 || sel.length > 5} onClick={() => run("oferenda")}>
           {t(m.oferendaBtn, { n: sel.length })}
         </button>
-        <button className="btn" disabled={offline || sel.length < 1 || sel.length > 50} onClick={() => run("sacrificio")}>
+        <button type="button" className="btn" disabled={offline || sel.length < 1 || sel.length > 50} onClick={() => run("sacrificio")}>
           {t(m.sacrificarBtn, { n: sel.length })}
         </button>
-        <button className="btn" disabled={offline} onClick={() => void act("sac-resgatar", () => featuresApi.sacrificioResgatar(accId), t(m.boostResgatado))}>
+        <button type="button" className="btn" disabled={offline} onClick={() => void act("sac-resgatar", () => featuresApi.sacrificioResgatar(accId), t(m.boostResgatado))}>
           {t(m.resgatarBoost)}
         </button>
       </div>
+      {loading && !rows && <p className="text-xs text-mute">{t(m.carregando)}</p>}
       {err && <p className="text-xs text-danger">{err}</p>}
       {rows && (
         <>
@@ -885,7 +951,7 @@ function DestroySection({ accId, offline, ask, act }: { accId: string; offline: 
                   <span className="flex-1 truncate text-fg">
                     {t(m.nomeNv, { nome: r.nome ?? `#${r.id}`, lv: r.level ?? "?" })}
                   </span>
-                  {r.nota != null && <span className="text-mute">{t(m.nota, { n: Number(r.nota).toFixed(2) })}</span>}
+                  {r.nota != null && <span className="text-mute">{t(m.nota, { n: fmtDec(Number(r.nota), 2) })}</span>}
                 </label>
               </li>
             ))}
@@ -954,6 +1020,10 @@ export function ConsolidateCoinsPanel() {
 
   return (
     <div className="space-y-3">
+      <div className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+        <Coins className="size-4 text-coin" aria-hidden />
+        {t(m.juntarGoldTitulo)}
+      </div>
       <p className="text-xs text-mute">{t(m.consolidateIntro)}</p>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="text-xs text-mute">
@@ -968,38 +1038,47 @@ export function ConsolidateCoinsPanel() {
           <input className={inputCls} type="number" min={0} value={reserve} onChange={(e) => { setReserve(Math.max(0, Math.floor(Number(e.target.value) || 0))); setPlan(null); }} />
         </label>
       </div>
-      <div className="flex flex-wrap gap-1.5">
-        <button className="btn px-2 py-1 text-xs" onClick={() => { setSel(ids.filter((id) => accounts[id]?.nick.toLowerCase() !== target.trim().toLowerCase())); setPlan(null); }}>
-          {t(m.marcarTodas)}
-        </button>
-        <button className="btn px-2 py-1 text-xs" onClick={() => { setSel([]); setPlan(null); }}>
-          {t(m.limpar)}
-        </button>
-        {ids.map((id) => {
-          const a = accounts[id];
-          if (!a) return null;
-          const on = sel.includes(id);
-          return (
-            <button
-              key={id}
-              className={`btn px-2 py-1 text-xs ${on ? "!border-brand/50 !bg-brand/10 text-brand" : ""}`}
-              onClick={() => { setSel((s) => (on ? s.filter((x) => x !== id) : [...s, id])); setPlan(null); }}
-            >
-              {a.nick} · {fmtShort(a.gold)}
-            </button>
-          );
-        })}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button type="button" className="btn px-2 py-1 text-xs" onClick={() => { setSel(ids.filter((id) => accounts[id]?.nick.toLowerCase() !== target.trim().toLowerCase())); setPlan(null); }}>
+            {t(m.marcarTodas)}
+          </button>
+          <button type="button" className="btn px-2 py-1 text-xs" onClick={() => { setSel([]); setPlan(null); }}>
+            {t(m.limpar)}
+          </button>
+        </div>
+        <div role="group" aria-label={t(m.contasOrigem)} className="flex flex-wrap gap-1.5">
+          {ids.map((id) => {
+            const a = accounts[id];
+            if (!a) return null;
+            const on = sel.includes(id);
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={on}
+                data-active={on || undefined}
+                className="btn px-2.5 py-1 text-xs"
+                onClick={() => { setSel((s) => (on ? s.filter((x) => x !== id) : [...s, id])); setPlan(null); }}
+              >
+                {on && <Check className="size-3.5 shrink-0" aria-hidden />}
+                <span>{a.nick} · {fmtShort(a.gold)}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
       <div className="flex gap-2">
-        <button className="btn" disabled={busy || !nickOk || sel.length === 0} onClick={() => void preview()}>
+        <button type="button" className="btn" disabled={busy || !nickOk || sel.length === 0} onClick={() => void preview()}>
           {t(m.simular)}
         </button>
         <button
+          type="button"
           className="btn" data-active="true"
           disabled={busy || !plan || plan.total.accounts === 0}
           onClick={() => setConfirm(true)}
         >
-          {t(m.enviarCoins)}
+          {t(m.enviarGold)}
         </button>
       </div>
       {err && <p className="text-xs text-danger">{err}</p>}
@@ -1046,27 +1125,31 @@ export function ConsolidateCoinsPanel() {
           })}
         </p>
       )}
-      <ConfirmDialog
-        open={confirm}
-        title={t(m.confirmarTransf)}
-        confirmLabel={t(m.enviar)}
-        busy={busy}
-        message={
-          plan ? (
-            t(m.confirmMsg, {
-              amount: fmtInt(plan.total.amount),
-              n: plan.total.accounts,
-              alvo: target.trim(),
-              net: fmtInt(plan.total.net),
-              fee: fmtInt(plan.total.fee),
-            })
-          ) : (
-            ""
-          )
-        }
-        onConfirm={() => void send()}
-        onCancel={() => setConfirm(false)}
-      />
+      {typeof document !== "undefined" &&
+        createPortal(
+          <ConfirmDialog
+            open={confirm}
+            title={t(m.confirmarTransf)}
+            confirmLabel={t(m.enviar)}
+            busy={busy}
+            message={
+              plan ? (
+                t(m.confirmMsg, {
+                  amount: fmtInt(plan.total.amount),
+                  n: plan.total.accounts,
+                  alvo: target.trim(),
+                  net: fmtInt(plan.total.net),
+                  fee: fmtInt(plan.total.fee),
+                })
+              ) : (
+                ""
+              )
+            }
+            onConfirm={() => void send()}
+            onCancel={() => setConfirm(false)}
+          />,
+          document.body,
+        )}
     </div>
   );
 }

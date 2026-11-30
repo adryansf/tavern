@@ -1,10 +1,11 @@
 import { AnimatePresence } from "framer-motion";
 import { Bell, Check, ChevronDown, Globe, Monitor, Pencil, Plus, Power, RefreshCw, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChannelGuide } from "@/components/ChannelGuide";
+import { OverflowMenu } from "@/components/OverflowMenu";
 import { TelegramWizard } from "@/components/TelegramWizard";
 import { Check2, Chip, Labeled, Modal, Notice, SettingRow, SettingsSection } from "@/components/SettingsView";
-import { StatusPill } from "@/components/StatusPill";
 import { ConfirmDialog } from "@/components/ui";
 import {
   AuthError,
@@ -17,23 +18,28 @@ import {
 import { isDesktop } from "@/lib/transport";
 import { goToTab } from "@/lib/nav";
 import { openOnboarding } from "@/lib/onboarding";
-import type { AccountStatus } from "@/lib/types";
-import { locale, msgs, tr, useT } from "@/lib/i18n";
-import { TimeZonePicker } from "@/components/TimeZonePicker";
+import { locale, msgs, tr, useT, type StrMsg } from "@/lib/i18n";
+import { TimeZonePicker, displayCity } from "@/components/TimeZonePicker";
 
 /**
  * Queda por login externo (a conta foi aberta em outro lugar). O núcleo escreve o motivo no idioma do app, então
  * a checagem reconhece a frase nos três idiomas (além do código 4001).
  */
 const EXTERNAL_LOGIN = /4001|login externo|external sign-in|inicio de sesión externo/i;
+/** Mesma validação do backend (`games/pokeidle/src/api/admin-api.ts`). */
+const DISCORD_WEBHOOK_RE = /^https:\/\/(?:canary\.|ptb\.)?(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+\/?$/;
+
+const fmtWebhookHint = (hint: string) => (hint.startsWith("…") ? hint : `…${hint.replace(/…$/, "")}`);
 
 const m = msgs({
   erroInesperado: { pt: "Erro inesperado", en: "Unexpected error", es: "Error inesperado" },
   desligada: { pt: "Desligada", en: "Off", es: "Apagada" },
-  online: { pt: "Online", en: "Online", es: "En línea" },
+  conectada: { pt: "Conectada", en: "Connected", es: "Conectada" },
   pausada: { pt: "Pausada", en: "Paused", es: "Pausada" },
+  acaoNecessaria: { pt: "Ação necessária", en: "Action needed", es: "Acción necesaria" },
   conectando: { pt: "Conectando…", en: "Connecting…", es: "Conectando…" },
   offline: { pt: "Offline", en: "Offline", es: "Sin conexión" },
+  salvo: { pt: "Salvo", en: "Saved", es: "Guardado" },
   modoConexao: { pt: "Modo de conexão", en: "Connection mode", es: "Modo de conexión" },
   soDesktop: { pt: "Disponível só no aplicativo de desktop", en: "Only available in the desktop app", es: "Disponible solo en la aplicación de escritorio" },
   navegador: { pt: "Navegador", en: "Browser", es: "Navegador" },
@@ -106,17 +112,17 @@ const m = msgs({
   naoCliqueSair: {
     pt: (
       <>
-        Não clique em <b>Sair</b> no jogo e feche a aba do navegador externo: usar a mesma conta em outro lugar derruba a sessão (login externo).
+        Não clique em <b>Sair</b> dentro do jogo. Se o jogo estiver aberto em outro navegador, feche essa aba: usar a mesma conta em outro lugar derruba a sessão (login externo).
       </>
     ),
     en: (
       <>
-        Don't click <b>Log out</b> in the game, and close the external browser tab: using the same account elsewhere drops the session (external login).
+        Don't click <b>Log out</b> inside the game. If the game is open in another browser, close that tab: using the same account elsewhere drops the session (external login).
       </>
     ),
     es: (
       <>
-        No hagas clic en <b>Salir</b> en el juego y cierra la pestaña del navegador externo: usar la misma cuenta en otro lugar tumba la sesión (inicio de sesión externo).
+        No hagas clic en <b>Salir</b> dentro del juego. Si el juego está abierto en otro navegador, cierra esa pestaña: usar la misma cuenta en otro lugar tumba la sesión (inicio de sesión externo).
       </>
     ),
   },
@@ -124,6 +130,8 @@ const m = msgs({
   irNavegador: { pt: "Ir para Navegador", en: "Go to Browser", es: "Ir a Navegador" },
   concluir: { pt: "Concluir", en: "Done", es: "Finalizar" },
   adicionarConta: { pt: "Adicionar conta", en: "Add account", es: "Añadir cuenta" },
+  entrePrimeiro: { pt: "Entre na janela do jogo primeiro", en: "Sign in in the game window first", es: "Inicia sesión en la ventana del juego primero" },
+  semAlteracoes: { pt: "Nenhuma alteração para salvar", en: "No changes to save", es: "Sin cambios para guardar" },
   fecheOJogo: {
     pt: "Feche o jogo em outros navegadores antes de conectar a conta aqui. Duas conexões da mesma conta se derrubam (login externo).",
     en: "Close the game in other browsers before connecting the account here. Two connections to the same account knock each other out (external login).",
@@ -222,6 +230,20 @@ const m = msgs({
   salvarReiniciar: { pt: "Salvar e reiniciar a conta", en: "Save and restart the account", es: "Guardar y reiniciar la cuenta" },
   desligar: { pt: "Desligar", en: "Turn off", es: "Apagar" },
   ligar: { pt: "Ligar", en: "Turn on", es: "Encender" },
+  desligarNick: { pt: "Desligar {nick}", en: "Turn off {nick}", es: "Apagar {nick}" },
+  ligarNick: { pt: "Ligar {nick}", en: "Turn on {nick}", es: "Encender {nick}" },
+  reiniciarNick: { pt: "Reiniciar {nick}", en: "Restart {nick}", es: "Reiniciar {nick}" },
+  editarNickBtn: { pt: "Editar {nick}", en: "Edit {nick}", es: "Editar {nick}" },
+  acoesNick: { pt: "Ações para {nick}", en: "Actions for {nick}", es: "Acciones para {nick}" },
+  desligarNickQ: { pt: "Desligar {nick}?", en: "Turn off {nick}?", es: "¿Apagar {nick}?" },
+  desligarMsg: {
+    pt: "Desligar desconecta a conta e não reconecta até você ligar de novo. Se quiser só parar o farm temporariamente, use Pausar (a conta fica no Centro Pokémon).",
+    en: "Turning off disconnects the account and won't reconnect until you turn it back on. To pause farming temporarily instead, use Pause (the account stays at the Pokémon Center).",
+    es: "Apagar desconecta la cuenta y no vuelve a conectarse hasta que la enciendas de nuevo. Si solo quieres pausar el farm temporalmente, usa Pausar (la cuenta queda en el Centro Pokémon).",
+  },
+  contaDesligadaOk: { pt: "Conta desligada.", en: "Account turned off.", es: "Cuenta apagada." },
+  contaLigadaOk: { pt: "Conta ligada.", en: "Account turned on.", es: "Cuenta encendida." },
+  contaReiniciadaOk: { pt: "Conexão reiniciada.", en: "Connection restarted.", es: "Conexión reiniciada." },
   reiniciarConexao: { pt: "Reiniciar a conexão", en: "Restart the connection", es: "Reiniciar la conexión" },
   reiniciar: { pt: "Reiniciar", en: "Restart", es: "Reiniciar" },
   editar: { pt: "Editar", en: "Edit", es: "Editar" },
@@ -295,7 +317,7 @@ const m = msgs({
   },
   minutosEspera: { pt: "Minutos de espera", en: "Wait minutes", es: "Minutos de espera" },
   minutos: { pt: "minutos", en: "minutes", es: "minutos" },
-  tempoSalvo: { pt: "Tempo de espera salvo.", en: "Wait time saved.", es: "Tiempo de espera guardado." },
+  esperaInvalida: { pt: "Informe um número inteiro de 1 a 1440.", en: "Enter a whole number from 1 to 1440.", es: "Indica un número entero de 1 a 1440." },
   salvar: { pt: "Salvar", en: "Save", es: "Guardar" },
   avancado: { pt: "Avançado", en: "Advanced", es: "Avanzado" },
   avancadoHint: {
@@ -311,17 +333,42 @@ const m = msgs({
   },
   servidorJogo: { pt: "Servidor do jogo (WebSocket)", en: "Game server (WebSocket)", es: "Servidor del juego (WebSocket)" },
   servidorHint: { pt: "Padrão: {url}. Mudar reinicia as contas.", en: "Default: {url}. Changing it restarts the accounts.", es: "Predeterminado: {url}. Cambiarlo reinicia las cuentas." },
+  servidorInvalido: {
+    pt: "O endereço precisa começar com wss:// ou ws://.",
+    en: "The address must start with wss:// or ws://.",
+    es: "La dirección debe empezar con wss:// o ws://.",
+  },
+  confirmarServidorQ: { pt: "Alterar servidor do jogo?", en: "Change game server?", es: "¿Cambiar servidor del juego?" },
+  confirmarServidorMsg: {
+    pt: (v: { url: string }) => <>Alterar o servidor para <b className="break-all text-fg">{v.url}</b> reinicia a conexão de todas as contas conectadas.</>,
+    en: (v: { url: string }) => <>Changing the server to <b className="break-all text-fg">{v.url}</b> restarts the connection for all connected accounts.</>,
+    es: (v: { url: string }) => <>Cambiar el servidor a <b className="break-all text-fg">{v.url}</b> reinicia la conexión de todas las cuentas conectadas.</>,
+  },
+  salvarReiniciarContas: { pt: "Salvar e reiniciar", en: "Save and restart", es: "Guardar y reiniciar" },
   descartar: { pt: "Descartar", en: "Discard", es: "Descartar" },
-  configSalvas: { pt: "Configurações salvas.", en: "Settings saved.", es: "Configuración guardada." },
-  salvarAlteracoes: { pt: "Salvar alterações", en: "Save changes", es: "Guardar cambios" },
   discordAtivado: { pt: "Discord ativado.", en: "Discord turned on.", es: "Discord activado." },
   discordPausado: { pt: "Discord pausado.", en: "Discord paused.", es: "Discord pausado." },
   receberDiscord: { pt: "Receber no Discord", en: "Receive on Discord", es: "Recibir en Discord" },
+  webhookUrlLabel: { pt: "URL do webhook do Discord", en: "Discord webhook URL", es: "URL del webhook de Discord" },
+  webhookInvalido: {
+    pt: "Cole uma URL de webhook do Discord (https://discord.com/api/webhooks/ID/token).",
+    en: "Paste a Discord webhook URL (https://discord.com/api/webhooks/ID/token).",
+    es: "Pega una URL de webhook de Discord (https://discord.com/api/webhooks/ID/token).",
+  },
   trocarWebhook: { pt: "Trocar webhook", en: "Change webhook", es: "Cambiar webhook" },
   configurarDiscord: { pt: "Configurar Discord", en: "Set up Discord", es: "Configurar Discord" },
   testeDiscord: { pt: "Mensagem de teste enviada ao Discord.", en: "Test message sent to Discord.", es: "Mensaje de prueba enviado a Discord." },
   enviarTeste: { pt: "Enviar teste", en: "Send test", es: "Enviar prueba" },
-  webhookSalvo: { pt: "Webhook do Discord salvo.", en: "Discord webhook saved.", es: "Webhook de Discord guardado." },
+  webhookSalvoTeste: {
+    pt: "Webhook salvo e mensagem de teste enviada ao Discord.",
+    en: "Webhook saved and test message sent to Discord.",
+    es: "Webhook guardado y mensaje de prueba enviado a Discord.",
+  },
+  webhookSalvoTesteFalhou: {
+    pt: "Webhook salvo, mas a mensagem de teste falhou: {e}",
+    en: "Webhook saved, but the test message failed: {e}",
+    es: "Webhook guardado, pero el mensaje de prueba falló: {e}",
+  },
   telegramAtivado: { pt: "Telegram ativado.", en: "Telegram turned on.", es: "Telegram activado." },
   telegramPausado: { pt: "Telegram pausado.", en: "Telegram paused.", es: "Telegram pausado." },
   receberTelegram: { pt: "Receber no Telegram", en: "Receive on Telegram", es: "Recibir en Telegram" },
@@ -369,7 +416,19 @@ const m = msgs({
     es: "El precio alto se compara con el promedio de 7 días del Mercado. Cada objeto solo se vuelve a avisar después de 6 horas, o si el precio sube aún más.",
   },
   relatorioDiario: { pt: "Relatório diário", en: "Daily report", es: "Informe diario" },
-  diaVira: { pt: "O dia vira às", en: "The day rolls over at", es: "El día cambia a las" },
+  horarioRelatorio: { pt: "Horário do relatório", en: "Report time", es: "Hora del informe" },
+  relatorioTzHint: {
+    pt: "Usa o fuso horário configurado em Contas e jogo ({tz}).",
+    en: "Uses the time zone set in Accounts & game ({tz}).",
+    es: "Usa la zona horaria configurada en Cuentas y juego ({tz}).",
+  },
+  oQueEnvia: { pt: "O que é enviado nos canais ativos", en: "What gets sent to active channels", es: "Qué se envía a los canales activos" },
+  evShiny: { pt: "Shiny encontrado ou capturado", en: "Shiny seen or caught", es: "Shiny encontrado o capturado" },
+  evCapturas: { pt: "Capturas (Telegram)", en: "Catches (Telegram)", es: "Capturas (Telegram)" },
+  evQuedas: { pt: "Queda ou volta da conta e erros", en: "Account disconnect/reconnect and errors", es: "Caída o regreso de la cuenta y errores" },
+  evRaros: { pt: "Itens raros obtidos", en: "Rare items obtained", es: "Objetos raros obtenidos" },
+  evMercado: { pt: "Avisos do Mercado (quando ativos abaixo)", en: "Market alerts (when enabled below)", es: "Avisos del Mercado (cuando están activos abajo)" },
+  evRelatorio: { pt: "Relatório diário", en: "Daily report", es: "Informe diario" },
   removerTelegramQ: { pt: "Remover o Telegram?", en: "Remove Telegram?", es: "¿Eliminar Telegram?" },
   removerWebhookQ: { pt: "Remover o webhook do Discord?", en: "Remove the Discord webhook?", es: "¿Eliminar el webhook de Discord?" },
   removerTelegramMsg: {
@@ -390,6 +449,11 @@ const m = msgs({
     pt: "Contas do PokéIdle conectadas neste computador (máximo de 4).",
     en: "PokéIdle accounts connected on this computer (up to 4).",
     es: "Cuentas de PokéIdle conectadas en este equipo (máximo 4).",
+  },
+  limiteCurto: {
+    pt: "Limite de {max} contas",
+    en: "Limit of {max} accounts",
+    es: "Límite de {max} cuentas",
   },
   limiteContas: {
     pt: "Limite de {max} contas atingido. Remova uma para adicionar outra.",
@@ -424,21 +488,53 @@ const m = msgs({
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : tr(m.erroInesperado));
 
 // ------------------------------------------------------------------ utilidades
-function statusOf(a: AdminAccount): { status: AccountStatus; text: string } {
-  if (!a.enabled) return { status: "offline", text: tr(m.desligada) };
-  if (a.blocked) return { status: "blocked", text: a.blocked.detail };
+type RowStatus = "online" | "paused" | "connecting" | "disabled" | "blocked" | "offline";
+
+const ROW_STATUS_MAP: Record<RowStatus, { label: StrMsg; box: string; dot: string; pulse: boolean }> = {
+  online: { label: m.conectada, box: "bg-success/10 text-success", dot: "bg-success", pulse: true },
+  paused: { label: m.pausada, box: "bg-warning/10 text-warning", dot: "bg-warning", pulse: false },
+  connecting: { label: m.conectando, box: "bg-raised text-mute", dot: "bg-mute", pulse: true },
+  disabled: { label: m.desligada, box: "bg-raised text-mute", dot: "bg-mute/70", pulse: false },
+  blocked: { label: m.acaoNecessaria, box: "bg-danger/10 text-danger", dot: "bg-danger", pulse: true },
+  offline: { label: m.offline, box: "bg-danger/10 text-danger", dot: "bg-danger", pulse: false },
+};
+
+function AccountStatusPill({ status }: { status: RowStatus }) {
+  const t = useT();
+  const s = ROW_STATUS_MAP[status];
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold transition-colors ${s.box}`}>
+      <span className={`size-2 rounded-full ${s.dot} ${s.pulse ? "animate-pulseDot" : ""}`} aria-hidden />
+      {t(s.label)}
+    </span>
+  );
+}
+
+function statusOf(a: AdminAccount): { status: RowStatus; detail: string | null } {
+  if (!a.enabled) return { status: "disabled", detail: null };
+  if (a.blocked) return { status: "blocked", detail: a.blocked.detail || null };
   switch (a.state) {
     case "ONLINE":
-      return { status: "online", text: tr(m.online) };
+      return { status: "online", detail: null };
     case "PAUSED_COOLDOWN":
-      return { status: "paused_cooldown", text: a.lastReason || tr(m.pausada) };
+    case "PAUSED_MANUAL":
+      return { status: "paused", detail: a.lastReason || null };
     case "CONNECTING":
     case "AUTHENTICATING":
     case "STARTING":
-      return { status: "offline", text: tr(m.conectando) };
+      return { status: "connecting", detail: null };
     default:
-      return { status: "offline", text: a.lastReason || tr(m.offline) };
+      return { status: "offline", detail: a.lastReason || null };
   }
+}
+
+function SavedBadge({ label }: { label: string }) {
+  return (
+    <span role="status" className="inline-flex items-center gap-1 text-xs font-medium text-success">
+      <Check className="size-3.5" aria-hidden />
+      {label}
+    </span>
+  );
 }
 
 // ------------------------------------------------------------------ modo de conexão (pós-login)
@@ -467,14 +563,32 @@ function connOptions(f: ConnForm) {
 function ConnectionModeFields({ value, onChange }: { value: ConnForm; onChange: (v: ConnForm) => void }) {
   const t = useT();
   const canBrowser = isDesktop() || Boolean(import.meta.env.VITE_MOCK);
+  const browserRef = useRef<HTMLButtonElement>(null);
+  const directRef = useRef<HTMLButtonElement>(null);
+
+  const onRadioKeyDown = (e: React.KeyboardEvent) => {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    if (!canBrowser) {
+      onChange({ ...value, mode: "direct" });
+      directRef.current?.focus();
+      return;
+    }
+    const next = value.mode === "browser" ? "direct" : "browser";
+    onChange({ ...value, mode: next });
+    (next === "browser" ? browserRef : directRef).current?.focus();
+  };
+
   return (
     <div className="tile space-y-3 p-3.5">
       <h3 className="text-sm font-semibold text-fg">{t(m.modoConexao)}</h3>
-      <div className="flex gap-1.5" role="radiogroup" aria-label={t(m.modoConexao)}>
+      <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t(m.modoConexao)} onKeyDown={onRadioKeyDown}>
         <button
+          ref={browserRef}
           type="button"
           role="radio"
           aria-checked={value.mode === "browser"}
+          tabIndex={canBrowser && value.mode === "browser" ? 0 : -1}
           className="btn disabled:opacity-50"
           data-active={value.mode === "browser"}
           disabled={!canBrowser}
@@ -485,9 +599,11 @@ function ConnectionModeFields({ value, onChange }: { value: ConnForm; onChange: 
           {t(m.navegador)}
         </button>
         <button
+          ref={directRef}
           type="button"
           role="radio"
           aria-checked={value.mode === "direct"}
+          tabIndex={!canBrowser || value.mode === "direct" ? 0 : -1}
           className="btn"
           data-active={value.mode === "direct"}
           onClick={() => onChange({ ...value, mode: "direct" })}
@@ -495,6 +611,7 @@ function ConnectionModeFields({ value, onChange }: { value: ConnForm; onChange: 
           <Globe className="size-3.5" aria-hidden />
           {t(m.conexaoDireta)}
         </button>
+        {!canBrowser && <span className="text-xs text-mute">{t(m.soDesktop)}</span>}
       </div>
       <p className="text-xs text-mute">
         {t(m.modoExplica, { canBrowser })}
@@ -667,7 +784,8 @@ export function AddAccountDialog({ onClose, onDone }: { onClose: () => void; onD
         </Notice>
       )}
 
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {!login && !busy && <span className="mr-auto text-xs text-mute">{t(m.entrePrimeiro)}</span>}
         <button type="button" className="btn" onClick={onClose} disabled={busy}>
           {t(m.cancelar)}
         </button>
@@ -757,7 +875,8 @@ function EditAccountDialog({ acc, onClose, onDone }: { acc: AdminAccount; onClos
         </div>
       </details>
       {error && <Notice tone="error">{error}</Notice>}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {!hasChanges && !busy && <span className="mr-auto text-xs text-mute">{t(m.semAlteracoes)}</span>}
         <button type="button" className="btn" onClick={onClose} disabled={busy}>
           {t(m.cancelar)}
         </button>
@@ -774,56 +893,128 @@ function AccountRow({ acc, onChanged }: { acc: AdminAccount; onChanged: () => vo
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [confirmDisable, setConfirmDisable] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const { status, text } = statusOf(acc);
+  const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const { status, detail } = statusOf(acc);
 
-  const run = async (fn: () => Promise<unknown>) => {
+  useEffect(() => {
+    if (msg?.tone !== "ok") return;
+    const timer = window.setTimeout(() => setMsg(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [msg]);
+
+  const run = async (fn: () => Promise<unknown>, okText?: string) => {
     setBusy(true);
     setMsg(null);
     try {
       await fn();
       onChanged();
+      if (okText) setMsg({ tone: "ok", text: okText });
     } catch (e) {
-      setMsg(errMsg(e));
+      setMsg({ tone: "error", text: errMsg(e) });
     } finally {
       setBusy(false);
     }
   };
   const needsReimport = acc.blocked?.kind === "invalid" || acc.tokenStatus === "invalid";
   const isBrowser = acc.options?.mode === "browser";
+  const toggleAccount = () => {
+    if (acc.enabled) setConfirmDisable(true);
+    else void run(() => admin.patch(acc.numericId, { enabled: true }), t(m.contaLigadaOk));
+  };
 
   return (
     <div className="px-4 py-3.5 sm:px-5">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="flex items-center justify-between gap-x-3 gap-y-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-2.5">
-            <StatusPill status={status} />
+          <div className="flex flex-wrap items-center gap-2">
+            <AccountStatusPill status={status} />
             <span className="truncate text-base font-semibold">{acc.nick}</span>
             <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${isBrowser ? "bg-info/10 text-info" : "bg-tile text-mute"}`}>
               {isBrowser ? <Monitor className="size-3" aria-hidden /> : <Globe className="size-3" aria-hidden />}
               {isBrowser ? t(m.navegador) : t(m.conexaoDireta)}
             </span>
           </div>
-          {status !== "online" && <p className="mt-1 break-words text-sm text-mute">{text}</p>}
+          {detail && <p className="mt-1 break-words text-sm text-mute">{detail}</p>}
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          <button className="btn" disabled={busy} onClick={() => run(() => admin.patch(acc.numericId, { enabled: !acc.enabled }))} title={acc.enabled ? t(m.desligar) : t(m.ligar)} aria-label={acc.enabled ? t(m.desligar) : t(m.ligar)}>
+        <div className="hidden shrink-0 flex-wrap gap-1.5 sm:flex">
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={toggleAccount}
+            aria-label={acc.enabled ? t(m.desligarNick, { nick: acc.nick }) : t(m.ligarNick, { nick: acc.nick })}
+          >
             <Power className="size-4" aria-hidden />
-            <span className="hidden sm:inline">{acc.enabled ? t(m.desligar) : t(m.ligar)}</span>
+            {acc.enabled ? t(m.desligar) : t(m.ligar)}
           </button>
-          <button className="btn" disabled={busy || !acc.enabled} onClick={() => run(() => admin.restart(acc.numericId))} title={t(m.reiniciarConexao)} aria-label={t(m.reiniciar)}>
-            <RefreshCw className="size-4" aria-hidden />
-            <span className="hidden sm:inline">{t(m.reiniciar)}</span>
-          </button>
-          <button className="btn" disabled={busy} onClick={() => setEditing(true)} title={t(m.editar)} aria-label={t(m.editar)}>
+          {acc.enabled && (
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => void run(() => admin.restart(acc.numericId), t(m.contaReiniciadaOk))}
+              title={t(m.reiniciarConexao)}
+              aria-label={t(m.reiniciarNick, { nick: acc.nick })}
+            >
+              <RefreshCw className="size-4" aria-hidden />
+              {t(m.reiniciar)}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => setEditing(true)}
+            aria-label={t(m.editarNickBtn, { nick: acc.nick })}
+          >
             <Pencil className="size-4" aria-hidden />
-            <span className="hidden sm:inline">{t(m.editar)}</span>
+            {t(m.editar)}
           </button>
-          <button className="btn" disabled={busy} onClick={() => setConfirmDelete(true)} aria-label={t(m.removerNick, { nick: acc.nick })}>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => setConfirmDelete(true)}
+            aria-label={t(m.removerNick, { nick: acc.nick })}
+          >
             <Trash2 className="size-4" aria-hidden />
+            {t(m.remover)}
           </button>
         </div>
+        <OverflowMenu
+          className="shrink-0 sm:hidden"
+          label={t(m.acoesNick, { nick: acc.nick })}
+          items={[
+            {
+              icon: Power,
+              label: acc.enabled ? t(m.desligar) : t(m.ligar),
+              disabled: busy,
+              onSelect: toggleAccount,
+            },
+            acc.enabled && {
+              icon: RefreshCw,
+              label: t(m.reiniciar),
+              disabled: busy,
+              onSelect: () => void run(() => admin.restart(acc.numericId), t(m.contaReiniciadaOk)),
+            },
+            {
+              icon: Pencil,
+              label: t(m.editar),
+              disabled: busy,
+              onSelect: () => setEditing(true),
+            },
+            { kind: "separator", key: "sep" },
+            {
+              icon: Trash2,
+              label: t(m.remover),
+              iconClass: "text-danger",
+              disabled: busy,
+              onSelect: () => setConfirmDelete(true),
+            },
+          ]}
+        />
       </div>
       {needsReimport && (
         <div className="mt-2.5">
@@ -839,24 +1030,44 @@ function AccountRow({ acc, onChanged }: { acc: AdminAccount; onChanged: () => vo
       )}
       {msg && (
         <div className="mt-2.5">
-          <Notice tone="error">{msg}</Notice>
+          <Notice tone={msg.tone}>{msg.text}</Notice>
         </div>
       )}
       <AnimatePresence>{editing && <EditAccountDialog acc={acc} onClose={() => setEditing(false)} onDone={onChanged} />}</AnimatePresence>
-      <ConfirmDialog
-        open={confirmDelete}
-        title={t(m.removerNickQ, { nick: acc.nick })}
-        message={t(m.removerMsg)}
-        confirmLabel={t(m.remover)}
-        busy={busy}
-        onCancel={() => setConfirmDelete(false)}
-        onConfirm={() =>
-          run(async () => {
-            await admin.remove(acc.numericId);
-            setConfirmDelete(false);
-          })
-        }
-      />
+      {createPortal(
+        <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+          <ConfirmDialog
+            open={confirmDisable}
+            title={t(m.desligarNickQ, { nick: acc.nick })}
+            message={t(m.desligarMsg)}
+            confirmLabel={t(m.desligar)}
+            danger={false}
+            busy={busy}
+            onCancel={() => setConfirmDisable(false)}
+            onConfirm={() =>
+              void run(async () => {
+                await admin.patch(acc.numericId, { enabled: false });
+                setConfirmDisable(false);
+              }, t(m.contaDesligadaOk))
+            }
+          />
+          <ConfirmDialog
+            open={confirmDelete}
+            title={t(m.removerNickQ, { nick: acc.nick })}
+            message={t(m.removerMsg)}
+            confirmLabel={t(m.remover)}
+            busy={busy}
+            onCancel={() => setConfirmDelete(false)}
+            onConfirm={() =>
+              void run(async () => {
+                await admin.remove(acc.numericId);
+                setConfirmDelete(false);
+              })
+            }
+          />
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
@@ -1016,13 +1227,40 @@ export function NotificationsModal({
 }) {
   const t = useT();
   const [tab, setTab] = useState<"alerts" | "channels">(initialTab);
+  const uid = useId();
+  const alertsTabId = `${uid}-tab-alerts`;
+  const channelsTabId = `${uid}-tab-channels`;
+  const alertsPanelId = `${uid}-panel-alerts`;
+  const channelsPanelId = `${uid}-panel-channels`;
+  const alertsRef = useRef<HTMLButtonElement>(null);
+  const channelsRef = useRef<HTMLButtonElement>(null);
+
+  const onTabKeyDown = (e: React.KeyboardEvent) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const next: "alerts" | "channels" =
+      e.key === "Home"
+        ? "alerts"
+        : e.key === "End"
+          ? "channels"
+          : tab === "alerts"
+            ? "channels"
+            : "alerts";
+    setTab(next);
+    (next === "alerts" ? alertsRef : channelsRef).current?.focus();
+  };
+
   return (
     <Modal title={t(m.centralNotif)} onClose={onClose} wide>
-      <div className="flex gap-1.5" role="tablist">
+      <div className="flex gap-1.5" role="tablist" aria-label={t(m.centralNotif)} onKeyDown={onTabKeyDown}>
         <button
+          ref={alertsRef}
+          id={alertsTabId}
           type="button"
           role="tab"
           aria-selected={tab === "alerts"}
+          aria-controls={alertsPanelId}
+          tabIndex={tab === "alerts" ? 0 : -1}
           data-active={tab === "alerts"}
           onClick={() => setTab("alerts")}
           className="btn"
@@ -1030,9 +1268,13 @@ export function NotificationsModal({
           {t(m.centralAlertas)}
         </button>
         <button
+          ref={channelsRef}
+          id={channelsTabId}
           type="button"
           role="tab"
           aria-selected={tab === "channels"}
+          aria-controls={channelsPanelId}
+          tabIndex={tab === "channels" ? 0 : -1}
           data-active={tab === "channels"}
           onClick={() => setTab("channels")}
           className="btn"
@@ -1040,7 +1282,13 @@ export function NotificationsModal({
           {t(m.canais)}
         </button>
       </div>
-      {tab === "alerts" ? <NotificationCenterPanel onChanged={onChanged} /> : <GlobalForm mode="channels" />}
+      <div
+        role="tabpanel"
+        id={tab === "alerts" ? alertsPanelId : channelsPanelId}
+        aria-labelledby={tab === "alerts" ? alertsTabId : channelsTabId}
+      >
+        {tab === "alerts" ? <NotificationCenterPanel onChanged={onChanged} /> : <GlobalForm mode="channels" />}
+      </div>
     </Modal>
   );
 }
@@ -1048,50 +1296,125 @@ export function NotificationsModal({
 /**
  * Ajustes do jogo, em dois lugares sem repetir nada:
  * "channels" (Central de Notificações → Canais): Discord, Telegram, avisos do Mercado e relatório diário;
- * "general" (PokéIdle → Ajustes): conexão, notificações e avançado, com atalho para os canais.
+ * "general" (Contas e jogo → Conexão e notificações): canais, reconexão, fuso e servidor.
  */
-function GlobalForm({ mode, onOpenChannels }: { mode: "channels" | "general"; onOpenChannels?: () => void }) {
+function GlobalForm({
+  mode,
+  onOpenChannels,
+  refreshKey = 0,
+}: {
+  mode: "channels" | "general";
+  onOpenChannels?: () => void;
+  refreshKey?: number;
+}) {
   const t = useT();
+  const loc = locale();
   const channels = mode === "channels";
   const [s, setS] = useState<GlobalSettings | null>(null);
-  const [form, setForm] = useState({ ws_url: "", report_hour: 0, report_tz: "" });
+  const hasLoadedRef = useRef(false);
   const [wait, setWait] = useState("5"); // minutos de espera após login em outro lugar (texto: dá para apagar e digitar)
+  const [waitErr, setWaitErr] = useState<string | null>(null);
+  const [wsUrl, setWsUrl] = useState("");
+  const [wsErr, setWsErr] = useState<string | null>(null);
+  const [confirmWs, setConfirmWs] = useState<string | null>(null);
   const [hook, setHook] = useState<string | null>(null); // null = não está editando o webhook do Discord
+  const [hookErr, setHookErr] = useState<string | null>(null);
   const [tgWizard, setTgWizard] = useState<"token" | "chat" | null>(null); // null = assistente do Telegram fechado
   const [confirmRemove, setConfirmRemove] = useState<"discord" | "telegram" | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [savedKey, setSavedKey] = useState<"wait" | "tz" | "ws" | "market" | "report" | null>(null);
+  const [tzErr, setTzErr] = useState<string | null>(null);
+  const [marketErr, setMarketErr] = useState<string | null>(null);
+  const [reportErr, setReportErr] = useState<string | null>(null);
+  const [discordMsg, setDiscordMsg] = useState<{ tone: "ok" | "warn" | "error"; text: string } | null>(null);
+  const [tgMsg, setTgMsg] = useState<{ tone: "ok" | "warn" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  /** Erro ao carregar as configurações (não some sozinho como `msg`). */
+  /** Erro ao carregar as configurações (não some sozinho como os avisos temporários). */
   const [loadErr, setLoadErr] = useState<string | null>(null);
+  const savingWaitRef = useRef<number | null>(null);
+  const uid = useId();
+  const waitErrId = `${uid}-wait-err`;
+  const wsErrId = `${uid}-ws-err`;
+  const hookInputId = `${uid}-discord-hook`;
+  const hookErrId = `${uid}-discord-err`;
 
-  const fill = (g: GlobalSettings) => {
+  const applyLoaded = (g: GlobalSettings, resetInputs: boolean) => {
     setS(g);
-    setForm({ ws_url: g.ws_url, report_hour: g.report_hour, report_tz: g.report_tz });
-    setWait(String(g.external_login_wait_min));
-  };
-  const load = () => {
-    setLoadErr(null);
-    admin.settings().then(fill).catch((e) => setLoadErr(errMsg(e)));
-  };
-  useEffect(load, []);
-  useEffect(() => {
-    if (!msg) return;
-    const timer = setTimeout(() => setMsg(null), 5000);
-    return () => clearTimeout(timer);
-  }, [msg]);
-
-  const run = async (fn: () => Promise<void>, okText: string) => {
-    setBusy(true);
-    setMsg(null);
-    try {
-      await fn();
-      setMsg({ ok: true, text: okText });
-    } catch (e) {
-      setMsg({ ok: false, text: errMsg(e) });
-    } finally {
-      setBusy(false);
+    if (resetInputs) {
+      setWait(String(g.external_login_wait_min));
+      setWsUrl(g.ws_url);
     }
   };
+
+  const load = useCallback(() => {
+    setLoadErr(null);
+    admin
+      .settings()
+      .then((g) => {
+        const first = !hasLoadedRef.current;
+        hasLoadedRef.current = true;
+        applyLoaded(g, first);
+      })
+      .catch((e) => setLoadErr(errMsg(e)));
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load, refreshKey]);
+
+  useEffect(() => {
+    if (!savedKey) return;
+    const timer = window.setTimeout(() => setSavedKey(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [savedKey]);
+
+  useEffect(() => {
+    if (discordMsg?.tone !== "ok") return;
+    const timer = window.setTimeout(() => setDiscordMsg(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [discordMsg]);
+
+  useEffect(() => {
+    if (tgMsg?.tone !== "ok") return;
+    const timer = window.setTimeout(() => setTgMsg(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [tgMsg]);
+
+  const saveWait = useCallback(
+    async (n: number) => {
+      if (savingWaitRef.current === n) return;
+      savingWaitRef.current = n;
+      setWaitErr(null);
+      try {
+        const updated = await admin.saveSettings({ external_login_wait_min: n });
+        setS(updated);
+        setWait(String(updated.external_login_wait_min));
+        setSavedKey("wait");
+      } catch (e) {
+        setWaitErr(errMsg(e));
+      } finally {
+        if (savingWaitRef.current === n) savingWaitRef.current = null;
+      }
+    },
+    [],
+  );
+
+  // Auto-save com debounce para o tempo de espera quando o número é válido.
+  useEffect(() => {
+    if (!s || channels) return;
+    const trimmed = wait.trim();
+    if (!trimmed) return;
+    const n = Number(trimmed);
+    if (!Number.isInteger(n) || n < 1 || n > 1440) {
+      setWaitErr(tr(m.esperaInvalida));
+      return;
+    }
+    setWaitErr(null);
+    if (n === s.external_login_wait_min) return;
+    const timer = window.setTimeout(() => {
+      void saveWait(n);
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [wait, s, channels, saveWait]);
 
   if (!s) {
     // Falhou ao carregar: mostra o erro (e como tentar de novo) em vez de "Carregando…" para sempre.
@@ -1108,14 +1431,62 @@ function GlobalForm({ mode, onOpenChannels }: { mode: "channels" | "general"; on
     return <p className={`py-4 text-sm text-mute ${channels ? "" : "px-4 sm:px-5"}`}>{t(m.carregando)}</p>;
   }
 
-  const dirty =
-    form.ws_url !== s.ws_url || form.report_hour !== s.report_hour || form.report_tz !== s.report_tz;
   const discordActive = s.hasWebhook && s.discord_enabled;
   const telegramActive = s.hasTelegram && s.telegram_enabled;
   const notifierActive = s.hasNotifier ?? (discordActive || telegramActive);
 
   if (!channels) {
-    const waitNum = Number(wait);
+    const wsDirty = wsUrl.trim() !== s.ws_url;
+    const commitWaitNow = () => {
+      const trimmed = wait.trim();
+      const n = Number(trimmed);
+      if (!trimmed || !Number.isInteger(n) || n < 1 || n > 1440) {
+        setWaitErr(t(m.esperaInvalida));
+        return;
+      }
+      setWaitErr(null);
+      if (n !== s.external_login_wait_min) void saveWait(n);
+    };
+
+    const saveTz = async (tz: string) => {
+      setTzErr(null);
+      try {
+        const updated = await admin.saveSettings({ report_tz: tz });
+        setS(updated);
+        setSavedKey("tz");
+      } catch (e) {
+        setTzErr(errMsg(e));
+      }
+    };
+
+    const requestWsSave = () => {
+      const next = wsUrl.trim() || s.defaultWsUrl;
+      if (!(next.startsWith("ws://") || next.startsWith("wss://"))) {
+        setWsErr(t(m.servidorInvalido));
+        return;
+      }
+      setWsErr(null);
+      setConfirmWs(next);
+    };
+
+    const confirmWsSave = async () => {
+      if (!confirmWs) return;
+      setBusy(true);
+      setWsErr(null);
+      try {
+        const updated = await admin.saveSettings({ ws_url: confirmWs });
+        setS(updated);
+        setWsUrl(updated.ws_url);
+        setConfirmWs(null);
+        setSavedKey("ws");
+      } catch (e) {
+        setWsErr(errMsg(e));
+        setConfirmWs(null);
+      } finally {
+        setBusy(false);
+      }
+    };
+
     return (
       <div className="divide-y divide-line">
         <SettingRow
@@ -1135,40 +1506,55 @@ function GlobalForm({ mode, onOpenChannels }: { mode: "channels" | "general"; on
           label={t(m.reconectarDepois)}
           hint={t(m.reconectarHint)}
           side={
-            <>
-              <input
-                className="field w-24"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={1440}
-                value={wait}
-                onChange={(e) => setWait(e.target.value)}
-                aria-label={t(m.minutosEspera)}
-              />
-              <span className="text-sm text-mute">{t(m.minutos)}</span>
-              {waitNum !== s.external_login_wait_min && (
-                <button
-                  className="btn"
-                  data-active="true"
-                  disabled={busy || !Number.isInteger(waitNum) || waitNum < 1 || waitNum > 1440}
-                  onClick={() => run(async () => fill(await admin.saveSettings({ external_login_wait_min: waitNum })), t(m.tempoSalvo))}
-                >
-                  {t(m.salvar)}
-                </button>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  className="field w-24"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={1440}
+                  value={wait}
+                  onChange={(e) => setWait(e.target.value)}
+                  onBlur={commitWaitNow}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      commitWaitNow();
+                    }
+                  }}
+                  aria-label={t(m.minutosEspera)}
+                  aria-invalid={Boolean(waitErr)}
+                  aria-describedby={waitErr ? waitErrId : undefined}
+                />
+                <span className="text-sm text-mute">{t(m.minutos)}</span>
+                {savedKey === "wait" && !waitErr && <SavedBadge label={t(m.salvo)} />}
+              </div>
+              {waitErr && (
+                <p id={waitErrId} role="alert" className="text-xs text-danger">
+                  {waitErr}
+                </p>
               )}
-            </>
+            </div>
           }
         />
         <div className="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:items-start sm:gap-6 sm:px-5">
           <div className="min-w-0">
-            <span className="block text-sm font-medium text-fg">{t(m.fuso)}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium text-fg">{t(m.fuso)}</span>
+              {savedKey === "tz" && <SavedBadge label={t(m.salvo)} />}
+            </div>
             <span className="mt-1 block text-xs text-mute">{t(m.fusoHint)}</span>
+            {tzErr && (
+              <div className="mt-2">
+                <Notice tone="error">{tzErr}</Notice>
+              </div>
+            )}
           </div>
           <TimeZonePicker
-            value={form.report_tz}
+            value={s.report_tz}
             systemTz={s.system_tz || Intl.DateTimeFormat().resolvedOptions().timeZone}
-            onChange={(tz) => setForm({ ...form, report_tz: tz })}
+            onChange={(tz) => void saveTz(tz)}
           />
         </div>
         <details className="group px-4 py-4 sm:px-5">
@@ -1179,30 +1565,147 @@ function GlobalForm({ mode, onOpenChannels }: { mode: "channels" | "general"; on
             </span>
             <ChevronDown className="size-4 shrink-0 text-mute transition-transform duration-150 group-open:rotate-180" aria-hidden />
           </summary>
-          <div className="mt-4 grid gap-4 sm:max-w-xl">
+          <form
+            className="mt-4 grid gap-3 sm:max-w-xl"
+            onSubmit={(e) => {
+              e.preventDefault();
+              requestWsSave();
+            }}
+            noValidate
+          >
             <Labeled label={t(m.servidorJogo)} hint={t(m.servidorHint, { url: s.defaultWsUrl })}>
-              <input className="field w-full" value={form.ws_url} onChange={(e) => setForm({ ...form, ws_url: e.target.value })} />
+              <input
+                className="field w-full"
+                value={wsUrl}
+                onChange={(e) => {
+                  setWsUrl(e.target.value);
+                  setWsErr(null);
+                }}
+                aria-invalid={Boolean(wsErr)}
+                aria-describedby={wsErr ? wsErrId : undefined}
+              />
             </Labeled>
-          </div>
-        </details>
-        {(msg || dirty) && (
-          <div className="space-y-3 px-4 py-4 sm:px-5">
-            {msg && <Notice tone={msg.ok ? "ok" : "error"}>{msg.text}</Notice>}
-            {dirty && (
-              <div className="flex justify-end gap-1.5">
-                <button className="btn" disabled={busy} onClick={() => fill(s)}>
-                  {t(m.descartar)}
-                </button>
-                <button className="btn" data-active="true" disabled={busy} onClick={() => run(async () => fill(await admin.saveSettings(form)), t(m.configSalvas))}>
-                  {busy ? t(m.salvando) : t(m.salvarAlteracoes)}
-                </button>
+            {wsErr && (
+              <p id={wsErrId} role="alert" className="text-xs text-danger">
+                {wsErr}
+              </p>
+            )}
+            {(wsDirty || savedKey === "ws") && (
+              <div className="flex flex-wrap items-center gap-2">
+                {wsDirty && (
+                  <>
+                    <button type="submit" className="btn" data-active="true" disabled={busy}>
+                      {busy ? t(m.salvando) : t(m.salvar)}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={busy}
+                      onClick={() => {
+                        setWsUrl(s.ws_url);
+                        setWsErr(null);
+                      }}
+                    >
+                      {t(m.descartar)}
+                    </button>
+                  </>
+                )}
+                {savedKey === "ws" && <SavedBadge label={t(m.salvo)} />}
               </div>
             )}
-          </div>
+          </form>
+        </details>
+
+        {createPortal(
+          <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+            <ConfirmDialog
+              open={confirmWs !== null}
+              title={t(m.confirmarServidorQ)}
+              message={confirmWs ? t(m.confirmarServidorMsg, { url: confirmWs }) : ""}
+              confirmLabel={t(m.salvarReiniciarContas)}
+              danger={false}
+              busy={busy}
+              onCancel={() => !busy && setConfirmWs(null)}
+              onConfirm={() => void confirmWsSave()}
+            />
+          </div>,
+          document.body,
         )}
       </div>
     );
   }
+
+  const runChannel = async (
+    setChannelMsg: (v: { tone: "ok" | "warn" | "error"; text: string } | null) => void,
+    fn: () => Promise<void>,
+    okText: string,
+  ) => {
+    setBusy(true);
+    setChannelMsg(null);
+    try {
+      await fn();
+      setChannelMsg({ tone: "ok", text: okText });
+    } catch (e) {
+      setChannelMsg({ tone: "error", text: errMsg(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveWebhook = async () => {
+    const url = (hook ?? "").trim();
+    if (!DISCORD_WEBHOOK_RE.test(url)) {
+      setHookErr(t(m.webhookInvalido));
+      return;
+    }
+    setBusy(true);
+    setHookErr(null);
+    setDiscordMsg(null);
+    try {
+      const updated = await admin.saveSettings({ discord_webhook: url, discord_enabled: true });
+      setS(updated);
+      setHook(null);
+      try {
+        await admin.testWebhook("discord");
+        setDiscordMsg({ tone: "ok", text: t(m.webhookSalvoTeste) });
+      } catch (e) {
+        setDiscordMsg({ tone: "warn", text: t(m.webhookSalvoTesteFalhou, { e: errMsg(e) }) });
+      }
+    } catch (e) {
+      setHookErr(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveMarket = async (patch: Record<string, unknown>) => {
+    setBusy(true);
+    setMarketErr(null);
+    try {
+      setS(await admin.saveSettings(patch));
+      setSavedKey("market");
+    } catch (e) {
+      setMarketErr(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveReportHour = async (hour: number) => {
+    setBusy(true);
+    setReportErr(null);
+    try {
+      setS(await admin.saveSettings({ report_hour: hour }));
+      setSavedKey("report");
+    } catch (e) {
+      setReportErr(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const activeTz = s.report_tz || s.system_tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const activeTzLabel = displayCity(activeTz, loc);
 
   return (
     <div className="space-y-5">
@@ -1213,66 +1716,107 @@ function GlobalForm({ mode, onOpenChannels }: { mode: "channels" | "general"; on
             <Chip on={discordActive} label={s.hasWebhook ? (s.discord_enabled ? t(m.ativo) : t(m.pausado)) : t(m.desligado)} />
           </div>
           {s.hasWebhook && (
-            <Check2
-              checked={s.discord_enabled}
-              onChange={(v) =>
-                run(async () => fill(await admin.saveSettings({ discord_enabled: v })), v ? t(m.discordAtivado) : t(m.discordPausado))
-              }
-            >
-              {t(m.receberDiscord)} {s.webhookHint && <span className="text-xs text-mute">({s.webhookHint})</span>}
-            </Check2>
+            <div className="space-y-1">
+              <Check2
+                checked={s.discord_enabled}
+                onChange={(v) =>
+                  void runChannel(
+                    setDiscordMsg,
+                    async () => setS(await admin.saveSettings({ discord_enabled: v })),
+                    v ? t(m.discordAtivado) : t(m.discordPausado),
+                  )
+                }
+              >
+                {t(m.receberDiscord)}
+              </Check2>
+              {s.webhookHint && <p className="pl-6 text-xs text-mute">Webhook: {fmtWebhookHint(s.webhookHint)}</p>}
+            </div>
           )}
-          <ChannelGuide defaultOpen={!s.hasWebhook} />
+          <ChannelGuide defaultOpen={!s.hasWebhook} configured={s.hasWebhook} />
           {hook === null ? (
-            <div className="flex flex-wrap gap-1.5">
-              <button className="btn" onClick={() => setHook("")}>
+            <div className="flex flex-wrap gap-1">
+              <button
+                type="button"
+                className="btn !px-2 !py-1.5 !text-xs"
+                onClick={() => {
+                  setHook("");
+                  setHookErr(null);
+                  setDiscordMsg(null);
+                }}
+              >
                 {s.hasWebhook ? t(m.trocarWebhook) : t(m.configurarDiscord)}
               </button>
               {s.hasWebhook && (
                 <>
                   <button
-                    className="btn"
+                    type="button"
+                    className="btn !px-2 !py-1.5 !text-xs"
                     disabled={busy}
-                    onClick={() => run(() => admin.testWebhook("discord").then(() => undefined), t(m.testeDiscord))}
+                    onClick={() =>
+                      void runChannel(setDiscordMsg, () => admin.testWebhook("discord").then(() => undefined), t(m.testeDiscord))
+                    }
                   >
                     {t(m.enviarTeste)}
                   </button>
-                  <button className="btn" onClick={() => setConfirmRemove("discord")}>
+                  <button type="button" className="btn !px-2 !py-1.5 !text-xs" onClick={() => setConfirmRemove("discord")}>
                     {t(m.remover)}
                   </button>
                 </>
               )}
             </div>
           ) : (
-            <div className="space-y-2">
+            <form
+              className="space-y-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void saveWebhook();
+              }}
+              noValidate
+            >
+              <label htmlFor={hookInputId} className="label block">
+                {t(m.webhookUrlLabel)}
+              </label>
               <input
+                id={hookInputId}
                 className="field w-full"
-                type="password"
+                type="text"
+                spellCheck={false}
                 value={hook}
-                onChange={(e) => setHook(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setHook(v);
+                  if (hookErr && DISCORD_WEBHOOK_RE.test(v.trim())) setHookErr(null);
+                }}
                 placeholder="https://discord.com/api/webhooks/…"
                 autoComplete="off"
                 autoFocus
+                aria-invalid={Boolean(hookErr)}
+                aria-describedby={hookErr ? hookErrId : undefined}
               />
-              <div className="flex gap-1.5">
-                <button
-                  className="btn" data-active="true"
-                  disabled={busy || !hook.trim()}
-                  onClick={() =>
-                    run(async () => {
-                      fill(await admin.saveSettings({ discord_webhook: hook.trim(), discord_enabled: true }));
-                      setHook(null);
-                    }, t(m.webhookSalvo))
-                  }
-                >
-                  {t(m.salvar)}
+              {hookErr && (
+                <p id={hookErrId} role="alert" className="text-xs text-danger">
+                  {hookErr}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                <button type="submit" className="btn" data-active="true" disabled={busy || !hook.trim()}>
+                  {busy ? t(m.salvando) : t(m.salvar)}
                 </button>
-                <button className="btn" onClick={() => setHook(null)}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => {
+                    setHook(null);
+                    setHookErr(null);
+                  }}
+                >
                   {t(m.cancelar)}
                 </button>
               </div>
-            </div>
+            </form>
           )}
+          {discordMsg && <Notice tone={discordMsg.tone}>{discordMsg.text}</Notice>}
         </div>
 
         <div className="tile space-y-3 p-4">
@@ -1281,20 +1825,26 @@ function GlobalForm({ mode, onOpenChannels }: { mode: "channels" | "general"; on
             <Chip on={telegramActive} label={s.hasTelegram ? (s.telegram_enabled ? t(m.ativo) : t(m.pausado)) : t(m.desligado)} />
           </div>
           {s.hasTelegram && (
-            <Check2
-              checked={s.telegram_enabled}
-              onChange={(v) =>
-                run(async () => fill(await admin.saveSettings({ telegram_enabled: v })), v ? t(m.telegramAtivado) : t(m.telegramPausado))
-              }
-            >
-              {t(m.receberTelegram)}{" "}
-              <span className="text-xs text-mute">
-                (Chat: {s.telegram_chat_id} · Bot: {s.telegramTokenHint})
-              </span>
-            </Check2>
+            <div className="space-y-1">
+              <Check2
+                checked={s.telegram_enabled}
+                onChange={(v) =>
+                  void runChannel(
+                    setTgMsg,
+                    async () => setS(await admin.saveSettings({ telegram_enabled: v })),
+                    v ? t(m.telegramAtivado) : t(m.telegramPausado),
+                  )
+                }
+              >
+                {t(m.receberTelegram)}
+              </Check2>
+              <p className="break-all pl-6 text-xs text-mute">
+                Chat: {s.telegram_chat_id} · Bot: {s.telegramTokenHint}
+              </p>
+            </div>
           )}
           {tgWizard ? (
-            <TelegramWizard key={tgWizard} startAt={tgWizard} onSaved={fill} onClose={() => setTgWizard(null)} />
+            <TelegramWizard key={tgWizard} startAt={tgWizard} onSaved={(g) => setS(g)} onClose={() => setTgWizard(null)} />
           ) : (
             <>
               {!s.hasTelegram && (
@@ -1305,51 +1855,68 @@ function GlobalForm({ mode, onOpenChannels }: { mode: "channels" | "general"; on
               <div className="flex flex-wrap gap-1.5">
                 {s.hasTelegram ? (
                   <>
-                    <button className="btn" onClick={() => setTgWizard("chat")} title={t(m.trocarConversaTitle)}>
+                    <button type="button" className="btn !px-2.5 !py-1.5 !text-xs" onClick={() => setTgWizard("chat")} title={t(m.trocarConversaTitle)}>
                       {t(m.trocarConversa)}
                     </button>
-                    <button className="btn" onClick={() => setTgWizard("token")}>
+                    <button type="button" className="btn !px-2.5 !py-1.5 !text-xs" onClick={() => setTgWizard("token")}>
                       {t(m.trocarBot)}
                     </button>
                     <button
-                      className="btn"
+                      type="button"
+                      className="btn !px-2.5 !py-1.5 !text-xs"
                       disabled={busy}
-                      onClick={() => run(() => admin.testWebhook("telegram").then(() => undefined), t(m.testeTelegram))}
+                      onClick={() =>
+                        void runChannel(setTgMsg, () => admin.testWebhook("telegram").then(() => undefined), t(m.testeTelegram))
+                      }
                     >
                       {t(m.enviarTeste)}
                     </button>
-                    <button className="btn" onClick={() => setConfirmRemove("telegram")}>
+                    <button type="button" className="btn !px-2.5 !py-1.5 !text-xs" onClick={() => setConfirmRemove("telegram")}>
                       {t(m.remover)}
                     </button>
                   </>
                 ) : (
-                  <button className="btn" data-active="true" onClick={() => setTgWizard("token")}>
+                  <button type="button" className="btn" data-active="true" onClick={() => setTgWizard("token")}>
                     {t(m.configurarTelegram)}
                   </button>
                 )}
               </div>
             </>
           )}
+          {tgMsg && <Notice tone={tgMsg.tone}>{tgMsg.text}</Notice>}
         </div>
       </div>
-      <p className="text-xs text-mute">
-        {t(m.usarAmbos)}
-      </p>
+
+      <div className="tile space-y-2 p-3.5">
+        <p className="text-xs font-semibold text-fg">{t(m.oQueEnvia)}</p>
+        <ul className="grid gap-1 text-xs text-mute sm:grid-cols-2">
+          <li>• {t(m.evShiny)}</li>
+          <li>• {t(m.evCapturas)}</li>
+          <li>• {t(m.evQuedas)}</li>
+          <li>• {t(m.evRaros)}</li>
+          <li>• {t(m.evMercado)}</li>
+          <li>• {t(m.evRelatorio)}</li>
+        </ul>
+        <p className="border-t border-line pt-2 text-xs text-mute">{t(m.usarAmbos)}</p>
+      </div>
 
       <Group
         title={t(m.avisosMercado)}
         badge={
-          <Chip
-            on={notifierActive && (s.alert_sell || s.alert_sold)}
-            label={notifierActive ? (s.alert_sell || s.alert_sold ? t(m.ativo) : t(m.desligado)) : t(m.precisaCanal)}
-          />
+          <div className="flex items-center gap-2">
+            {savedKey === "market" && <SavedBadge label={t(m.salvo)} />}
+            <Chip
+              on={notifierActive && (s.alert_sell || s.alert_sold)}
+              label={notifierActive ? (s.alert_sell || s.alert_sold ? t(m.ativo) : t(m.desligado)) : t(m.precisaCanal)}
+            />
+          </div>
         }
       >
         <div className="space-y-3">
-          <Check2 checked={s.alert_sold} onChange={(v) => run(async () => fill(await admin.saveSettings({ alert_sold: v })), v ? t(m.vendaLigado) : t(m.vendaDesligado))}>
+          <Check2 checked={s.alert_sold} onChange={(v) => void saveMarket({ alert_sold: v })}>
             {t(m.avisarVendido)}
           </Check2>
-          <Check2 checked={s.alert_sell} onChange={(v) => run(async () => fill(await admin.saveSettings({ alert_sell: v })), v ? t(m.precoLigado) : t(m.precoDesligado))}>
+          <Check2 checked={s.alert_sell} onChange={(v) => void saveMarket({ alert_sell: v })}>
             {t(m.avisarCaro)}
           </Check2>
           {s.alert_sell && (
@@ -1359,7 +1926,7 @@ function GlobalForm({ mode, onOpenChannels }: { mode: "channels" | "general"; on
                 className="field"
                 value={s.alert_sell_pct}
                 disabled={busy}
-                onChange={(e) => run(async () => fill(await admin.saveSettings({ alert_sell_pct: Number(e.target.value) })), t(m.limiteSalvo))}
+                onChange={(e) => void saveMarket({ alert_sell_pct: Number(e.target.value) })}
               >
                 {[15, 20, 30, 50, 75, 100].map((p) => (
                   <option key={p} value={p}>
@@ -1370,64 +1937,65 @@ function GlobalForm({ mode, onOpenChannels }: { mode: "channels" | "general"; on
             </label>
           )}
           <p className="text-xs text-mute">{t(m.precoComparado)}</p>
+          {marketErr && <Notice tone="error">{marketErr}</Notice>}
         </div>
       </Group>
 
-      <Group title={t(m.relatorioDiario)}>
-        <label className="flex items-center justify-between gap-3 text-sm">
-          {t(m.diaVira)}
-          <select className="field" value={form.report_hour} onChange={(e) => setForm({ ...form, report_hour: Number(e.target.value) })}>
-            {HOURS.map((h) => (
-              <option key={h} value={h}>
-                {String(h).padStart(2, "0")}:00
-              </option>
-            ))}
-          </select>
-        </label>
+      <Group title={t(m.relatorioDiario)} badge={savedKey === "report" ? <SavedBadge label={t(m.salvo)} /> : undefined}>
+        <div className="space-y-1.5">
+          <label className="flex items-center justify-between gap-3 text-sm">
+            {t(m.horarioRelatorio)}
+            <select
+              className="field"
+              value={s.report_hour}
+              disabled={busy}
+              onChange={(e) => void saveReportHour(Number(e.target.value))}
+            >
+              {HOURS.map((h) => (
+                <option key={h} value={h}>
+                  {String(h).padStart(2, "0")}:00
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-xs text-mute">{t(m.relatorioTzHint, { tz: activeTzLabel })}</p>
+          {reportErr && <Notice tone="error">{reportErr}</Notice>}
+        </div>
       </Group>
 
-      {msg && <Notice tone={msg.ok ? "ok" : "error"}>{msg.text}</Notice>}
-
-      {dirty && (
-        <div className="flex justify-end gap-1.5">
-          <button className="btn" disabled={busy} onClick={() => fill(s)}>
-            {t(m.descartar)}
-          </button>
-          <button
-            className="btn" data-active="true"
-            disabled={busy}
-            onClick={() => run(async () => fill(await admin.saveSettings(form)), t(m.configSalvas))}
-          >
-            {busy ? t(m.salvando) : t(m.salvarAlteracoes)}
-          </button>
-        </div>
+      {createPortal(
+        <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+          <ConfirmDialog
+            open={confirmRemove !== null}
+            title={confirmRemove === "telegram" ? t(m.removerTelegramQ) : t(m.removerWebhookQ)}
+            message={
+              confirmRemove === "telegram"
+                ? t(m.removerTelegramMsg)
+                : t(m.removerWebhookMsg)
+            }
+            confirmLabel={t(m.remover)}
+            busy={busy}
+            onCancel={() => setConfirmRemove(null)}
+            onConfirm={() => {
+              const target = confirmRemove;
+              if (!target) return;
+              void runChannel(
+                target === "telegram" ? setTgMsg : setDiscordMsg,
+                async () => {
+                  if (target === "telegram") {
+                    setS(await admin.saveSettings({ telegram_bot_token: "", telegram_chat_id: "" }));
+                  } else {
+                    setS(await admin.saveSettings({ discord_webhook: "" }));
+                  }
+                  setConfirmRemove(null);
+                },
+                target === "telegram" ? t(m.telegramRemovido) : t(m.webhookRemovido),
+              );
+            }}
+          />
+        </div>,
+        document.body,
       )}
-
-      <ConfirmDialog
-        open={confirmRemove !== null}
-        title={confirmRemove === "telegram" ? t(m.removerTelegramQ) : t(m.removerWebhookQ)}
-        message={
-          confirmRemove === "telegram"
-            ? t(m.removerTelegramMsg)
-            : t(m.removerWebhookMsg)
-        }
-        confirmLabel={t(m.remover)}
-        busy={busy}
-        onCancel={() => setConfirmRemove(null)}
-        onConfirm={() =>
-          run(
-            async () => {
-              if (confirmRemove === "telegram") {
-                fill(await admin.saveSettings({ telegram_bot_token: "", telegram_chat_id: "" }));
-              } else {
-                fill(await admin.saveSettings({ discord_webhook: "" }));
-              }
-              setConfirmRemove(null);
-            },
-            confirmRemove === "telegram" ? t(m.telegramRemovido) : t(m.webhookRemovido),
-          )
-        }
-      />
     </div>
   );
 }
@@ -1439,6 +2007,7 @@ export function GameSettingsView() {
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [channelsOpen, setChannelsOpen] = useState(false);
+  const [settingsEpoch, setSettingsEpoch] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -1475,10 +2044,13 @@ export function GameSettingsView() {
         }
         description={t(m.contasDesc)}
         actions={
-          <button className="btn" data-active="true" onClick={() => setAdding(true)} disabled={full}>
-            <Plus className="size-4" aria-hidden />
-            {t(m.adicionarConta)}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {full && <span className="text-xs font-medium text-mute">{t(m.limiteCurto, { max: data?.max })}</span>}
+            <button type="button" className="btn" data-active="true" onClick={() => setAdding(true)} disabled={full}>
+              <Plus className="size-4" aria-hidden />
+              {t(m.adicionarConta)}
+            </button>
+          </div>
         }
       >
         {full && <p className="text-sm text-mute">{t(m.limiteContas, { max: data?.max })}</p>}
@@ -1498,12 +2070,22 @@ export function GameSettingsView() {
 
       <SettingsSection id="cfg-geral" title={t(m.conexaoNotif)} description={t(m.conexaoNotifDesc)}>
         <div className="card">
-          <GlobalForm mode="general" onOpenChannels={() => setChannelsOpen(true)} />
+          <GlobalForm mode="general" refreshKey={settingsEpoch} onOpenChannels={() => setChannelsOpen(true)} />
         </div>
       </SettingsSection>
 
       <AnimatePresence>{adding && <AddAccountDialog onClose={() => setAdding(false)} onDone={load} />}</AnimatePresence>
-      <AnimatePresence>{channelsOpen && <NotificationsModal initialTab="channels" onClose={() => setChannelsOpen(false)} />}</AnimatePresence>
+      <AnimatePresence>
+        {channelsOpen && (
+          <NotificationsModal
+            initialTab="channels"
+            onClose={() => {
+              setChannelsOpen(false);
+              setSettingsEpoch((n) => n + 1);
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

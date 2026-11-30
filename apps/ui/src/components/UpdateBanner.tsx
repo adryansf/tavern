@@ -17,7 +17,7 @@ const m = msgs({
   fechar: { pt: "Esconder aviso", en: "Hide notice", es: "Ocultar aviso" },
 });
 
-export function UpdateBanner() {
+export function UpdateBanner({ variant = "sidebar" }: { variant?: "sidebar" | "full" } = {}) {
   const t = useT();
   const state = useUpdates();
   const [hidden, setHidden] = useState<string | null>(null);
@@ -30,21 +30,24 @@ export function UpdateBanner() {
   const action = ready ? t(m.reiniciar) : t(m.baixar);
   const run = () => void (ready ? updates.install() : updates.download());
   const Icon = ready ? RefreshCw : Download;
+  const full = variant === "full";
 
   return (
     <div role="status" className="w-full">
       {/* Trilho de ícones: só o botão, com o texto no title. */}
-      <button
-        type="button"
-        onClick={run}
-        title={`${text} · ${action}`}
-        aria-label={`${text} · ${action}`}
-        className="relative mx-auto hidden size-9 items-center justify-center rounded-lg bg-brand/10 text-brand hover:bg-brand/20 rail:flex"
-      >
-        <Icon className="size-4" aria-hidden />
-        <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-brand" />
-      </button>
-      <div className="flex items-start gap-2 rounded-lg bg-brand/10 px-3 py-2 text-xs rail:hidden">
+      {!full && (
+        <button
+          type="button"
+          onClick={run}
+          title={`${text} · ${action}`}
+          aria-label={`${text} · ${action}`}
+          className="relative mx-auto hidden size-9 items-center justify-center rounded-lg bg-brand/10 text-brand hover:bg-brand/20 rail:flex"
+        >
+          <Icon className="size-4" aria-hidden />
+          <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-brand" />
+        </button>
+      )}
+      <div className={`flex items-start gap-2 rounded-lg bg-brand/10 px-3 py-2 text-xs ${full ? "" : "rail:hidden"}`}>
         <Icon className="mt-0.5 size-3.5 shrink-0 text-brand" aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-fg">{text}</p>

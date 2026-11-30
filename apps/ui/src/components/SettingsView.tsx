@@ -4,14 +4,16 @@ import { LanguageSection } from "@/components/LanguageSection";
 import { motion } from "framer-motion";
 import { useHideDeckViews } from "@/lib/deckOverlay";
 import { useScrollLock } from "@/lib/scrollLock";
-import { Download, Heart, RefreshCw, TriangleAlert, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { CircleCheck, Download, Heart, RefreshCw, TriangleAlert, X } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { authApi, call } from "@/lib/admin";
 import { isDesktop } from "@/lib/transport";
 import type { PrivacyTelemetryState } from "@/lib/transport";
 import { setRendererDiagnostics } from "@/lib/diagnostics";
 import { updates, useUpdates } from "@/lib/updates";
 import { msgs, tr, useT } from "@/lib/i18n";
+import { useEscape } from "@/lib/escape";
 
 const m = msgs({
   erroInesperado: { pt: "Erro inesperado", en: "Unexpected error", es: "Error inesperado" },
@@ -22,6 +24,16 @@ const m = msgs({
     pt: "A nova senha mestra precisa ter pelo menos 8 caracteres.",
     en: "The new master password must be at least 8 characters long.",
     es: "La nueva contraseña maestra debe tener al menos 8 caracteres.",
+  },
+  atualObrigatoria: {
+    pt: "Informe a senha mestra atual.",
+    en: "Enter your current master password.",
+    es: "Ingresa tu contraseña maestra actual.",
+  },
+  repitaObrigatoria: {
+    pt: "Repita a nova senha mestra.",
+    en: "Repeat the new master password.",
+    es: "Repite la nueva contraseña maestra.",
   },
   diferentes: { pt: "As senhas não são iguais.", en: "The passwords don't match.", es: "Las contraseñas no coinciden." },
   alteradaDesktop: {
@@ -63,20 +75,24 @@ const m = msgs({
   segurancaDesc: { pt: "Senha mestra e bloqueio do painel.", en: "Master password and dashboard lock.", es: "Contraseña maestra y bloqueo del panel." },
   sobre: { pt: "Sobre", en: "About", es: "Acerca de" },
   versao: { pt: "Versão {v}", en: "Version {v}", es: "Versión {v}" },
+  versaoDemo: { pt: "demonstração", en: "demo", es: "demostración" },
   sobreTexto: {
-    pt: () => (
+    pt: (v: { showPrivacy: boolean }) => (
       <>
-        O Tavern é <b className="text-fg">gratuito</b>, sem plano pago nem recurso bloqueado. Dados das contas e do jogo ficam neste computador. Estatísticas de uso e relatórios de erros são opcionais e só são enviados se você os habilitar em Privacidade.
+        O Tavern é <b className="text-fg">gratuito</b>, sem plano pago nem recurso bloqueado. Dados das contas e do jogo ficam neste computador.
+        {v.showPrivacy ? " Estatísticas de uso e relatórios de erros são opcionais e só são enviados se você os habilitar em Privacidade." : ""}
       </>
     ),
-    en: () => (
+    en: (v: { showPrivacy: boolean }) => (
       <>
-        Tavern is <b className="text-fg">free</b>, with no paid plan or locked features. Game account data stays on this computer. Usage analytics and error reports are optional and are sent only if you enable them in Privacy.
+        Tavern is <b className="text-fg">free</b>, with no paid plan or locked features. Game account data stays on this computer.
+        {v.showPrivacy ? " Usage analytics and error reports are optional and are sent only if you enable them in Privacy." : ""}
       </>
     ),
-    es: () => (
+    es: (v: { showPrivacy: boolean }) => (
       <>
-        Tavern es <b className="text-fg">gratuito</b>, sin plan de pago ni funciones bloqueadas. Los datos de cuentas y juegos permanecen en este equipo. Las estadísticas de uso y los informes de errores son opcionales y solo se envían si los activas en Privacidad.
+        Tavern es <b className="text-fg">gratuito</b>, sin plan de pago ni funciones bloqueadas. Los datos de cuentas y juegos permanecen en este equipo.
+        {v.showPrivacy ? " Las estadísticas de uso y los informes de errores son opcionales y solo se envían si los activas en Privacidad." : ""}
       </>
     ),
   },
@@ -255,14 +271,11 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
   const t = useT();
   useScrollLock();
   useHideDeckViews(true);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
+  useEscape(onClose);
+  // No body: dentro de um container com espaçamento (space-y) o overlay herdava margem e deixava o topo descoberto.
+  return createPortal(
     <motion.div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-3 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center sm:p-4"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -277,7 +290,8 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.25, ease: EASE }}
         onClick={(e) => e.stopPropagation()}
-        className={`dialog my-auto w-full p-4 sm:p-5 ${wide ? "max-w-2xl" : "max-w-lg"}`}
+        // A própria janela rola (não o fundo): o cabeçalho fixo fica colado no topo, sem conteúdo aparecendo acima dele.
+        className={`dialog my-auto max-h-[calc(100dvh-1.5rem)] w-full overflow-y-auto overscroll-contain p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-5 ${wide ? "max-w-2xl" : "max-w-lg"}`}
       >
         {/* Cabeçalho fixo no topo: o X continua à mão mesmo rolando uma janela comprida (celular). */}
         <div className="sticky top-0 z-10 -mx-4 -mt-4 flex items-center justify-between gap-3 rounded-t-[14px] border-b border-line bg-surface px-4 py-2.5 sm:-mx-5 sm:-mt-5 sm:px-5">
@@ -288,7 +302,8 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
         </div>
         <div className="mt-4 space-y-4">{children}</div>
       </motion.div>
-    </motion.div>
+    </motion.div>,
+    document.body,
   );
 }
 
@@ -301,7 +316,7 @@ export function Notice({ tone, children }: { tone: "warn" | "error" | "ok"; chil
         : "bg-warning/10 text-warning";
   return (
     <div className={`flex gap-2 rounded-lg px-3 py-2.5 text-sm ${cls}`} role={tone === "error" ? "alert" : undefined}>
-      <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+      {tone === "ok" ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
       <div className="min-w-0 break-words">{children}</div>
     </div>
   );
@@ -365,17 +380,37 @@ function SecurityGroup() {
   const [passwordSet, setPasswordSet] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ current: "", next: "", again: "" });
+  const [fieldErr, setFieldErr] = useState<{ current?: string; next?: string; again?: string }>({});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const uid = useId();
+  const curId = `${uid}-cur`;
+  const curErrId = `${uid}-cur-err`;
+  const nextId = `${uid}-next`;
+  const nextHintId = `${uid}-next-hint`;
+  const nextErrId = `${uid}-next-err`;
+  const againId = `${uid}-again`;
+  const againErrId = `${uid}-again-err`;
 
   useEffect(() => {
     authApi.status().then((s) => setPasswordSet(s.passwordSet)).catch(() => setPasswordSet(null));
   }, []);
 
   const save = async () => {
-    if (f.next.length < 8) return setMsg({ ok: false, text: t(m.minimo8) });
-    if (f.next !== f.again) return setMsg({ ok: false, text: t(m.diferentes) });
+    const errs: { current?: string; next?: string; again?: string } = {};
+    if (passwordSet && !f.current) errs.current = t(m.atualObrigatoria);
+    if (f.next.length < 8) errs.next = t(m.minimo8);
+    if (!f.again) errs.again = t(m.repitaObrigatoria);
+    else if (f.next !== f.again) errs.again = t(m.diferentes);
+
+    if (Object.keys(errs).length > 0) {
+      setFieldErr(errs);
+      setMsg(null);
+      return;
+    }
+
     setBusy(true);
+    setFieldErr({});
     setMsg(null);
     try {
       await authApi.changePassword(passwordSet ? f.current : null, f.next);
@@ -397,34 +432,114 @@ function SecurityGroup() {
         hint={t(m.senhaMestraHint)}
         side={
           !open && (
-            <button className="btn" onClick={() => { setOpen(true); setMsg(null); }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setOpen(true);
+                setMsg(null);
+                setFieldErr({});
+              }}
+            >
               {passwordSet === false ? t(m.definir) : t(m.alterar)}
             </button>
           )
         }
       >
       {open && (
-        <div className="grid gap-3 sm:max-w-md">
+        <form
+          className="grid gap-3 sm:max-w-md"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+          noValidate
+        >
           {passwordSet && (
-            <Labeled label={t(m.atual)}>
-              <input className="field w-full" type="password" value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} autoComplete="current-password" />
-            </Labeled>
+            <div className="space-y-1.5">
+              <label htmlFor={curId} className="label block">{t(m.atual)}</label>
+              <input
+                id={curId}
+                className="field w-full"
+                type="password"
+                value={f.current}
+                onChange={(e) => {
+                  setF({ ...f, current: e.target.value });
+                  if (fieldErr.current) setFieldErr((prev) => ({ ...prev, current: undefined }));
+                }}
+                autoComplete="current-password"
+                aria-invalid={Boolean(fieldErr.current)}
+                aria-describedby={fieldErr.current ? curErrId : undefined}
+              />
+              {fieldErr.current && (
+                <p id={curErrId} role="alert" className="text-xs text-danger">
+                  {fieldErr.current}
+                </p>
+              )}
+            </div>
           )}
-          <Labeled label={t(m.nova)} hint={t(m.min8Hint)}>
-            <input className="field w-full" type="password" value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} autoComplete="new-password" />
-          </Labeled>
-          <Labeled label={t(m.repita)}>
-            <input className="field w-full" type="password" value={f.again} onChange={(e) => setF({ ...f, again: e.target.value })} autoComplete="new-password" />
-          </Labeled>
+          <div className="space-y-1.5">
+            <label htmlFor={nextId} className="label block">{t(m.nova)}</label>
+            <input
+              id={nextId}
+              className="field w-full"
+              type="password"
+              value={f.next}
+              onChange={(e) => {
+                setF({ ...f, next: e.target.value });
+                if (fieldErr.next) setFieldErr((prev) => ({ ...prev, next: undefined }));
+              }}
+              autoComplete="new-password"
+              aria-invalid={Boolean(fieldErr.next)}
+              aria-describedby={[nextHintId, fieldErr.next ? nextErrId : null].filter(Boolean).join(" ")}
+            />
+            <span id={nextHintId} className="block text-xs text-mute">{t(m.min8Hint)}</span>
+            {fieldErr.next && (
+              <p id={nextErrId} role="alert" className="text-xs text-danger">
+                {fieldErr.next}
+              </p>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor={againId} className="label block">{t(m.repita)}</label>
+            <input
+              id={againId}
+              className="field w-full"
+              type="password"
+              value={f.again}
+              onChange={(e) => {
+                setF({ ...f, again: e.target.value });
+                if (fieldErr.again) setFieldErr((prev) => ({ ...prev, again: undefined }));
+              }}
+              autoComplete="new-password"
+              aria-invalid={Boolean(fieldErr.again)}
+              aria-describedby={fieldErr.again ? againErrId : undefined}
+            />
+            {fieldErr.again && (
+              <p id={againErrId} role="alert" className="text-xs text-danger">
+                {fieldErr.again}
+              </p>
+            )}
+          </div>
           <div className="flex gap-1.5">
-            <button className="btn" data-active="true" disabled={busy} onClick={save}>
+            <button type="submit" className="btn" data-active="true" disabled={busy}>
               {busy ? t(m.salvando) : t(m.salvar)}
             </button>
-            <button className="btn" onClick={() => setOpen(false)} disabled={busy}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setOpen(false);
+                setF({ current: "", next: "", again: "" });
+                setFieldErr({});
+                setMsg(null);
+              }}
+              disabled={busy}
+            >
               {t(m.cancelar)}
             </button>
           </div>
-        </div>
+        </form>
       )}
       </SettingRow>
       {!open && (
@@ -652,12 +767,19 @@ function UpdatesGroup() {
 /** Configurações gerais do sistema (aparência, idioma, segurança, privacidade, atualizações e sobre). */
 export function SettingsView() {
   const t = useT();
+  const desktop = isDesktop();
+  const updatesState = useUpdates();
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => {
     call<{ version?: string }>("GET", "/api/host/info")
       .then((r) => setVersion(r.version && r.version !== "dev" ? r.version : null))
       .catch(() => setVersion(null));
   }, []);
+
+  const displayVersion =
+    version ??
+    (updatesState?.currentVersion && updatesState.currentVersion !== "dev" ? updatesState.currentVersion : null) ??
+    (import.meta.env.VITE_MOCK ? t(m.versaoDemo) : "dev");
 
   return (
     <div className="max-w-4xl space-y-8 sm:space-y-10">
@@ -678,9 +800,9 @@ export function SettingsView() {
       <SettingsSection id="cfg-sobre" title={t(m.sobre)}>
         <div className="card flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
           <div className="max-w-prose space-y-1 text-sm text-mute">
-            <p>{t(m.sobreTexto)}</p>
+            <p>{t(m.sobreTexto, { showPrivacy: desktop })}</p>
             <p className="text-xs">{t(m.licenca, { license: LICENSE_URL, source: SOURCE_URL })}</p>
-            {version && <p className="tnum text-xs">{t(m.versao, { v: version })}</p>}
+            <p className="tnum text-xs">{t(m.versao, { v: displayVersion })}</p>
           </div>
           {DONATE_URL && (
             <a className="btn" data-active="true" href={DONATE_URL} target="_blank" rel="noreferrer">

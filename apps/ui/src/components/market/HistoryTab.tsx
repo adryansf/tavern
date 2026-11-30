@@ -8,7 +8,7 @@ import { fmtInt } from "@/lib/utils";
 import { useItemLabel } from "@/lib/lang";
 import { AccountPicker, ErrorBox, Loading, Money, Pager, Seg, dayHeading, fmtTime, useAsync } from "./shared";
 import { usePref } from "@/lib/prefs";
-import { type StrMsg, msgs, useLocale, useT } from "@/lib/i18n";
+import { type StrMsg, msgs, tr, useLocale, useT } from "@/lib/i18n";
 
 const m = msgs({
   vendaAnterior: { pt: "Venda anterior: {v} {moeda}", en: "Previous sale: {v} {moeda}", es: "Venta anterior: {v} {moeda}" },
@@ -49,6 +49,7 @@ const m = msgs({
   hintVendas: { pt: "O que a conta escolhida vendeu.", en: "What the chosen account sold.", es: "Lo que vendió la cuenta elegida." },
   hintCompras: { pt: "O que a conta escolhida comprou.", en: "What the chosen account bought.", es: "Lo que compró la cuenta elegida." },
   nenhuma: { pt: "Nenhuma venda com esses filtros.", en: "No sales match these filters.", es: "Ninguna venta con esos filtros." },
+  falhaHistorico: { pt: "Não foi possível ler o histórico de vendas.", en: "Couldn't read sales history.", es: "No se pudo leer el historial de ventas." },
 });
 
 type Mode = "global" | "vendas" | "compras";
@@ -178,7 +179,11 @@ export function HistoryTab() {
   const gemsOnly = tipo === "deposito" || tipo === "saque";
 
   const res = useAsync(
-    () => marketApi.tape({ mode, page, tipo, moeda: gemsOnly ? "" : moeda, itemId: tipo === "item" ? item?.id : undefined, busca: applied, elemento: "", soShiny: false, soP5: false, account: personal ? account : undefined }),
+    async () => {
+      const r = await marketApi.tape({ mode, page, tipo, moeda: gemsOnly ? "" : moeda, itemId: tipo === "item" ? item?.id : undefined, busca: applied, elemento: "", soShiny: false, soP5: false, account: personal ? account : undefined });
+      if (!r || !Array.isArray(r.rows)) throw new Error(tr(m.falhaHistorico));
+      return r;
+    },
     [mode, page, tipo, moeda, applied, item, account, personal],
     { every: 30000, skip: personal && account === undefined },
   );

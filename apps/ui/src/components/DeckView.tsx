@@ -75,7 +75,7 @@ import { useAccount, useAccountIds, useAccountsMap } from "@/lib/telemetry";
 import { isDesktop, type DeckSlotRect, type DeckViewInfo } from "@/lib/transport";
 import type { EquippedItem } from "@/lib/types";
 import { usePauseToggle } from "@/lib/usePauseToggle";
-import { fmtDuration, fmtShort } from "@/lib/utils";
+import { fmtDec, fmtDuration, fmtPct, fmtShort } from "@/lib/utils";
 import { msgs, useT, type StrMsg } from "@/lib/i18n";
 
 const dm = msgs({
@@ -218,7 +218,7 @@ const dm = msgs({
   retomarConta: { pt: "Retomar conta", en: "Resume account", es: "Reanudar cuenta" },
   retomarAtivar: { pt: "Retomar e ativar automação", en: "Resume and turn on automation", es: "Reanudar y activar la automatización" },
   contaBloqueada: { pt: "Conta bloqueada", en: "Account blocked", es: "Cuenta bloqueada" },
-  abrirAjustes: { pt: "Abrir Ajustes", en: "Open Game settings", es: "Abrir Ajustes del juego" },
+  abrirAjustes: { pt: "Abrir Contas e jogo", en: "Open Accounts & game", es: "Abrir Cuentas y juego" },
   janelaDestacada: { pt: "Janela destacada", en: "Popped-out window", es: "Ventana desacoplada" },
   janelaPropria: {
     pt: "Esta conta está rodando em uma janela própria fora da grade.",
@@ -257,7 +257,7 @@ const dm = msgs({
   mudarNav: { pt: "Mudar para Navegador", en: "Switch to Browser", es: "Cambiar a Navegador" },
   detalhes: { pt: "Detalhes", en: "Details", es: "Detalles" },
   xpPorHora: { pt: "XP por hora", en: "XP per hour", es: "XP por hora" },
-  ouroPorHora: { pt: "Ouro por hora", en: "Gold per hour", es: "Oro por hora" },
+  ouroPorHora: { pt: "Gold por hora", en: "Gold per hour", es: "Oro por hora" },
   proxima: { pt: "próxima: {name}", en: "next: {name}", es: "siguiente: {name}" },
   abatesHoraTitle: { pt: "Abates por hora nesta hunt", en: "Kills per hour in this hunt", es: "Derrotas por hora en esta hunt" },
   abatesH: { pt: "{n} abates/h", en: "{n} kills/h", es: "{n} derrotas/h" },
@@ -268,14 +268,17 @@ const dm = msgs({
     es: "Shinies en la sesión: {seen} vistos, {caught} capturados",
   },
   pocao: { pt: "Poção", en: "Potion", es: "Poción" },
-  bola: { pt: "Bola", en: "Ball", es: "Ball" },
+  bola: { pt: "Pokébola", en: "Poké Ball", es: "Poké Ball" },
   revive: { pt: "Revive", en: "Revive", es: "Revivir" },
   configTitle: {
-    pt: "Configurar hunt, captura e reposições desta conta",
-    en: "Set up hunt, catching and restocking for this account",
-    es: "Configurar hunt, captura y reposiciones de esta cuenta",
+    pt: "Automações ativas ({on} de {total}). Clique para configurar",
+    en: "Active automations ({on} of {total}). Click to configure",
+    es: "Automatizaciones activas ({on} de {total}). Haz clic para configurar",
   },
-  pokemonsCapturados: { pt: "Pokémons capturados", en: "Pokémon caught", es: "Pokémon capturados" },
+  autoChip: { pt: "Auto {on}/{total}", en: "Auto {on}/{total}", es: "Auto {on}/{total}" },
+  autoOnCurto: { pt: "Ativo", en: "On", es: "Activo" },
+  autoOffCurto: { pt: "Desl.", en: "Off", es: "Apag." },
+  pokemonsCapturados: { pt: "Pokémon capturados", en: "Pokémon caught", es: "Pokémon capturados" },
   painelControle: {
     pt: "Painel de controle da conta selecionada",
     en: "Control panel for the selected account",
@@ -317,7 +320,7 @@ const dm = msgs({
     es: (v: { seen: number; caught: number }) => <>✨ <b className="text-fg">{v.seen}</b> vistos · <b className="text-fg">{v.caught}</b> capturados</>,
   },
   capturadosConta: {
-    pt: "Pokémons capturados por esta conta",
+    pt: "Pokémon capturados por esta conta",
     en: "Pokémon caught by this account",
     es: "Pokémon capturados por esta cuenta",
   },
@@ -341,9 +344,6 @@ const dm = msgs({
   direto: { pt: "Direto", en: "Direct", es: "Directo" },
 });
 
-/** Encurta nomes de fragmento para caber na lista do painel: "Fragmento de Chave" → "Frag. Chave", "Key Fragment" → "Key Frag.". */
-const shortItem = (name: string) => name.replace(/^Fragmento de /i, "Frag. ").replace(/ Fragment$/i, " Frag.");
-
 const LAYOUTS: { id: DeckLayout; label: StrMsg; Icon: typeof LayoutGrid }[] = [
   { id: "grid", label: dm.grade, Icon: LayoutGrid },
   { id: "cols", label: dm.colunas, Icon: Columns2 },
@@ -364,8 +364,8 @@ function AccountResourceUsage({ accountId }: { accountId: string }) {
         <span>{t(dm.consumoConta)}</span><span>{usage.mode === "browser" ? t(dm.navegador) : t(dm.conexaoDireta)}</span>
       </div>
       <div className="grid grid-cols-2 gap-2 text-xs">
-        <div><span className="text-mute">CPU </span><span className="tnum font-semibold text-fg">{usage.cpuPercent.toFixed(1)}%</span></div>
-        <div><span className="text-mute">RAM </span><span className="tnum font-semibold text-fg">{usage.memoryMb >= 1024 ? `${(usage.memoryMb / 1024).toFixed(1)} GB` : `${Math.round(usage.memoryMb)} MB`}</span></div>
+        <div><span className="text-mute">CPU </span><span className="tnum font-semibold text-fg">{fmtPct(usage.cpuPercent, 1)}</span></div>
+        <div><span className="text-mute">RAM </span><span className="tnum font-semibold text-fg">{usage.memoryMb >= 1024 ? `${fmtDec(usage.memoryMb / 1024, 1)} GB` : `${Math.round(usage.memoryMb)} MB`}</span></div>
       </div>
     </div>
   );
@@ -556,6 +556,7 @@ interface DeckPaneProps {
   selected: boolean;
   compact: boolean;
   tight: boolean;
+  rowsMode: boolean;
   /** Painel lateral aberto e visível: ele já tem todas as ações da conta, então a janela não mostra o "⋯". */
   inspectorVisible: boolean;
   setSlotRef: (el: HTMLDivElement | null) => void;
@@ -573,6 +574,7 @@ function DeckPane({
   selected,
   compact,
   tight,
+  rowsMode,
   inspectorVisible,
   setSlotRef,
   onSelect,
@@ -603,6 +605,7 @@ function DeckPane({
   const iconBtnSz = compact ? "size-6" : "size-7";
   const barBtnH = compact ? "h-6 px-1.5" : "h-7 px-2";
   const paneIconBtn = `inline-flex ${iconBtnSz} items-center justify-center rounded-md text-mute transition-colors hover:bg-tile hover:text-fg`;
+  const narrowHeader = compact || (paneW > 0 && paneW < 450);
 
   // Quanto sobra para dados em cada faixa, descontando os botões; cada dado só entra se couber inteiro.
   const headFree = paneW - (inspectorVisible ? 200 : compact ? 330 : 470);
@@ -636,7 +639,7 @@ function DeckPane({
       aria-label={t(dm.painelDe, { nick: acc.nick })}
       onMouseDown={onSelect}
       aria-busy={phase ? true : undefined}
-      className={`relative flex min-h-[260px] flex-col overflow-hidden rounded-card border bg-surface transition-colors ${
+      className={`relative flex ${rowsMode ? "min-h-[164px]" : "min-h-[260px]"} flex-col overflow-hidden rounded-card border bg-surface transition-colors ${
         selected ? "border-brand/50" : "border-line"
       }`}
     >
@@ -646,7 +649,7 @@ function DeckPane({
         className="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-line bg-void/60 px-2.5 py-1.5 select-none"
       >
         {phase && <LoadBar />}
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
           {phase ? (
             <Loader2 className="size-3 shrink-0 animate-spin text-info" aria-label={phase} />
           ) : (
@@ -657,8 +660,8 @@ function DeckPane({
               title={acc.status === "online" ? t(dm.conectado) : acc.status === "paused_cooldown" ? t(dm.pausado) : t(dm.offline)}
             />
           )}
-          {/* O nome não encolhe: os selos e chips ao lado é que somem quando falta espaço. */}
-          <span className="max-w-[14rem] shrink-0 truncate font-display text-sm font-bold text-fg">{acc.nick}</span>
+          {/* O nome trunca em cards estreitos para nunca colidir com os controles da direita. */}
+          <span className="min-w-0 truncate font-display text-sm font-bold text-fg">{acc.nick}</span>
           {phase && headFree > 90 && <span className="shrink-0 whitespace-nowrap text-xs font-medium text-info">{phase}</span>}
           {acc.stale && headFree > 330 && <StaleChip at={acc.staleAt} />}
           {acc.paused && !compact && (
@@ -724,7 +727,11 @@ function DeckPane({
                   onClick={() => void ctrl.switchMode(isBrowser ? "direct" : "browser")}
                   className={`inline-flex ${barBtnH} items-center gap-1.5 rounded-md text-xs font-medium text-fg transition-colors hover:bg-tile disabled:opacity-50`}
                 >
-                  {!compact && <span className={isBrowser ? "text-fg" : "text-mute"}>{isBrowser ? t(dm.navegador) : t(dm.direta)}</span>}
+                  {!narrowHeader && (
+                    <span className={`hidden sm:inline ${isBrowser ? "text-fg" : "text-mute"}`}>
+                      {isBrowser ? t(dm.navegador) : t(dm.direta)}
+                    </span>
+                  )}
                   <span
                     aria-hidden
                     className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${isBrowser ? "bg-info" : "bg-line-strong"}`}
@@ -826,7 +833,7 @@ function DeckPane({
               }`}
             >
               {ctrl.busy === "automation" ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Bot className="size-3.5" aria-hidden />}
-              {!compact && <span>{ctrl.paused ? "OFF" : "ON"}</span>}
+              {!narrowHeader && <span className="hidden sm:inline">{ctrl.paused ? t(dm.autoOffCurto) : t(dm.autoOnCurto)}</span>}
             </button>
           </Tooltip>
 
@@ -952,10 +959,14 @@ function DeckPane({
               </div>
             )
           ) : (
-            <div className="flex flex-1 flex-col items-center justify-center gap-4 bg-gradient-to-b from-tile/50 to-void p-5 text-center">
+            <div
+              className={`flex flex-1 items-center justify-center bg-gradient-to-b from-tile/50 to-void text-center ${
+                rowsMode ? "flex-row flex-wrap gap-3 px-4 py-2.5" : "flex-col gap-3 p-4 sm:p-5"
+              }`}
+            >
               <div className="flex items-center gap-3">
-                <div className="flex size-14 items-center justify-center rounded-full bg-surface">
-                  <PokemonSprite looktype={pk?.looktype} species={pk?.speciesId} size={46} shiny={pk?.shiny} />
+                <div className={`flex items-center justify-center rounded-full bg-surface ${rowsMode ? "size-11" : "size-14"}`}>
+                  <PokemonSprite looktype={pk?.looktype} species={pk?.speciesId} size={rowsMode ? 36 : 46} shiny={pk?.shiny} />
                 </div>
                 <div className="text-left">
                   <div className="flex items-center gap-1.5 text-sm font-semibold text-fg">
@@ -965,7 +976,7 @@ function DeckPane({
                   </div>
                   {pk && pk.maxHp > 0 && (
                     <div className="mt-1.5 flex items-center gap-2">
-                      <div className="h-1.5 w-32 overflow-hidden rounded-full bg-tile">
+                      <div className="h-1.5 w-28 overflow-hidden rounded-full bg-tile sm:w-32">
                         <div className="h-full rounded-full" style={{ width: `${hpPct}%`, background: hpColor(hpPct) }} />
                       </div>
                       <span className="tnum text-xs text-mute">{Math.round(hpPct)}%</span>
@@ -975,32 +986,19 @@ function DeckPane({
               </div>
               <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${isBrowser ? "bg-info/10 text-info" : "bg-brand/10 text-brand"}`}>
                 {isBrowser ? <Monitor className="size-3.5" aria-hidden /> : <Globe className="size-3.5" aria-hidden />}
-                {isBrowser
-                  ? t(dm.modoNavDesktop)
-                  : t(dm.modoDiretaSemJanela)}
+                {isBrowser ? t(dm.modoNavDesktop) : t(dm.modoDiretaSemJanela)}
               </span>
-              <div className="flex flex-wrap justify-center gap-2">
-                <button type="button" className="btn text-xs" onClick={onOpenLive}>
-                  <Sword className="size-3.5 text-danger" aria-hidden />
-                  {t(dm.batalha)}
-                </button>
-                <button
-                  type="button"
-                  disabled={ctrl.busy === "browser"}
-                  onClick={() => void ctrl.switchMode(isBrowser ? "direct" : "browser")}
-                  className="btn text-xs"
-                >
-                  {isBrowser ? <Globe className="size-3.5" aria-hidden /> : <Monitor className="size-3.5" aria-hidden />}
-                  {isBrowser ? t(dm.mudarDireta) : t(dm.abrirNoNav)}
-                </button>
-              </div>
             </div>
           )
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-4 bg-surface/40 p-5 text-center">
+          <div
+            className={`flex flex-1 items-center justify-center bg-surface/40 text-center ${
+              rowsMode ? "flex-row flex-wrap gap-3 px-4 py-2.5" : "flex-col gap-3 p-4 sm:p-5"
+            }`}
+          >
             <div className="flex items-center gap-3">
-              <div className="flex size-14 items-center justify-center rounded-full bg-tile">
-                <PokemonSprite looktype={pk?.looktype} species={pk?.speciesId} size={46} shiny={pk?.shiny} />
+              <div className={`flex items-center justify-center rounded-full bg-tile ${rowsMode ? "size-11" : "size-14"}`}>
+                <PokemonSprite looktype={pk?.looktype} species={pk?.speciesId} size={rowsMode ? 36 : 46} shiny={pk?.shiny} />
               </div>
               <div className="text-left">
                 <div className="flex items-center gap-1.5 text-sm font-semibold text-fg">
@@ -1010,7 +1008,7 @@ function DeckPane({
                 </div>
                 {pk && pk.maxHp > 0 && (
                   <div className="mt-1.5 flex items-center gap-2">
-                    <div className="h-1.5 w-32 overflow-hidden rounded-full bg-tile">
+                    <div className="h-1.5 w-28 overflow-hidden rounded-full bg-tile sm:w-32">
                       <div className="h-full rounded-full" style={{ width: `${hpPct}%`, background: hpColor(hpPct) }} />
                     </div>
                     <span className="tnum text-xs text-mute">{Math.round(hpPct)}%</span>
@@ -1022,27 +1020,6 @@ function DeckPane({
               <Globe className="size-3.5" aria-hidden />
               {t(dm.diretaLeve)}
             </span>
-            <div className="flex flex-wrap justify-center gap-2">
-              {ctrl.canUseBrowser && (
-                <button
-                  type="button"
-                  disabled={ctrl.busy === "browser"}
-                  onClick={() => void ctrl.switchMode("browser")}
-                  className="btn text-xs"
-                  data-active="true"
-                >
-                  {ctrl.busy === "browser" ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Monitor className="size-3.5" aria-hidden />}
-                  {t(dm.mudarNav)}
-                </button>
-              )}
-              <button type="button" className="btn text-xs" onClick={() => onOpenDetails("geral")}>
-                {t(dm.detalhes)}
-              </button>
-              <button type="button" className="btn text-xs" onClick={onOpenLive}>
-                <Sword className="size-3.5 text-danger" aria-hidden />
-                {t(dm.batalha)}
-              </button>
-            </div>
           </div>
         )}
       </div>
@@ -1118,15 +1095,16 @@ function DeckPane({
           <button
             type="button"
             onClick={() => onOpenDetails("automacao")}
-            title={t(dm.configTitle)}
+            title={t(dm.configTitle, { on: autoCount.on, total: autoCount.total })}
+            aria-label={t(dm.configTitle, { on: autoCount.on, total: autoCount.total })}
             className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-tile px-2 text-[11px] font-medium text-mute transition-colors hover:bg-raised hover:text-fg"
           >
             <Bot className="size-3" aria-hidden />
-            <span className="tnum">{autoCount.on}/{autoCount.total}</span>
+            <span className="tnum">{t(dm.autoChip, { on: autoCount.on, total: autoCount.total })}</span>
           </button>
           {acc.captured && footFree > 760 && (
             <span className="tnum shrink-0 whitespace-nowrap text-[11px] text-mute" title={t(dm.pokemonsCapturados)}>
-              {fmtShort(acc.captured.total)} Pokémons{acc.captured.shiny ? ` · ${acc.captured.shiny} shiny` : ""}
+              {fmtShort(acc.captured.total)} Pokémon{acc.captured.shiny ? ` · ${acc.captured.shiny} shiny` : ""}
             </span>
           )}
         </div>
@@ -1247,48 +1225,28 @@ function DeckInspector({
         </div>
       )}
 
-      {/* Avisos de estado */}
+      {/* Avisos de estado (apenas informativos; os controles ficam logo abaixo em Ações rápidas) */}
       {acc.paused && (
         <div className="space-y-2 rounded-well bg-warning/10 p-2.5 text-xs text-warning">
           <p className="font-medium">
             {acc.farmPausePending ? t(dm.aguardandoFimPausar) : t(dm.pausadaDesconectada)}
           </p>
-          <div className="flex flex-wrap gap-1.5">
+          {acc.farmPausePending && (acc.escapeRopes ?? 0) > 0 && (
             <button
               type="button"
               disabled={pause.busy}
-              onClick={() => void pause.setPaused(false)}
-              className="btn border-transparent bg-success/15 px-2.5 py-1 text-xs text-success hover:bg-success/25"
+              onClick={() => void pause.setPaused(true, "rope")}
+              className="btn px-2.5 py-1 text-xs"
             >
-              <Play className="size-3" aria-hidden />
-              {t(dm.retomarConta)}
+              Rope (×{acc.escapeRopes})
             </button>
-            {acc.farmPausePending && (acc.escapeRopes ?? 0) > 0 && (
-              <button
-                type="button"
-                disabled={pause.busy}
-                onClick={() => void pause.setPaused(true, "rope")}
-                className="btn px-2.5 py-1 text-xs"
-              >
-                Rope (×{acc.escapeRopes})
-              </button>
-            )}
-          </div>
+          )}
         </div>
       )}
 
       {ctrl.paused && (
-        <div className="space-y-2 rounded-well bg-brand/10 p-2.5 text-xs text-brand">
+        <div className="rounded-well bg-brand/10 p-2.5 text-xs text-brand">
           <p className="font-medium">{ctrl.reasonText ?? t(dm.autoDesativada)}</p>
-          <button
-            type="button"
-            disabled={ctrl.busy === "automation"}
-            onClick={() => void ctrl.toggleAutomation()}
-            className="btn border-transparent bg-success/15 px-2.5 py-1 text-xs text-success hover:bg-success/25"
-          >
-            {ctrl.busy === "automation" ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <Play className="size-3" aria-hidden />}
-            {acc.paused ? t(dm.retomarAtivar) : t(dm.ativarAutomacao)}
-          </button>
         </div>
       )}
 
@@ -1298,37 +1256,37 @@ function DeckInspector({
           type="button"
           disabled={pause.busy}
           onClick={() => void pause.toggle()}
-          className={`btn justify-center px-2 py-1.5 text-xs ${acc.paused ? "border-transparent bg-success/15 text-success" : ""}`}
+          className={`btn justify-center whitespace-nowrap px-2 py-1.5 text-xs ${acc.paused ? "border-transparent bg-success/15 text-success" : ""}`}
         >
-          {acc.paused ? <Play className="size-3.5" aria-hidden /> : <Pause className="size-3.5" aria-hidden />}
+          {acc.paused ? <Play className="size-3.5 shrink-0" aria-hidden /> : <Pause className="size-3.5 shrink-0" aria-hidden />}
           {pause.pending ? t(dm.cancelar) : pause.label}
         </button>
         <button
           type="button"
           disabled={ctrl.busy === "automation"}
           onClick={() => void ctrl.toggleAutomation()}
-          className={`btn justify-center px-2 py-1.5 text-xs ${
+          className={`btn justify-center whitespace-nowrap px-2 py-1.5 text-xs ${
             ctrl.paused ? "border-transparent bg-brand/15 text-brand" : "border-transparent bg-success/15 text-success"
           }`}
         >
-          <Hand className="size-3.5" aria-hidden />
+          <Hand className="size-3.5 shrink-0" aria-hidden />
           {ctrl.paused ? t(dm.ativarAuto) : t(dm.pausarAuto)}
         </button>
         <button
           type="button"
           disabled={ctrl.busy === "browser" || (!isBrowser && !ctrl.canUseBrowser)}
           onClick={() => void ctrl.switchMode(isBrowser ? "direct" : "browser")}
-          className="btn justify-center px-2 py-1.5 text-xs"
+          className="btn col-span-2 justify-center whitespace-nowrap px-2 py-1.5 text-xs"
         >
-          {isBrowser ? <Globe className="size-3.5" aria-hidden /> : <Monitor className="size-3.5" aria-hidden />}
-          {isBrowser ? t(dm.conexaoDireta) : t(dm.navegador)}
+          {isBrowser ? <Globe className="size-3.5 shrink-0" aria-hidden /> : <Monitor className="size-3.5 shrink-0" aria-hidden />}
+          {isBrowser ? t(dm.mudarDireta) : t(dm.mudarNav)}
         </button>
         <button
           type="button"
           onClick={() => onOpenLive(selectedId)}
-          className="btn justify-center px-2 py-1.5 text-xs"
+          className="btn col-span-2 justify-center whitespace-nowrap px-2 py-1.5 text-xs"
         >
-          <Sword className={`size-3.5 ${acc.status === "online" ? "text-danger" : ""}`} aria-hidden />
+          <Sword className={`size-3.5 shrink-0 ${acc.status === "online" ? "text-danger" : ""}`} aria-hidden />
           {t(dm.batalha)}
         </button>
       </div>
@@ -1423,12 +1381,12 @@ function DeckInspector({
               <SessionClock startedAt={acc.session.startedAt} />
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             {SESSION_ITEMS.map((it) => (
-              <div key={it.key} className="flex items-center gap-1.5 rounded-well bg-tile px-2 py-1.5 text-xs" title={itemLabel(it.label)}>
+              <div key={it.key} className="flex items-center gap-2 rounded-well bg-tile px-2.5 py-1.5 text-xs" title={itemLabel(it.label)}>
                 <ItemSprite icon={it.icon} size={18} alt={it.label} />
-                <span className="min-w-0 flex-1 truncate text-mute">{shortItem(itemLabel(it.label))}</span>
-                <span className="tnum font-semibold text-fg">{fmtShort(acc.session?.items[it.key] ?? 0)}</span>
+                <span className="min-w-0 flex-1 text-mute">{itemLabel(it.label)}</span>
+                <span className="tnum shrink-0 font-semibold text-fg">{fmtShort(acc.session?.items[it.key] ?? 0)}</span>
               </div>
             ))}
           </div>
@@ -1440,7 +1398,7 @@ function DeckInspector({
             )}
             {acc.captured && (
               <span className="tnum" title={t(dm.capturadosConta)}>
-                <b className="text-fg">{fmtShort(acc.captured.total)}</b> Pokémons{acc.captured.shiny ? ` · ${acc.captured.shiny} shiny` : ""}
+                <b className="text-fg">{fmtShort(acc.captured.total)}</b> Pokémon{acc.captured.shiny ? ` · ${acc.captured.shiny} shiny` : ""}
               </span>
             )}
           </div>
@@ -1767,7 +1725,7 @@ export function DeckView() {
 
   const gridClass = useMemo(() => {
     if (state.layout === "focus") return "grid-cols-1 grid-rows-1";
-    if (state.layout === "rows") return "grid-cols-1 auto-rows-fr";
+    if (state.layout === "rows") return "grid-cols-1 auto-rows-[minmax(164px,1fr)]";
     if (state.layout === "cols") {
       if (ids.length <= 1) return "grid-cols-1";
       if (ids.length === 2) return "grid-cols-1 md:grid-cols-2";
@@ -1836,7 +1794,7 @@ export function DeckView() {
           </div>
         )}
 
-        <div className={`grid min-h-0 flex-1 gap-2 ${gridClass}`}>
+        <div className={`grid min-h-0 flex-1 gap-2 ${state.layout === "rows" ? "overflow-y-auto pr-0.5" : ""} ${gridClass}`}>
           {visibleIds.map((id) => {
             const isCompact = state.layout === "cols" && visibleIds.length >= 3;
             const isTight = isCompact || (state.inspectorOpen && state.layout === "grid" && visibleIds.length >= 3);
@@ -1850,6 +1808,7 @@ export function DeckView() {
                 selected={state.inspectorOpen && selectedAccId === id}
                 compact={isCompact}
                 tight={isTight}
+                rowsMode={state.layout === "rows"}
                 inspectorVisible={inspectorVisible}
                 setSlotRef={setSlotRef(id)}
                 onSelect={() => setSelectedDeckAccount(id)}

@@ -1,9 +1,10 @@
 import { motion } from "framer-motion";
 import { useScrollLock } from "@/lib/scrollLock";
-import { Check, Copy, Loader2, X } from "lucide-react";
+import { Check, Copy, Loader2, Swords, X } from "lucide-react";
 import { Component, useEffect, useMemo, useState, type ReactNode } from "react";
 import { TypeChip } from "@/components/HuntRow";
 import { PokemonSprite } from "@/components/Sprites";
+import { Tooltip } from "@/components/Tooltip";
 import {
   rangeBadge,
   rangeText,
@@ -18,14 +19,11 @@ import {
 import { effectiveness, TYPES } from "@/lib/typeChart";
 import { ivStatColor, percentilQualidade } from "@/lib/selos";
 import { locale, msgs, tr, useT, type StrMsg } from "@/lib/i18n";
+import { useEscape } from "@/lib/escape";
+import { fmtDec, fmtInt, fmtShort } from "@/lib/utils";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const VIOLET = "#b66bff";
-const nf = { format: (n: number) => new Intl.NumberFormat(locale()).format(n) };
-const dec = (n: number, d = 1) => n.toLocaleString(locale(), { minimumFractionDigits: d, maximumFractionDigits: d });
-/** 26.161.752 -> "26,2 mi"; abaixo de um milhão, o número inteiro. */
-const compact = (n: number) =>
-  n >= 1e9 ? tr({ pt: "{n} bi", en: "{n}B", es: "{n} mil M" }, { n: dec(n / 1e9) }) : n >= 1e6 ? tr({ pt: "{n} mi", en: "{n}M", es: "{n} M" }, { n: dec(n / 1e6) }) : nf.format(n);
 
 const m = msgs({
   grafico: { pt: "Gráfico dos stats", en: "Stats chart", es: "Gráfico de stats" },
@@ -47,8 +45,9 @@ const m = msgs({
   potencia: { pt: "Potência", en: "Potency", es: "Potencia" },
   qualidade: { pt: "Qualidade", en: "Quality", es: "Calidad" },
   ivSomado: { pt: "IV somado", en: "IV total", es: "IV sumado" },
+  notaLabel: { pt: "Nota", en: "Score", es: "Nota" },
   poderPve: { pt: "Poder no PVE", en: "PvE power", es: "Poder en PvE" },
-  ranking: { pt: "Ranking: ⚔ {n}", en: "Ranking: ⚔ {n}", es: "Clasificación: ⚔ {n}" },
+  ranking: { pt: "Ranking: Poder {n}", en: "Ranking: Power {n}", es: "Clasificación: Poder {n}" },
   hpCombate: { pt: "HP de combate", en: "Combat HP", es: "HP de combate" },
   poderPvp: { pt: "Poder no PVP", en: "PvP power", es: "Poder en PvP" },
   contaComoNv: { pt: "conta como Nv {n}", en: "counts as Lv {n}", es: "cuenta como Nv {n}" },
@@ -85,19 +84,19 @@ const m = msgs({
   notaExplica: {
     pt: (v: { nome: string }) => (
       <>
-        A nota <b className="text-fg">N=</b> (0 a 10) mede o quão forte o Pokémon <b className="text-fg">nasceu</b>: IV, qualidade, potência e shiny juntos. Treinar não muda a nota, só o ⚔ do ranking.
+        A nota <b className="text-fg">N=</b> (0 a 10) mede o quão forte o Pokémon <b className="text-fg">nasceu</b>: IV, qualidade, potência e shiny juntos. Treinar não muda a nota, só o Poder do ranking.
         Ela compara só com outros <b className="text-fg">{v.nome}</b>, nunca entre espécies diferentes.
       </>
     ),
     en: (v: { nome: string }) => (
       <>
-        The <b className="text-fg">N=</b> score (0 to 10) measures how strong the Pokémon <b className="text-fg">was born</b>: IV, quality, potency and shiny together. Training doesn't change the score, only the ranking ⚔.
+        The <b className="text-fg">N=</b> score (0 to 10) measures how strong the Pokémon <b className="text-fg">was born</b>: IV, quality, potency and shiny together. Training doesn't change the score, only the ranking Power.
         It only compares against other <b className="text-fg">{v.nome}</b>, never across different species.
       </>
     ),
     es: (v: { nome: string }) => (
       <>
-        La nota <b className="text-fg">N=</b> (0 a 10) mide qué tan fuerte <b className="text-fg">nació</b> el Pokémon: IV, calidad, potencia y shiny juntos. Entrenar no cambia la nota, solo el ⚔ de la clasificación.
+        La nota <b className="text-fg">N=</b> (0 a 10) mide qué tan fuerte <b className="text-fg">nació</b> el Pokémon: IV, calidad, potencia y shiny juntos. Entrenar no cambia la nota, solo el Poder de la clasificación.
         Solo compara con otros <b className="text-fg">{v.nome}</b>, nunca entre especies diferentes.
       </>
     ),
@@ -150,9 +149,9 @@ const m = msgs({
   poderRanking: { pt: "Poder (ranking)", en: "Power (ranking)", es: "Poder (clasificación)" },
   poderGinasio: { pt: "Poder (ginásio)", en: "Power (gym)", es: "Poder (gimnasio)" },
   combateExplica: {
-    pt: "A nota mede a força de nascença. Golpes físicos usam ATK/DEF; especiais usam Sp.Atk/Sp.Def. O ⚔ do ranking usa a mesma força × nível.",
-    en: "The score measures birth strength. Physical moves use ATK/DEF; special ones use Sp.Atk/Sp.Def. The ranking ⚔ uses the same strength × level.",
-    es: "La nota mide la fuerza de nacimiento. Los ataques físicos usan ATK/DEF; los especiales usan Sp.Atk/Sp.Def. El ⚔ de la clasificación usa la misma fuerza × nivel.",
+    pt: "A nota mede a força de nascença. Golpes físicos usam ATK/DEF; especiais usam Sp.Atk/Sp.Def. O Poder do ranking usa a mesma força × nível.",
+    en: "The score measures birth strength. Physical moves use ATK/DEF; special ones use Sp.Atk/Sp.Def. The ranking Power uses the same strength × level.",
+    es: "La nota mide la fuerza de nacimiento. Los ataques físicos usan ATK/DEF; los especiales usan Sp.Atk/Sp.Def. El Poder de la clasificación usa la misma fuerza × nivel.",
   },
   especieIndisp: { pt: "Dados da espécie indisponíveis.", en: "Species data unavailable.", es: "Datos de la especie no disponibles." },
   derrotados: { pt: "Derrotados", en: "Defeated", es: "Derrotados" },
@@ -288,7 +287,7 @@ function StatBars({ rows }: { rows: { label: string; value: number; iv?: number;
           <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
             <span className="block h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, (r.value / r.max) * 100))}%`, background: r.color ?? "#5fd6a4" }} />
           </span>
-          <span className="tnum w-14 shrink-0 text-right font-semibold">{nf.format(r.value)}</span>
+          <span className="tnum w-14 shrink-0 text-right font-semibold">{fmtInt(r.value)}</span>
           {r.iv !== undefined && <span className="tnum w-12 shrink-0 text-right text-[11px] font-semibold" style={{ color: ivStatColor(r.iv).color }} title={t(m.ivSorteado)}>IV {r.iv}</span>}
         </li>
       ))}
@@ -314,18 +313,37 @@ function Evolution({ ev, self }: { ev: SpeciesPayload["evolution"]; self: Evolut
       {ev.prev && (
         <>
           <EvoBox e={ev.prev} />
-          <span className="tnum text-xs font-medium text-mute">{t(m.nvSeta, { n: nf.format(ev.prevLevel) })}</span>
+          <span className="tnum text-xs font-medium text-mute">{t(m.nvSeta, { n: fmtInt(ev.prevLevel) })}</span>
         </>
       )}
       <EvoBox e={self} current />
       {ev.next && (
         <>
-          <span className="tnum text-xs font-medium text-mute">{t(m.setaNv, { n: nf.format(ev.level) })}</span>
+          <span className="tnum text-xs font-medium text-mute">{t(m.setaNv, { n: fmtInt(ev.level) })}</span>
           <EvoBox e={ev.next} />
         </>
       )}
     </div>
   );
+}
+
+const FAIXA_ID = ["extremamente-fraco", "fraco", "mediano", "razoavel", "bom", "forte", "poderoso", "mitico", "legendario", "divino"];
+const faixaIdx = (id?: string) => Math.max(0, FAIXA_ID.indexOf(id ?? ""));
+
+/** Fonte única para Nota, faixa e IV total entre as abas Pokémon, Calculadora e o texto copiado. */
+function resolvedSummary(d: PokemonSheetPayload) {
+  const p = d.pokemon;
+  const ivs = p.ivs ?? {};
+  const ivVals = Object.values(ivs).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  const ivTotal = ivVals.length > 0 ? ivVals.reduce((s, v) => s + v, 0) : (d.calc?.ivTotal ?? 0);
+  const isLegendary = Boolean(d.calc?.lendario);
+  const nota = isLegendary ? null : (d.calc?.nota ?? p.nota ?? null);
+  const gradeIdx = d.calc?.faixa
+    ? faixaIdx(d.calc.faixa)
+    : nota != null
+      ? Math.min(9, Math.max(0, Math.ceil(nota) - 1))
+      : 0;
+  return { ivTotal, isLegendary, nota, gradeIdx };
 }
 
 // -------------------------------------------------------------- aba Pokémon
@@ -335,14 +353,13 @@ function PokemonTab({ d }: { d: PokemonSheetPayload }) {
   const ivs = p.ivs ?? {};
   const stats = p.stats ?? {};
   const tipos = p.tipos ?? [];
-  const ivSum = Object.values(ivs).reduce((s, v) => s + v, 0);
+  const { ivTotal, isLegendary, nota, gradeIdx } = resolvedSummary(d);
   const maxStat = Math.max(...Object.values(stats), 1);
   const bases = d.bases ?? {};
   const maxBase = Math.max(...Object.values(bases), 1);
   const xpNivel = p.xpNivel ?? 0;
   const xpProximo = p.xpProximo ?? 0;
   const hasXpBar = p.xpProximo != null && p.xpNivel != null;
-  const gradeIdx = Math.min(9, Math.max(0, Math.ceil(p.nota) - 1));
   const refino = p.refino ?? {};
   const self: EvolutionBrief = { pokeId: p.speciesId, name: p.nome, looktype: p.looktype };
   return (
@@ -353,34 +370,52 @@ function PokemonTab({ d }: { d: PokemonSheetPayload }) {
             <h3 className="text-xl font-bold sm:text-2xl">{p.nome}</h3>
             {(p.refinoTotal ?? 0) > 0 && <span className="rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success">+{p.refinoTotal}</span>}
             {p.shiny && <span title="Shiny">✨</span>}
-            <span className="tnum rounded-full bg-tile px-2 py-0.5 text-xs font-medium">{t(m.nv, { n: nf.format(p.level) })}</span>
+            <span className="tnum rounded-full bg-tile px-2 py-0.5 text-xs font-medium">{t(m.nv, { n: fmtInt(p.level) })}</span>
           </div>
           <div className="flex flex-wrap gap-1.5">{tipos.map((tp) => <TypeChip key={tp} type={tp} />)}</div>
           {d.owner && (
             <p className="text-xs text-mute">
               {d.listing ? t(m.aVendaPor) : t(m.doJogador)} <b className="text-fg">{d.owner}</b>
-              {d.listing && <> · <b className={`tnum ${d.listing.currency === "orb" ? "text-fg" : "text-coin"}`}>{nf.format(d.listing.price)} {d.listing.currency === "orb" ? t(m.gemas) : t(m.gold)}</b>{d.listing.qty > 1 ? t(m.cada) : ""}</>}
+              {d.listing && <> · <b className={`tnum ${d.listing.currency === "orb" ? "text-fg" : "text-coin"}`}>{fmtInt(d.listing.price)} {d.listing.currency === "orb" ? t(m.gemas) : t(m.gold)}</b>{d.listing.qty > 1 ? t(m.cada) : ""}</>}
             </p>
           )}
           <p className="text-xs text-mute">{t(m.alcance, { r: `${rangeBadge(d.range)} ${rangeText(d.range)}` })}{p.tmElemental ? ` · Z-Move ${p.tmElemental}` : ""}</p>
           <div className="grid grid-cols-3 gap-2">
             <Fact label={t(m.potencia)} value={`P${p.potencia}`} tone={POTENCY_COLOR[p.potencia - 1]} />
-            <Fact label={t(m.qualidade)} value={dec(p.quality, 3)} tone="#ff8fb1" />
-            <Fact label={t(m.ivSomado)} value={<>{ivSum}<span className="text-sm text-mute">/192</span></>} tone="#6cb6ff" />
+            <Fact label={t(m.qualidade)} value={fmtDec(p.quality, 3)} tone="#ff8fb1" />
+            <Fact label={t(m.ivSomado)} value={<>{fmtInt(ivTotal)}<span className="text-sm text-mute">/192</span></>} tone="#6cb6ff" />
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <Fact label={t(m.poderPve)} value={`⚔ ${compact(d.pvePower)}`} sub={t(m.ranking, { n: nf.format(p.poder) })} />
-            <Fact label={t(m.hpCombate)} value={nf.format(d.combatHp)} />
-            <Fact label={t(m.poderPvp)} value={`⚔ ${nf.format(d.pvpPower)}`} sub={t(m.contaComoNv, { n: nf.format(d.pvpLevel) })} tone={VIOLET} />
+            <Fact
+              label={t(m.poderPve)}
+              value={<span className="inline-flex items-center gap-1"><Swords className="size-4 shrink-0" aria-hidden />{fmtShort(d.pvePower)}</span>}
+              sub={t(m.ranking, { n: fmtInt(p.poder) })}
+            />
+            <Fact label={t(m.hpCombate)} value={fmtInt(d.combatHp)} />
+            <Fact
+              label={t(m.poderPvp)}
+              value={<span className="inline-flex items-center gap-1"><Swords className="size-4 shrink-0" aria-hidden />{fmtInt(d.pvpPower)}</span>}
+              sub={t(m.contaComoNv, { n: fmtInt(d.pvpLevel) })}
+              tone={VIOLET}
+            />
           </div>
         </div>
-        <div className="flex flex-col items-center justify-center rounded-lg bg-tile px-3 py-3">
+        <div className="flex flex-col items-center justify-center rounded-lg bg-tile px-3 py-3 text-center">
           <PokemonSprite looktype={p.shiny && p.lookShiny ? p.lookShiny : p.looktype} size={96} />
-          <div className="tnum font-display text-3xl font-bold" style={{ color: GRADE_COLORS[gradeIdx] }}>{dec(p.nota, 3)}<span className="text-sm text-mute"> / {dec(10, 1)}</span></div>
-          <div className="text-xs font-semibold" style={{ color: GRADE_COLORS[gradeIdx] }}>{t(GRADE_BANDS[gradeIdx])}</div>
-          <div className="mt-1.5 flex w-full gap-0.5" aria-hidden>
-            {GRADE_COLORS.map((c, i) => <span key={c} className="h-1.5 flex-1 rounded-sm" style={{ background: i <= gradeIdx ? c : "rgb(var(--line))" }} />)}
-          </div>
+          <div className="mt-1 text-[11px] font-semibold uppercase tracking-wider text-mute">{t(m.notaLabel)}</div>
+          {isLegendary || nota == null ? (
+            <div className="mt-1 text-sm font-semibold text-fg">{t(m.lendarioMitico)}</div>
+          ) : (
+            <>
+              <div className="tnum font-display text-3xl font-bold leading-tight" style={{ color: GRADE_COLORS[gradeIdx] }}>
+                {fmtDec(nota, 3)}<span className="text-sm text-mute"> / {fmtDec(10, 1)}</span>
+              </div>
+              <div className="text-xs font-semibold" style={{ color: GRADE_COLORS[gradeIdx] }}>{t(GRADE_BANDS[gradeIdx])}</div>
+              <div className="mt-1.5 flex w-full gap-0.5" aria-hidden>
+                {GRADE_COLORS.map((c, i) => <span key={c} className="h-1.5 flex-1 rounded-sm" style={{ background: i <= gradeIdx ? c : "rgb(var(--line))" }} />)}
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -410,12 +445,12 @@ function PokemonTab({ d }: { d: PokemonSheetPayload }) {
               <div className="h-2 overflow-hidden rounded-full bg-raised">
                 <div className="h-full rounded-full bg-info" style={{ width: `${Math.min(100, ((p.xp - xpNivel) / Math.max(1, xpProximo - xpNivel)) * 100)}%` }} />
               </div>
-              <div className="tnum mt-1 text-right text-[11px] text-mute">{nf.format(p.xp - xpNivel)} / {nf.format(xpProximo - xpNivel)} xp</div>
+              <div className="tnum mt-1 text-right text-[11px] text-mute">{fmtInt(p.xp - xpNivel)} / {fmtInt(xpProximo - xpNivel)} xp</div>
             </>
           )}
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <Fact label={t(m.xpAcumulado)} value={compact(p.xp)} />
-            {hasXpBar && <Fact label={t(m.faltam)} value={compact(Math.max(0, xpProximo - p.xp))} />}
+            <Fact label={t(m.xpAcumulado)} value={fmtShort(p.xp)} />
+            {hasXpBar && <Fact label={t(m.faltam)} value={fmtShort(Math.max(0, xpProximo - p.xp))} />}
           </div>
         </Card>
         <Card title={t(m.identidade)}>
@@ -436,7 +471,7 @@ function PokemonTab({ d }: { d: PokemonSheetPayload }) {
               <div key={x.p} className={`rounded-lg px-1 py-2 text-center ${mine ? "" : "bg-tile"}`} style={mine ? { background: `${POTENCY_COLOR[x.p - 1]}24` } : undefined}>
                 {mine && <div className="text-[10px] font-medium text-mute">{t(m.eEste)}</div>}
                 <div className="font-display text-base font-bold" style={{ color: POTENCY_COLOR[x.p - 1] }}>P{x.p}</div>
-                <div className="tnum text-[11px] font-semibold">{`${dec(x.chance, x.casas)}%`}</div>
+                <div className="tnum text-[11px] font-semibold">{`${fmtDec(x.chance, x.casas)}%`}</div>
                 <div className="tnum text-[11px] font-medium text-success">{x.bonus}</div>
               </div>
             );
@@ -449,8 +484,6 @@ function PokemonTab({ d }: { d: PokemonSheetPayload }) {
 }
 
 // ------------------------------------------------------------ aba Calculadora
-const FAIXA_ID = ["extremamente-fraco", "fraco", "mediano", "razoavel", "bom", "forte", "poderoso", "mitico", "legendario", "divino"];
-const faixaIdx = (id?: string) => Math.max(0, FAIXA_ID.indexOf(id ?? ""));
 const STAT_NOME: Record<string, string> = { hp: "HP", atk: "ATK", def: "DEF", spAtk: "SP.ATK", spDef: "SP.DEF", speed: "SPD" };
 const pctTxt = (v?: number) => `${Math.round((v ?? 0) * 100)}%`;
 
@@ -474,7 +507,7 @@ function MercadoBadge({ ok, min }: { ok: boolean; min: number }) {
   return (
     <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${ok ? "bg-success/10 text-success" : "bg-tile text-mute"}`}>
       <span aria-hidden>{ok ? "✓" : "✕"}</span>
-      {ok ? t(m.atinge) : t(m.naoAtinge)} {t(m.mercadoReq, { n: dec(min, 1) })}
+      {ok ? t(m.atinge) : t(m.naoAtinge)} {t(m.mercadoReq, { n: fmtDec(min, 1) })}
     </span>
   );
 }
@@ -483,15 +516,15 @@ function CalcTab({ d, calc }: { d: PokemonSheetPayload; calc: CalcPayload }) {
   const p = d.pokemon;
   const ivs = p.ivs ?? {};
   const c = calc.combate;
-  const idx = faixaIdx(calc.faixa);
-  const color = GRADE_COLORS[idx];
+  const { ivTotal, isLegendary, nota, gradeIdx } = resolvedSummary(d);
+  const color = GRADE_COLORS[gradeIdx];
   const prox = calc.proxima;
   const t = useT();
   return (
     <div className="space-y-5">
       <p className="text-xs leading-snug text-mute">{t(m.notaExplica, { nome: p.nome })}</p>
 
-      {calc.lendario || calc.nota == null ? (
+      {isLegendary || nota == null ? (
         <Card title={t(m.lendarioMitico)}>
           <p className="text-sm text-mute">{t(m.lendarioExplica, { n: c.lendario ?? 4 })}</p>
         </Card>
@@ -507,23 +540,24 @@ function CalcTab({ d, calc }: { d: PokemonSheetPayload; calc: CalcPayload }) {
                   </div>
                 ))}
               </div>
-              <p className="tnum mt-1 text-right text-[11px] text-mute">{t(m.ivSomadoDe, { n: calc.ivTotal })}</p>
+              <p className="tnum mt-1 text-right text-[11px] text-mute">{t(m.ivSomadoDe, { n: fmtInt(ivTotal) })}</p>
               <div className="mt-2 grid grid-cols-3 gap-2">
-                <Fact label={t(m.qualidade)} value={dec(p.quality, 3)} tone="#ff8fb1" />
+                <Fact label={t(m.qualidade)} value={fmtDec(p.quality, 3)} tone="#ff8fb1" />
                 <Fact label={t(m.potencia)} value={`P${p.potencia}`} tone={POTENCY_COLOR[p.potencia - 1]} />
                 <Fact label="Shiny" value={p.shiny ? "✨ ×3" : t(m.nao)} tone={p.shiny ? "#ff8fb1" : undefined} />
               </div>
             </Card>
             <div className="flex flex-col items-center justify-center rounded-lg bg-tile px-3 py-3 text-center">
               <PokemonSprite looktype={p.shiny && p.lookShiny ? p.lookShiny : p.looktype} size={84} />
-              <div className="tnum font-display text-4xl font-bold leading-none" style={{ color }}>{dec(calc.nota, 3)}<span className="text-sm text-mute"> / {dec(10, 1)}</span></div>
-              <div className="mt-1 text-xs font-semibold" style={{ color }}>{t(GRADE_BANDS[idx])}</div>
+              <div className="mt-1 text-[11px] font-semibold uppercase tracking-wider text-mute">{t(m.notaLabel)}</div>
+              <div className="tnum font-display text-3xl font-bold leading-tight" style={{ color }}>{fmtDec(nota, 3)}<span className="text-sm text-mute"> / {fmtDec(10, 1)}</span></div>
+              <div className="text-xs font-semibold" style={{ color }}>{t(GRADE_BANDS[gradeIdx])}</div>
               <div className="mt-1.5 flex w-full gap-0.5" aria-hidden>
-                {GRADE_COLORS.map((cc, i) => <span key={cc} className="h-1.5 flex-1 rounded-sm" style={{ background: i <= idx ? cc : "rgb(var(--line))" }} />)}
+                {GRADE_COLORS.map((cc, i) => <span key={cc} className="h-1.5 flex-1 rounded-sm" style={{ background: i <= gradeIdx ? cc : "rgb(var(--line))" }} />)}
               </div>
               <p className="mt-1.5 text-[11px] font-medium text-mute">
                 {prox ? (
-                  t(m.faltamPara, { n: dec(prox.falta, 3), band: t(GRADE_BANDS[faixaIdx(prox.faixa)]), color: GRADE_COLORS[faixaIdx(prox.faixa)] })
+                  t(m.faltamPara, { n: fmtDec(prox.falta, 3), band: t(GRADE_BANDS[faixaIdx(prox.faixa)]), color: GRADE_COLORS[faixaIdx(prox.faixa)] })
                 ) : t(m.topo)}
               </p>
             </div>
@@ -540,7 +574,7 @@ function CalcTab({ d, calc }: { d: PokemonSheetPayload; calc: CalcPayload }) {
                       <PokemonSprite looktype={f.looktype} size={48} />
                       <div className="min-w-0 flex-1 leading-tight">
                         <div className="truncate text-sm font-semibold">{f.name}</div>
-                        <div className="tnum text-sm">N= <b style={{ color: GRADE_COLORS[fi] }}>{dec(f.nota, 3)}</b> <span className="text-xs font-medium" style={{ color: GRADE_COLORS[fi] }}>{t(GRADE_BANDS[fi])}</span></div>
+                        <div className="tnum text-sm">N= <b style={{ color: GRADE_COLORS[fi] }}>{fmtDec(f.nota, 3)}</b> <span className="text-xs font-medium" style={{ color: GRADE_COLORS[fi] }}>{t(GRADE_BANDS[fi])}</span></div>
                         <div className={`text-[11px] ${f.mercado ? "text-success" : "text-mute"}`}>{f.mercado ? t(m.atingeV) : t(m.naoAtingeX)}</div>
                       </div>
                     </li>
@@ -565,7 +599,7 @@ function CalcTab({ d, calc }: { d: PokemonSheetPayload; calc: CalcPayload }) {
                 <p className="mb-2 text-xs text-mute">{t(m.pesaMais, { stat: STAT_NOME[calc.stats[0].key], pct: pctTxt(calc.stats[0].pct) })}</p>
               )}
               <ul className="space-y-1.5">
-                {(calc.stats ?? []).map((s, i) => <Axis key={s.key} label={STAT_NOME[s.key]} pct={s.pct} right={nf.format(s.valor)} lead={i === 0} />)}
+                {(calc.stats ?? []).map((s, i) => <Axis key={s.key} label={STAT_NOME[s.key]} pct={s.pct} right={fmtInt(s.valor)} lead={i === 0} />)}
               </ul>
               <p className="mt-2 text-[11px] leading-snug text-mute">{t(m.distribuicao)}</p>
             </Card>
@@ -575,10 +609,10 @@ function CalcTab({ d, calc }: { d: PokemonSheetPayload; calc: CalcPayload }) {
 
       <Card title={t(m.emCombate)}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Fact label={t(m.multStats)} value={`×${dec(c.mult, 2)}`} sub={`${t(m.potenciaX, { n: dec(c.potencia, 2) })}${c.shiny ? ` · Shiny ×${c.shiny}` : ""}${c.lendario ? t(m.lendarioX, { n: c.lendario }) : ""}`} />
-          <Fact label={t(m.poderRanking)} value={`⚔ ${nf.format(c.poderRanking)}`} sub={t(m.nv, { n: nf.format(p.level) })} />
-          <Fact label={t(m.poderGinasio)} value={`⚔ ${nf.format(c.poderGinasio)}`} sub={t(m.contaComoNv, { n: nf.format(c.nivelGinasio) })} tone={VIOLET} />
-          <Fact label={t(m.hpCombate)} value={nf.format(d.combatHp)} />
+          <Fact label={t(m.multStats)} value={`×${fmtDec(c.mult, 2)}`} sub={`${t(m.potenciaX, { n: fmtDec(c.potencia, 2) })}${c.shiny ? ` · Shiny ×${c.shiny}` : ""}${c.lendario ? t(m.lendarioX, { n: c.lendario }) : ""}`} />
+          <Fact label={t(m.poderRanking)} value={<span className="inline-flex items-center gap-1"><Swords className="size-4 shrink-0" aria-hidden />{fmtInt(c.poderRanking)}</span>} sub={t(m.nv, { n: fmtInt(p.level) })} />
+          <Fact label={t(m.poderGinasio)} value={<span className="inline-flex items-center gap-1"><Swords className="size-4 shrink-0" aria-hidden />{fmtInt(c.poderGinasio)}</span>} sub={t(m.contaComoNv, { n: fmtInt(c.nivelGinasio) })} tone={VIOLET} />
+          <Fact label={t(m.hpCombate)} value={fmtInt(d.combatHp)} />
         </div>
         <p className="mt-2 text-[11px] leading-snug text-mute">{t(m.combateExplica)}</p>
       </Card>
@@ -605,8 +639,8 @@ function SpeciesTab({ d }: { d: SpeciesPayload }) {
           <h3 className="-mt-1.5 text-xl font-bold sm:text-2xl">{s.name}</h3>
           <div className="flex flex-wrap gap-1.5">{types.map((t) => <TypeChip key={t} type={t} />)}</div>
           <div className="grid grid-cols-2 gap-2">
-            <Fact label={tt(m.derrotados)} value={d.pokedex.defeated != null ? nf.format(d.pokedex.defeated) : "—"} />
-            <Fact label={tt(m.capturados)} value={d.pokedex.captured != null ? nf.format(d.pokedex.captured) : "—"} tone="#ff8fb1" />
+            <Fact label={tt(m.derrotados)} value={d.pokedex.defeated != null ? fmtInt(d.pokedex.defeated) : "—"} />
+            <Fact label={tt(m.capturados)} value={d.pokedex.captured != null ? fmtInt(d.pokedex.captured) : "—"} tone="#ff8fb1" />
           </div>
         </div>
         <div className="flex items-center justify-center rounded-lg bg-tile">
@@ -615,9 +649,9 @@ function SpeciesTab({ d }: { d: SpeciesPayload }) {
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Fact label={tt(m.nivelHunt)} value={nf.format(s.huntLevel)} />
-        <Fact label={tt(m.xpDerrota)} value={nf.format(s.experience)} />
-        <Fact label={tt(m.npcPaga)} value={s.sellValue != null ? nf.format(s.sellValue) : "—"} tone="#ff8fb1" />
+        <Fact label={tt(m.nivelHunt)} value={fmtInt(s.huntLevel)} />
+        <Fact label={tt(m.xpDerrota)} value={fmtInt(s.experience)} />
+        <Fact label={tt(m.npcPaga)} value={s.sellValue != null ? fmtInt(s.sellValue) : "—"} tone="#ff8fb1" />
         <Fact label={tt(m.alcancePvp)} value={rangeBadge(d.range)} sub={rangeText(d.range)} />
       </div>
 
@@ -649,7 +683,7 @@ function SpeciesTab({ d }: { d: SpeciesPayload }) {
                   <td className="py-1.5 font-medium">{a.name}</td>
                   <td><TypeChip type={a.type} /></td>
                   <td className="text-mute">{a.category === "SPECIAL" ? tt(m.especial) : tt(m.fisico)}</td>
-                  <td className="tnum text-right font-semibold">{nf.format(a.power)}</td>
+                  <td className="tnum text-right font-semibold">{fmtInt(a.power)}</td>
                   <td className="tnum text-right text-mute">{Math.round(a.cooldownMs / 1000)}s</td>
                 </tr>
               ))}
@@ -674,7 +708,7 @@ function SpeciesTab({ d }: { d: SpeciesPayload }) {
           {d.foundIn.length ? (
             <ul className="space-y-1 text-sm">
               {d.foundIn.map((h) => (
-                <li key={h.slug} className="flex justify-between gap-2"><span className="truncate font-semibold">{h.name}</span><span className="tnum shrink-0 text-mute">{tt(m.nv, { n: nf.format(h.level) })}</span></li>
+                <li key={h.slug} className="flex justify-between gap-2"><span className="truncate font-semibold">{h.name}</span><span className="tnum shrink-0 text-mute">{tt(m.nv, { n: fmtInt(h.level) })}</span></li>
               ))}
             </ul>
           ) : <p className="text-sm text-mute">{tt(m.nenhumaHunt)}</p>}
@@ -749,10 +783,9 @@ function formatForChatGpt(d: PokemonSheetPayload): string {
 
   if (pk) {
     const types = (pk.tipos?.length ? pk.tipos : [sp?.type1, sp?.type2].filter(Boolean)).join(" / ");
-    const ivTotal = d.calc?.ivTotal ?? (pk.ivs ? Object.values(pk.ivs).reduce((a, b) => a + (Number(b) || 0), 0) : null);
+    const { ivTotal, isLegendary, nota: notaVal } = resolvedSummary(d);
     const pot = pk.potencia ?? 1;
     const potDesc = POTENCY_BONUS[pot] ? ` (${tr(POTENCY_BONUS[pot])})` : "";
-    const notaVal = d.calc?.nota ?? pk.nota;
     const faixaLabel = bandLabel(d.calc?.faixa, notaVal);
 
     lines.push("", L("## O pokemon", "## The Pokémon", "## El Pokémon"), "");
@@ -771,28 +804,28 @@ function formatForChatGpt(d: PokemonSheetPayload): string {
         ),
       );
     }
-    if (ivTotal != null) lines.push(L(`- IV somado: ${ivTotal} de 192`, `- IV total: ${ivTotal} of 192`, `- IV sumado: ${ivTotal} de 192`));
-    if (d.calc?.lendario) {
+    lines.push(L(`- IV somado: ${ivTotal} de 192`, `- IV total: ${ivTotal} of 192`, `- IV sumado: ${ivTotal} de 192`));
+    if (isLegendary) {
       lines.push(L(`- Nota da Calculadora: Lendário/Mítico (sem nota)`, `- Calculator score: Legendary/Mythical (no score)`, `- Nota de la Calculadora: Legendario/Mítico (sin nota)`));
     } else if (notaVal != null) {
       const fx = faixaLabel ? ` (${faixaLabel})` : "";
       lines.push(L(`- Nota da Calculadora: ${notaVal} de 10${fx}`, `- Calculator score: ${notaVal} of 10${fx}`, `- Nota de la Calculadora: ${notaVal} de 10${fx}`));
     }
-    if (pk.poder != null) lines.push(L(`- Poder (⚔): ${nf.format(pk.poder)}`, `- Power (⚔): ${nf.format(pk.poder)}`, `- Poder (⚔): ${nf.format(pk.poder)}`));
+    if (pk.poder != null) lines.push(L(`- Poder: ${fmtInt(pk.poder)}`, `- Power: ${fmtInt(pk.poder)}`, `- Poder: ${fmtInt(pk.poder)}`));
     if (d.pvpPower)
       lines.push(
         L(
-          `- Poder PVP: ${nf.format(d.pvpPower)} (Nível PVP: ${d.pvpLevel})`,
-          `- PvP power: ${nf.format(d.pvpPower)} (PvP level: ${d.pvpLevel})`,
-          `- Poder PvP: ${nf.format(d.pvpPower)} (Nivel PvP: ${d.pvpLevel})`,
+          `- Poder PVP: ${fmtInt(d.pvpPower)} (Nível PVP: ${d.pvpLevel})`,
+          `- PvP power: ${fmtInt(d.pvpPower)} (PvP level: ${d.pvpLevel})`,
+          `- Poder PvP: ${fmtInt(d.pvpPower)} (Nivel PvP: ${d.pvpLevel})`,
         ),
       );
     if (d.combatHp)
       lines.push(
         L(
-          `- HP de combate: ${nf.format(d.combatHp)} (o HP do stat × 12)`,
-          `- Combat HP: ${nf.format(d.combatHp)} (the HP stat × 12)`,
-          `- HP de combate: ${nf.format(d.combatHp)} (el HP del stat × 12)`,
+          `- HP de combate: ${fmtInt(d.combatHp)} (o HP do stat × 12)`,
+          `- Combat HP: ${fmtInt(d.combatHp)} (the HP stat × 12)`,
+          `- HP de combate: ${fmtInt(d.combatHp)} (el HP del stat × 12)`,
         ),
       );
 
@@ -837,15 +870,15 @@ function formatForChatGpt(d: PokemonSheetPayload): string {
       if (typeof ivVal === "number") sumIv += ivVal;
       if (typeof stVal === "number") sumStat += stVal;
       if (hasRefino) {
-        lines.push(`| ${label} | ${baseVal ?? "—"} | ${refVal ? `+${refVal}` : "0"} | ${ivVal ?? "—"} | ${stVal != null ? nf.format(stVal) : "—"} |`);
+        lines.push(`| ${label} | ${baseVal ?? "—"} | ${refVal ? `+${refVal}` : "0"} | ${ivVal ?? "—"} | ${stVal != null ? fmtInt(stVal) : "—"} |`);
       } else {
-        lines.push(`| ${label} | ${baseVal ?? "—"} | ${ivVal ?? "—"} | ${stVal != null ? nf.format(stVal) : "—"} |`);
+        lines.push(`| ${label} | ${baseVal ?? "—"} | ${ivVal ?? "—"} | ${stVal != null ? fmtInt(stVal) : "—"} |`);
       }
     }
     if (hasRefino) {
-      lines.push(`| Total | ${hasBase ? sumBase : "—"} | ${sumRef ? `+${sumRef}` : "0"} | ${sumIv} | ${nf.format(sumStat)} |`);
+      lines.push(`| Total | ${hasBase ? sumBase : "—"} | ${sumRef ? `+${sumRef}` : "0"} | ${sumIv} | ${fmtInt(sumStat)} |`);
     } else {
-      lines.push(`| Total | ${hasBase ? sumBase : "—"} | ${sumIv} | ${nf.format(sumStat)} |`);
+      lines.push(`| Total | ${hasBase ? sumBase : "—"} | ${sumIv} | ${fmtInt(sumStat)} |`);
     }
 
     lines.push("", "## TMs e Z-Move", "");
@@ -865,7 +898,7 @@ function formatForChatGpt(d: PokemonSheetPayload): string {
   if (sp?.attacks?.length) {
     lines.push("", L("## Golpes da espécie", "## Species moves", "## Ataques de la especie"), "");
     for (const a of sp.attacks) {
-      const cd = (a.cooldownMs / 1000).toFixed(1);
+      const cd = fmtDec(a.cooldownMs / 1000, 1);
       lines.push(
         L(
           `- ${a.name} (${a.type}, ${a.category}, Poder ${a.power}, CD ${cd}s)`,
@@ -878,7 +911,7 @@ function formatForChatGpt(d: PokemonSheetPayload): string {
 
   if (d.listing) {
     lines.push("", L("## Anúncio no Mercado", "## Market listing", "## Anuncio en el Mercado"), "");
-    const price = `${nf.format(d.listing.price)} ${d.listing.currency === "orb" ? tr(m.gemas) : tr(m.gold)}`;
+    const price = `${fmtInt(d.listing.price)} ${d.listing.currency === "orb" ? tr(m.gemas) : tr(m.gold)}`;
     lines.push(L(`- Preço: ${price} (anúncio #${d.listing.id})`, `- Price: ${price} (listing #${d.listing.id})`, `- Precio: ${price} (anuncio #${d.listing.id})`));
   }
 
@@ -956,11 +989,7 @@ export function PokemonSheet({ source, onClose }: { source: SheetSource; onClose
   }, [JSON.stringify(source)]);
 
   useScrollLock();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscape(onClose);
 
   const tabs = [["pokemon", "Pokémon"], ["species", t(m.tabEspecie)], ...(data?.calc ? [["calc", t(m.tabCalc)] as const] : [])] as const;
   return (
@@ -976,22 +1005,24 @@ export function PokemonSheet({ source, onClose }: { source: SheetSource; onClose
         className="dialog flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-b-none sm:rounded-b-card"
       >
         <header className="flex items-center justify-between gap-2 border-b border-line px-3 py-3 sm:px-5">
-          <div role="tablist" className="flex gap-1">
+          <div role="tablist" className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]">
             {tabs.map(([id, label]) => (
-              <button key={id} role="tab" aria-selected={tab === id} className="btn" data-active={tab === id} onClick={() => setTab(id)}>{label}</button>
+              <button key={id} role="tab" aria-selected={tab === id} className="btn shrink-0" data-active={tab === id} onClick={() => setTab(id)}>{label}</button>
             ))}
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             {data && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => void copyChatGpt()}
-                title={t(m.copiarTitle)}
-              >
-                {copied ? <Check className="size-3.5 text-success" aria-hidden /> : <Copy className="size-3.5 text-mute" aria-hidden />}
-                <span>{copied ? t(m.copiado) : t(m.copiarGpt)}</span>
-              </button>
+              <Tooltip label={copied ? t(m.copiado) : t(m.copiarTitle)}>
+                <button
+                  type="button"
+                  className="btn shrink-0 px-2 sm:px-3.5"
+                  onClick={() => void copyChatGpt()}
+                  aria-label={copied ? t(m.copiado) : t(m.copiarGpt)}
+                >
+                  {copied ? <Check className="size-3.5 text-success" aria-hidden /> : <Copy className="size-3.5 text-mute" aria-hidden />}
+                  <span className="hidden whitespace-nowrap sm:inline">{copied ? t(m.copiado) : t(m.copiarGpt)}</span>
+                </button>
+              </Tooltip>
             )}
             <button type="button" className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-mute transition-colors hover:bg-raised hover:text-fg" onClick={onClose} aria-label={t(m.fecharFicha)}><X className="size-[18px]" aria-hidden /></button>
           </div>

@@ -18,11 +18,14 @@ import { ItemSprite, PokemonSprite, ShinyMark } from "@/components/Sprites";
 import { StatusPill } from "@/components/StatusPill";
 import { AnimatedNumber } from "@/components/ui";
 import { actions, type AccountLive, type LiveEvent, type LiveSlot } from "@/lib/actions";
+import { connectPhase } from "@/lib/connecting";
 import { useHideDeckViews } from "@/lib/deckOverlay";
 import { useAccount } from "@/lib/telemetry";
 import { usePauseToggle } from "@/lib/usePauseToggle";
 import { fmtDuration, fmtShort } from "@/lib/utils";
 import { msgs, tr, useT, type StrMsg, type Translate } from "@/lib/i18n";
+import { useEscape } from "@/lib/escape";
+import { useScrollLock } from "@/lib/scrollLock";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -56,6 +59,11 @@ const m = msgs({
     pt: "🧪 Fallback de poção: trocou para {name}{qty}",
     en: "🧪 Potion fallback: switched to {name}{qty}",
     es: "🧪 Poción de respaldo: cambió a {name}{qty}",
+  },
+  curado: {
+    pt: "💖 Equipe curada pela Enfermeira Joy",
+    en: "💖 Team healed by Nurse Joy",
+    es: "💖 Equipo curado por la Enfermera Joy",
   },
   centroMorte: {
     pt: "🏥 Foi ao Centro Pokémon (Pokémon derrotado)",
@@ -132,7 +140,30 @@ const m = msgs({
     es: "Pausa esta cuenta en el manager (evitando la desconexión 4001) y abre pokeidle.io/app en una pestaña nueva",
   },
   pausarAbrir: { pt: "Pausar e abrir jogo", en: "Pause and open game", es: "Pausar y abrir juego" },
+  pausarAbrirCurto: { pt: "Pausar e abrir", en: "Pause & open", es: "Pausar y abrir" },
   abrirJogo: { pt: "Abrir jogo", en: "Open game", es: "Abrir juego" },
+  centroTrava: { pt: "Centro ({n}s)", en: "Center ({n}s)", es: "Centro ({n}s)" },
+  offlineVazio: {
+    pt: "Conta offline — sem batalha ao vivo.",
+    en: "Account offline — no live battle.",
+    es: "Cuenta desconectada — sin batalla en vivo.",
+  },
+  esperaVazio: {
+    pt: "Conta em espera — sem batalha ao vivo.",
+    en: "Account waiting — no live battle.",
+    es: "Cuenta en espera — sin batalla en vivo.",
+  },
+  pausadaVazio: {
+    pt: <>Conta pausada — sem batalha ao vivo. Clique em <b>Retomar</b> para acompanhar novamente.</>,
+    en: <>Account paused — no live battle. Click <b>Resume</b> to watch again.</>,
+    es: <>Cuenta pausada — sin batalla en vivo. Haz clic en <b>Reanudar</b> para verla de nuevo.</>,
+  },
+  offlineFeed: {
+    pt: "Sem eventos ao vivo enquanto a conta não estiver online.",
+    en: "No live events while the account isn't online.",
+    es: "Sin eventos en vivo mientras la cuenta no esté en línea.",
+  },
+  ultimaSessao: { pt: "Última sessão", en: "Last session", es: "Última sesión" },
   pausadaManual: {
     pt: (
       <>
@@ -158,7 +189,7 @@ const m = msgs({
   pokemonNv: { pt: "Pokémon Nv. {n}", en: "Pokémon Lv. {n}", es: "Pokémon Nv. {n}" },
   semPokemon: { pt: "Sem Pokémon ativo", en: "No active Pokémon", es: "Sin Pokémon activo" },
   treinNv: { pt: " · Trein. Nv. {n}", en: " · Trainer Lv. {n}", es: " · Entren. Nv. {n}" },
-  ouroH: { pt: "Ouro/h", en: "Gold/h", es: "Oro/h" },
+  ouroH: { pt: "Gold/h", en: "Gold/h", es: "Oro/h" },
   campo: { pt: "Campo de batalha", en: "Battlefield", es: "Campo de batalla" },
   atualiza: {
     pt: "Atualiza a cada 1s sem desconectar o bot",
@@ -259,10 +290,10 @@ function WildSlotCard({ slot }: { slot: LiveSlot }) {
           </span>
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-1.5">
-            <div className="flex min-w-0 items-center gap-1 font-semibold leading-tight">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-1 font-semibold leading-tight">
               <span
-                className="truncate text-sm"
+                className="break-words text-sm"
                 title={
                   slot.inferred
                     ? t(m.estimada)
@@ -372,6 +403,8 @@ function formatLiveEvent(ev: LiveEvent, t: Translate): string {
       return ev.manual
         ? t(m.centroManual)
         : t(m.centroAuto, { name: ev.name || "Pokémon", pct: ev.hpPct ?? "?" });
+    case "healed":
+      return t(m.curado);
     default:
       return `${ev.kind}: ${target}`;
   }
@@ -390,6 +423,8 @@ function eventTone(ev: LiveEvent) {
     case "potion":
     case "center":
       return "text-info";
+    case "healed":
+      return "bg-success/10 text-success";
     case "hunt":
       return "text-brand";
     default:
@@ -399,6 +434,7 @@ function eventTone(ev: LiveEvent) {
 
 export function LiveModal({ accId, open, onClose }: { accId: string; open: boolean; onClose: () => void }) {
   useHideDeckViews(open);
+  useScrollLock(open);
   const t = useT();
   const acc = useAccount(accId);
   const [live, setLive] = useState<AccountLive | null>(null);
@@ -410,6 +446,12 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
   const inFlight = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+
+  const isPaused = Boolean(acc?.paused ?? live?.paused);
+  const isOnline = acc?.status === "online" && !isPaused;
+  const phase = connectPhase(acc);
 
   const fetchLive = useCallback(async () => {
     if (inFlight.current) return;
@@ -427,18 +469,53 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
   }, [accId]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !isOnline) return;
     void fetchLive();
     const timer = window.setInterval(() => void fetchLive(), 800);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCloseRef.current();
-    };
-    document.addEventListener("keydown", onKey);
+    return () => window.clearInterval(timer);
+  }, [open, isOnline, fetchLive]);
+  useEscape(() => onCloseRef.current(), open);
+
+  useEffect(() => {
+    if (!open) return;
+    prevFocusRef.current = document.activeElement as HTMLElement | null;
+    const raf = requestAnimationFrame(() => {
+      const root = dialogRef.current;
+      if (!root) return;
+      const first = root.querySelector<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      (first ?? root).focus();
+    });
     return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("keydown", onKey);
+      cancelAnimationFrame(raf);
+      const prev = prevFocusRef.current;
+      if (prev && prev.isConnected) prev.focus();
     };
-  }, [open, fetchLive]);
+  }, [open]);
+
+  const trapFocus = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Tab" || !dialogRef.current) return;
+    const focusable = Array.from(
+      dialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+    if (focusable.length === 0) {
+      e.preventDefault();
+      dialogRef.current.focus();
+      return;
+    }
+    const first = focusable[0]!;
+    const last = focusable[focusable.length - 1]!;
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
   const sendToCenter = async (force?: "rope" | "forfeit") => {
     setCenterBusy(true);
@@ -455,31 +532,29 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
 
   // Mesmo Pausar/Retomar do card e dos detalhes (inclui recalcular o Auto-Hunt antes de retomar).
   const togglePause = async () => {
-    if (await pause.setPaused(!(live?.paused ?? acc?.paused ?? false))) await fetchLive();
+    if (await pause.setPaused(!isPaused)) await fetchLive();
   };
 
   const pauseAndOpenGame = async () => {
-    if (!(live?.paused ?? acc?.paused)) {
+    if (!isPaused) {
       if (!(await pause.setPaused(true))) return;
-      await fetchLive();
     }
     window.open("https://pokeidle.io/app", "_blank", "noopener,noreferrer");
   };
 
   if (typeof document === "undefined") return null;
 
-  const isPaused = Boolean(live?.paused ?? acc?.paused);
-  const isOnline = acc?.status === "online" && !isPaused;
-  const pk = live?.pokemon ?? acc?.pokemon ?? null;
+  const pk = isOnline ? (live?.pokemon ?? acc?.pokemon ?? null) : (acc?.pokemon ?? null);
   const pkHpPct = pk && pk.maxHp > 0 ? Math.max(0, Math.min(100, (pk.hp / pk.maxHp) * 100)) : 0;
-  const slots = live?.slots ?? [];
-  const events = live?.events ?? [];
+  const visibleSlots = isOnline ? (live?.slots ?? []) : [];
+  const visibleEvents = isOnline ? (live?.events ?? []) : [];
+  const combatLockSec = isOnline && live && live.combatLockMs > 0 ? Math.ceil(live.combatLockMs / 1000) : 0;
 
   return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2.5 backdrop-blur-sm sm:p-5"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-2.5 pt-4 backdrop-blur-sm sm:p-5 sm:pt-10"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: 0.15 } }}
@@ -488,6 +563,8 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
           role="presentation"
         >
           <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label={t(m.batalhaDe, { nick: acc?.nick ?? live?.nick ?? accId })}
@@ -501,7 +578,8 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
             }}
             transition={{ duration: 0.24, ease: EASE }}
             onClick={(e) => e.stopPropagation()}
-            className="dialog flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden"
+            onKeyDown={trapFocus}
+            className="dialog flex max-h-[calc(100dvh-1.5rem)] w-full max-w-4xl flex-col overflow-hidden outline-none sm:max-h-[calc(100dvh-5rem)]"
           >
             {/* Topo do modal */}
             <div className="border-b border-line px-4 py-3.5 sm:px-6 sm:py-4">
@@ -518,22 +596,27 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
                         <span className="ml-2 font-sans text-xs font-medium text-mute">{acc.map.label}</span>
                       )}
                     </h2>
-                    <span
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${
-                        isOnline
-                          ? "bg-danger/10 text-danger"
-                          : isPaused
-                            ? "bg-brand/10 text-brand"
-                            : "bg-raised text-mute"
-                      }`}
-                    >
-                      <Radio className={`size-3.5 ${isOnline ? "animate-pulse" : ""}`} aria-hidden />
-                      {isOnline ? t(m.aoVivo) : isPaused ? t(m.pausada) : t(m.offline)}
-                    </span>
-                    {acc && <StatusPill status={acc.status} />}
+                    {isOnline ? (
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-danger/10 px-2 py-0.5 text-xs font-medium text-danger">
+                        <Radio className="size-3.5 animate-pulse" aria-hidden />
+                        {t(m.aoVivo)}
+                      </span>
+                    ) : acc ? (
+                      <StatusPill status={phase ? "connecting" : acc.status} paused={isPaused} state={acc.state} reason={acc.lastReason} />
+                    ) : (
+                      <StatusPill status="offline" />
+                    )}
                   </div>
                   <p className="mt-0.5 truncate text-xs text-mute sm:text-sm">
-                    {(live?.location ?? acc?.location)?.inCenter ? (
+                    {!isOnline ? (
+                      isPaused ? (
+                        t(m.pausada)
+                      ) : acc?.status === "paused_cooldown" ? (
+                        acc.lastReason || t(m.esperaVazio)
+                      ) : (
+                        t(m.offlineVazio)
+                      )
+                    ) : (live?.location ?? acc?.location)?.inCenter ? (
                       <span className="font-medium text-success">{t(m.noCentro)}</span>
                     ) : (live?.location ?? acc?.location) && !(live?.location ?? acc?.location)?.inHunt ? (
                       t(m.local, { label: (live?.location ?? acc?.location)?.label })
@@ -562,16 +645,12 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
                   <button
                     type="button"
                     onClick={() => void sendToCenter()}
-                    disabled={centerBusy || (live?.combatLockMs ?? 0) > 0}
-                    title={
-                      (live?.combatLockMs ?? 0) > 0
-                        ? t(m.aguardeTrava)
-                        : t(m.enviarCentro)
-                    }
+                    disabled={centerBusy || combatLockSec > 0}
+                    title={combatLockSec > 0 ? t(m.aguardeTrava) : t(m.enviarCentro)}
                     className="btn"
                   >
                     <HeartPulse className="size-3.5 text-danger" aria-hidden />
-                    <span className="hidden sm:inline">{centerBusy ? t(m.indo) : t(m.centro)}</span>
+                    <span>{centerBusy ? t(m.indo) : combatLockSec > 0 ? t(m.centroTrava, { n: combatLockSec }) : t(m.centro)}</span>
                   </button>
                 )}
                 <button type="button" onClick={() => void togglePause()} disabled={pauseBusy} className="btn">
@@ -590,8 +669,14 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
                   className="btn"
                 >
                   <ExternalLink className="size-3.5" aria-hidden />
-                  <span className="hidden sm:inline">{t(m.pausarAbrir)}</span>
-                  <span className="sm:hidden">{t(m.abrirJogo)}</span>
+                  {isPaused ? (
+                    <span>{t(m.abrirJogo)}</span>
+                  ) : (
+                    <>
+                      <span className="hidden sm:inline">{t(m.pausarAbrir)}</span>
+                      <span className="sm:hidden">{t(m.pausarAbrirCurto)}</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -619,9 +704,9 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
                 <section className="rounded-lg bg-tile p-4">
                   <div className="mb-3 flex items-center justify-between text-sm font-semibold text-fg">
                     <span>{t(m.seuPokemon)}</span>
-                    {live && live.combatLockMs > 0 && (
+                    {combatLockSec > 0 && (
                       <span className="tnum rounded-full bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand">
-                        {t(m.combateS, { n: Math.ceil(live.combatLockMs / 1000) })}
+                        {t(m.combateS, { n: combatLockSec })}
                       </span>
                     )}
                   </div>
@@ -677,15 +762,18 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
                           ×{fmtShort(acc.equipped?.ball?.qty ?? acc.balls)}
                         </span>
                       </div>
-                      <div>
+                      {!isOnline && (
+                        <div className="col-span-2 text-[11px] font-medium text-mute">{t(m.ultimaSessao)}</div>
+                      )}
+                      <div className={!isOnline ? "opacity-75" : ""}>
                         <div className="text-[11px] text-mute">XP/h</div>
-                        <div className="tnum font-display text-sm font-bold text-success">
+                        <div className={`tnum font-display text-sm font-bold ${isOnline ? "text-success" : "text-mute"}`}>
                           +<AnimatedNumber value={acc.xpPerHour} />
                         </div>
                       </div>
-                      <div>
+                      <div className={!isOnline ? "opacity-75" : ""}>
                         <div className="text-[11px] text-mute">{t(m.ouroH)}</div>
-                        <div className="tnum font-display text-sm font-bold text-coin">
+                        <div className={`tnum font-display text-sm font-bold ${isOnline ? "text-coin" : "text-mute"}`}>
                           +<AnimatedNumber value={acc.goldPerHour} />
                         </div>
                       </div>
@@ -699,16 +787,16 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
                     <div className="flex items-center gap-1.5 text-sm font-semibold text-fg">
                       <Swords className="size-4 text-mute" aria-hidden />
                       <span>
-                        {t(m.campo)} <span className="font-normal text-mute">({slots.length})</span>
+                        {t(m.campo)}{isOnline && <span className="font-normal text-mute"> ({visibleSlots.length})</span>}
                       </span>
                     </div>
-                    <span className="text-xs text-mute">{t(m.atualiza)}</span>
+                    {isOnline && <span className="text-xs text-mute">{t(m.atualiza)}</span>}
                   </div>
 
-                  {slots.length > 0 ? (
-                    <div className="grid gap-2 sm:grid-cols-2">
+                  {visibleSlots.length > 0 ? (
+                    <div className={`grid gap-2 ${visibleSlots.length === 1 ? "" : "sm:grid-cols-2"}`}>
                       <AnimatePresence initial={false}>
-                        {slots.map((s) => (
+                        {visibleSlots.map((s) => (
                           <WildSlotCard key={s.slot} slot={s} />
                         ))}
                       </AnimatePresence>
@@ -717,7 +805,11 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
                     <div className="flex min-h-[152px] flex-col items-center justify-center rounded-lg border border-dashed border-line-strong px-4 py-6 text-center text-xs text-mute">
                       <Sparkles className="mb-1.5 size-5 text-mute" aria-hidden />
                       {isPaused ? (
-                        <p>{t(m.pausadaRetomar)}</p>
+                        <p>{t(m.pausadaVazio)}</p>
+                      ) : !isOnline && acc?.status === "paused_cooldown" ? (
+                        <p>{t(m.esperaVazio)}</p>
+                      ) : !isOnline ? (
+                        <p>{t(m.offlineVazio)}</p>
                       ) : (
                         <p>{t(m.aguardandoFrame)}</p>
                       )}
@@ -725,7 +817,7 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
                   )}
 
                   {/* Spawns da Hunt */}
-                  {live?.hunt && live.hunt.species.length > 0 && (
+                  {isOnline && live?.hunt && live.hunt.species.length > 0 && (
                     <div className="mt-4 border-t border-line pt-3.5">
                       <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-fg">
                         <Crosshair className="size-4 text-mute" aria-hidden />
@@ -754,11 +846,11 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
               <section className="border-t border-line pt-5">
                 <div className="mb-2.5 flex items-center justify-between">
                   <span className="text-sm font-semibold text-fg">{t(m.feed)}</span>
-                  <span className="tnum text-xs text-mute">{t(m.eventos, { n: events.length })}</span>
+                  <span className="tnum text-xs text-mute">{t(m.eventos, { n: visibleEvents.length })}</span>
                 </div>
-                {events.length > 0 ? (
+                {visibleEvents.length > 0 ? (
                   <ul className="max-h-52 space-y-0.5 overflow-y-auto pr-1 text-xs">
-                    {events.map((ev, i) => (
+                    {visibleEvents.map((ev, i) => (
                       <li
                         key={ev.id ?? `${ev.ts}-${i}`}
                         className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 ${eventTone(ev)}`}
@@ -769,7 +861,7 @@ export function LiveModal({ accId, open, onClose }: { accId: string; open: boole
                     ))}
                   </ul>
                 ) : (
-                  <p className="py-3 text-center text-xs text-mute">{t(m.nenhumEvento)}</p>
+                  <p className="py-3 text-center text-xs text-mute">{isOnline ? t(m.nenhumEvento) : t(m.offlineFeed)}</p>
                 )}
               </section>
             </div>

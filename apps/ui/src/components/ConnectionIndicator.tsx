@@ -11,7 +11,7 @@ const m = msgs({
 });
 
 /** Saúde da ligação com o núcleo do app: Ao vivo (<5s) / Atrasado (≤15s) / Sem dados / Reconectando. */
-export function ConnectionIndicator() {
+export function ConnectionIndicator({ count, countLabel }: { count?: string; countLabel?: string } = {}) {
   const t = useT();
   const link = useLink();
   const [now, setNow] = useState(() => Date.now());
@@ -29,14 +29,24 @@ export function ConnectionIndicator() {
   else if (age === null || age > 15) [dot, text] = ["bg-danger", t(m.semDados)];
   else if (age > 5) [dot, text] = ["bg-warning", t(m.atrasado, { s: Math.floor(age) })];
 
+  const tip = countLabel ? `${text} · ${countLabel}` : text;
+
   return (
     <span
-      className="inline-flex items-center gap-2 text-xs font-semibold text-fg sm:text-sm"
-      title={text}
+      className="inline-flex items-center gap-2 text-xs font-semibold text-fg sm:text-sm rail:gap-1"
+      title={tip}
       role="status"
     >
-      <span className={`size-2 rounded-full ${dot}`} />
+      <span className={`size-2 shrink-0 rounded-full ${dot}`} aria-hidden />
       <span className="max-sm:sr-only rail:sr-only">{text}</span>
+      {count && (
+        <>
+          <span className="tnum hidden text-[11px] font-semibold text-fg rail:inline" aria-hidden>
+            {count}
+          </span>
+          <span className="sr-only"> · {countLabel ?? count}</span>
+        </>
+      )}
     </span>
   );
 }

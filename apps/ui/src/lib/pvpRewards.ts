@@ -63,7 +63,7 @@ export const BOOSTS: Record<BoostKey, { name: string; icon: string }> = {
   shiny: { name: "Shiny Secret Lure", icon: `${SITE}/assets/site/assets/loja/shinysecretlure.png` },
   captura: { name: "Capture Boost", icon: `${SITE}/assets/site/assets/loja/catch.png` },
   xp: { name: "XP Boost Trainer", icon: `${SITE}/assets/site/assets/loja/exp.png` },
-  pokexp: { name: "XP Boost Pokemon", icon: `${SITE}/assets/site/assets/loja/boost.png` },
+  pokexp: { name: "XP Boost Pokémon", icon: `${SITE}/assets/site/assets/loja/boost.png` },
 };
 export const EGGS = {
   p2: { name: "Mystery Egg P2", icon: `${SITE}/img/itens/ovo-p2.png` },
@@ -99,8 +99,8 @@ export const WEEKLY_PRIZES: WeeklyPrize[] = [
   { from: 2, to: 3, key: "podio", label: { pt: "2º e 3º", en: "2nd and 3rd", es: "2.º y 3.º" }, sub: { pt: "Pódio", en: "Podium", es: "Podio" }, hours: all(48), diamonds: 200, art: { medal: 2 } },
   { from: 4, to: 10, key: "top10", label: { pt: "4º ao 10º", en: "4th to 10th", es: "4.º al 10.º" }, sub: TOP_SUB(10), hours: all(24), diamonds: 100, art: { tier: "challenger" } },
   { from: 11, to: 20, key: "top20", label: { pt: "11º ao 20º", en: "11th to 20th", es: "11.º al 20.º" }, sub: TOP_SUB(20), hours: all(18), diamonds: 50, art: { tier: "challenger" } },
-  { from: 21, to: 50, key: "top50", label: { pt: "21º ao 50º", en: "21th to 50th", es: "21.º al 50.º" }, sub: TOP_SUB(50), hours: { xp: 18, pokexp: 18 }, diamonds: 25, art: { tier: "challenger" } },
-  { from: 51, to: 100, key: "top100", label: { pt: "51º ao 100º", en: "51th to 100th", es: "51.º al 100.º" }, sub: TOP_SUB(100), hours: { xp: 12, pokexp: 12 }, diamonds: 0, art: { tier: "challenger" } },
+  { from: 21, to: 50, key: "top50", label: { pt: "21º ao 50º", en: "21st to 50th", es: "21.º al 50.º" }, sub: TOP_SUB(50), hours: { xp: 18, pokexp: 18 }, diamonds: 25, art: { tier: "challenger" } },
+  { from: 51, to: 100, key: "top100", label: { pt: "51º ao 100º", en: "51st to 100th", es: "51.º al 100.º" }, sub: TOP_SUB(100), hours: { xp: 12, pokexp: 12 }, diamonds: 0, art: { tier: "challenger" } },
 ];
 export const TOP_AWARDED = 100;
 export const TOP_EGGS: Eggs = { p4: 2 };

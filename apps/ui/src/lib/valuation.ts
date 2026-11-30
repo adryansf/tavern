@@ -24,10 +24,21 @@ export function useValuation(enabled = true) {
     if (!enabled) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
+    let startupRetries = 0;
     const load = async () => {
       try {
-        const v = await call<Valuation>("GET", "/api/market/valuation");
+        const v = await call<Valuation | null>("GET", "/api/market/valuation");
         if (!alive) return;
+        if (!v || typeof v !== "object" || !v.items) {
+          // No modo VITE_MOCK, o fetch pode rodar antes de import("./mock") instalar o interceptador.
+          if (startupRetries < 6) {
+            startupRetries++;
+            timer = setTimeout(load, 300);
+            return;
+          }
+          throw new Error(tr(m.erro));
+        }
+        startupRetries = 0;
         setData(v);
         setError(null);
         setLoading(false);
