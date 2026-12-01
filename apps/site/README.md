@@ -18,7 +18,7 @@ pnpm --dir apps/site test
 Para ver o resultado do build, sirva a pasta `SITE_OUT` com qualquer servidor estático
 (por exemplo, `npx serve apps/site/dist/client`).
 
-- `SITE_OUT` = `apps/site/dist/client` (a pasta publicada; contém `index.html`, `en/index.html`, `404.html`, `CNAME`, `sitemap.xml`, `robots.txt`).
+- `SITE_OUT` = `apps/site/dist/client` (a pasta publicada; contém `index.html`, `en/index.html`, `404.html`, `CNAME`, `sitemap.xml`, `robots.txt`, `site.webmanifest` e as imagens de prévia `og-<lang>.png` e `og/<página>-<lang>.png`).
 - O build lê `docs/PRIVACY.md`, `docs/TERMS.md`, `docs/PRIVACY_SITE*.md`, `docs/images/**`, `apps/desktop/scripts/brand.mjs` e `apps/desktop/build/icons/**`.
 - O passo `gen` consulta a API do GitHub (última release); sem rede, os dados ficam nulos e o site degrada.
 

@@ -4,6 +4,6 @@ import { release } from '../release/data'
 import { pageHead, softwareApplicationJsonLd } from '../seo/head'
 
 export const Route = createFileRoute('/')({
-  head: () => pageHead('home', 'pt', { jsonLd: softwareApplicationJsonLd(release) }),
+  head: () => pageHead('home', 'pt', { jsonLd: softwareApplicationJsonLd(release, 'pt') }),
   component: () => <HomePage lang="pt" />,
 })

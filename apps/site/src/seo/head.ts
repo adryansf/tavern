@@ -3,6 +3,7 @@
 import { LINKS, SITE_URL } from '../config.ts'
 import { dict, htmlLang, type Lang } from '../i18n/index.ts'
 import type { ReleaseInfo } from '../release/classify.ts'
+import { OG_HEIGHT, OG_WIDTH, ogCard, ogImageUrl } from './og.ts'
 import { PAGES, hrefFor, pagePath, type PageId } from './pages.ts'
 
 export type HeadMeta =
@@ -46,7 +47,8 @@ export function pageHead(
 ): { meta: HeadMeta[]; links: HeadLink[]; scripts?: HeadScript[] } {
   const { title, description } = texts(id, lang)
   const url = pageUrl(id, lang)
-  const image = `${SITE_URL}/og-${lang}.png`
+  const image = ogImageUrl(id, lang)
+  const imageAlt = ogCard(id, lang).alt
   const other: Lang = lang === 'pt' ? 'en' : 'pt'
   const meta: HeadMeta[] = [
     { title },
@@ -59,20 +61,36 @@ export function pageHead(
     { property: 'og:locale', content: OG_LOCALE[lang] },
     { property: 'og:locale:alternate', content: OG_LOCALE[other] },
     { property: 'og:image', content: image },
-    { property: 'og:image:width', content: '1200' },
-    { property: 'og:image:height', content: '630' },
-    { property: 'og:image:alt', content: dict(lang).meta.ogAlt },
+    { property: 'og:image:type', content: 'image/png' },
+    { property: 'og:image:width', content: String(OG_WIDTH) },
+    { property: 'og:image:height', content: String(OG_HEIGHT) },
+    { property: 'og:image:alt', content: imageAlt },
     { name: 'twitter:card', content: 'summary_large_image' },
     { name: 'twitter:title', content: title },
     { name: 'twitter:description', content: description },
     { name: 'twitter:image', content: image },
+    { name: 'twitter:image:alt', content: imageAlt },
   ]
   const links: HeadLink[] = [
     { rel: 'canonical', href: url },
     ...LANGS.map((l) => ({ rel: 'alternate', hrefLang: htmlLang(l), href: pageUrl(id, l) })),
     { rel: 'alternate', hrefLang: 'x-default', href: pageUrl(id, 'pt') },
   ]
-  return extra?.jsonLd ? { meta, links, scripts: [jsonLdScript(extra.jsonLd)] } : { meta, links }
+  // Páginas internas ganham trilha (Início › página) nos resultados de busca.
+  const jsonLd = [...(extra?.jsonLd ? [extra.jsonLd] : []), ...(id === 'home' ? [] : [breadcrumbJsonLd(id, lang)])]
+  return jsonLd.length > 0 ? { meta, links, scripts: jsonLd.map(jsonLdScript) } : { meta, links }
+}
+
+/** `BreadcrumbList` de uma página interna: Tavern (home do idioma) › título da página. */
+export function breadcrumbJsonLd(id: PageId, lang: Lang): object {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Tavern', item: pageUrl('home', lang) },
+      { '@type': 'ListItem', position: 2, name: ogCard(id, lang).title, item: pageUrl(id, lang) },
+    ],
+  }
 }
 
 /** `<head>` da página 404 (prerenderizada em 404.html e mostrada em qualquer endereço desconhecido). */
@@ -82,12 +100,14 @@ export const NOT_FOUND_META: HeadMeta[] = [
 ]
 
 /** Dados estruturados da home (`SoftwareApplication`). Sem release: sem versão e download em releases/latest. */
-export function softwareApplicationJsonLd(release: ReleaseInfo | null): object {
+export function softwareApplicationJsonLd(release: ReleaseInfo | null, lang: Lang): object {
   return {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
     name: 'Tavern',
-    url: `${SITE_URL}/`,
+    url: pageUrl('home', lang),
+    inLanguage: htmlLang(lang),
+    description: dict(lang).meta.description,
     applicationCategory: 'GameApplication',
     operatingSystem: 'Windows 10+, macOS 12+, Linux',
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'BRL' },
@@ -95,6 +115,8 @@ export function softwareApplicationJsonLd(release: ReleaseInfo | null): object {
     ...(release ? { softwareVersion: release.version } : {}),
     downloadUrl: release ? release.url : LINKS.releasesLatest,
     image: `${SITE_URL}/512x512.png`,
+    screenshot: `${SITE_URL}/images/contas.png`,
+    author: { '@type': 'Person', name: 'Adryan Freitas', url: 'https://github.com/adryansf' },
   }
 }
 
