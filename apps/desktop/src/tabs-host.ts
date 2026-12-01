@@ -9,7 +9,7 @@
  * A lista (nome, URL, som, zoom) e a URL padrão do grupo ficam num JSON em userData.
  */
 import { captureThumbnail } from "./overview-previews.ts";
-import { BrowserWindow, WebContentsView, session, type WebContents } from "electron";
+import { BrowserWindow, WebContentsView, session, type NativeImage, type WebContents } from "electron";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -32,6 +32,8 @@ export interface OtherTabInfo {
   zoom: number;
   /** Aberta numa janela própria do sistema (fora do painel). */
   detached: boolean;
+  /** Último retrato da página, tirado ao escondê-la: a UI mostra no lugar enquanto um menu/modal está por cima. */
+  previewDataUrl?: string;
   /** Processo da página caiu ou a carga principal falhou (null = sem problema). */
   problem: "crashed" | "load-failed" | null;
 }
@@ -62,8 +64,15 @@ interface Tab {
   visible: boolean;
   bounds: { x: number; y: number; width: number; height: number } | null;
   popout: BrowserWindow | null;
+  preview: string | null;
+  /** Tirando o retrato: a view continua visível até ele chegar à UI. */
+  capturing: boolean;
   problem: "crashed" | "load-failed" | null;
 }
+
+/** Tempo para a UI pintar o retrato antes de a view nativa sumir (sem isso o painel pisca vazio). */
+const SNAPSHOT_PAINT_MS = 50;
+const SNAPSHOT_MAX_WIDTH = 1280;
 
 export interface TabsHostOptions {
   file: string;
@@ -193,6 +202,8 @@ export class TabsHost {
           visible: false,
           bounds: null,
           popout: null,
+          preview: null,
+          capturing: false,
           problem: null,
         });
       }
@@ -233,6 +244,7 @@ export class TabsHost {
       zoom: t.zoom,
       detached: Boolean(t.popout && !t.popout.isDestroyed()),
       problem: t.problem,
+      ...(t.preview ? { previewDataUrl: t.preview } : {}),
     };
   }
 
@@ -385,13 +397,18 @@ export class TabsHost {
     this.apply();
   }
 
+  private shouldShow(t: Tab): boolean {
+    const win = this.opts.getMainWindow();
+    const rect = this.rects.get(t.id);
+    return Boolean(win && !win.isDestroyed() && rect && rect.width >= 20 && rect.height >= 20);
+  }
+
   private apply(): void {
     const win = this.opts.getMainWindow();
     for (const t of this.tabs) {
       if (!t.view || t.popout || t.view.webContents.isDestroyed()) continue;
       const rect = this.rects.get(t.id);
-      const show = Boolean(win && !win.isDestroyed() && rect && rect.width >= 20 && rect.height >= 20);
-      if (show && rect) {
+      if (this.shouldShow(t) && rect) {
         if (!win!.contentView.children.includes(t.view)) win!.contentView.addChildView(t.view);
         const next = { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) };
         const prev = t.bounds;
@@ -404,10 +421,40 @@ export class TabsHost {
           t.visible = true;
         }
       } else if (t.visible) {
-        t.view.setVisible(false);
-        t.visible = false;
+        this.hideWithSnapshot(t);
       }
     }
+  }
+
+  /**
+   * A view nativa fica sempre por cima do HTML, então um menu/modal da UI só aparece se ela sumir. Para o painel não
+   * ficar vazio, tira um retrato da página, entrega à UI e só então esconde a view.
+   */
+  private hideWithSnapshot(t: Tab): void {
+    const view = t.view;
+    if (!view || t.capturing) return;
+    const hide = () => {
+      if (t.view !== view || view.webContents.isDestroyed() || t.popout || this.shouldShow(t)) return;
+      view.setVisible(false);
+      t.visible = false;
+    };
+    if (this.closingAll) return hide();
+    t.capturing = true;
+    Promise.resolve()
+      .then(() => view.webContents.capturePage())
+      .then((image: NativeImage) => {
+        if (image.isEmpty() || view.webContents.isDestroyed()) return;
+        const shot = image.getSize().width > SNAPSHOT_MAX_WIDTH ? image.resize({ width: SNAPSHOT_MAX_WIDTH }) : image;
+        t.preview = `data:image/jpeg;base64,${shot.toJPEG(70).toString("base64")}`;
+        this.opts.onChange(this.list());
+      })
+      .catch(() => {})
+      .finally(() => {
+        setTimeout(() => {
+          t.capturing = false;
+          hide();
+        }, SNAPSHOT_PAINT_MS);
+      });
   }
 
   // ------------------------------------------------------------ ações
@@ -417,7 +464,7 @@ export class TabsHost {
     const url = rawUrl === undefined || rawUrl === null || rawUrl === "" ? this.defaultUrl : normalizeUrl(rawUrl);
     if (!url) throw new Error("URL inválida");
     const zoom = typeof init.zoom === "number" && Number.isFinite(init.zoom) ? clampZoom(init.zoom) : 1;
-    const t: Tab = { id: randomUUID(), name: cleanName(rawName), homeUrl: url, muted: Boolean(init.muted), zoom, view: null, visible: false, bounds: null, popout: null, problem: null };
+    const t: Tab = { id: randomUUID(), name: cleanName(rawName), homeUrl: url, muted: Boolean(init.muted), zoom, view: null, visible: false, bounds: null, popout: null, preview: null, capturing: false, problem: null };
     this.tabs.push(t);
     this.save();
     this.ensureView(t);

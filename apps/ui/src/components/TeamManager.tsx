@@ -271,7 +271,7 @@ export function PokemonPicker({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-6 backdrop-blur-sm sm:pt-12"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-6 sm:pt-12"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: 0.15 } }}

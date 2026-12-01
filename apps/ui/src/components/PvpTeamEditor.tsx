@@ -332,7 +332,7 @@ export function PvpTeamEditor({ account, nick, levelMin, onClose, onSaved }: { a
   const vagas = TEAM_MAX - ids.length;
 
   return (
-    <motion.div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-0 backdrop-blur-sm sm:p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} role="presentation">
+    <motion.div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-0 sm:p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} role="presentation">
       <motion.div
         role="dialog"
         aria-modal="true"

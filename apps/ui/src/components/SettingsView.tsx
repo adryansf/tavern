@@ -275,7 +275,7 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
   // No body: dentro de um container com espaçamento (space-y) o overlay herdava margem e deixava o topo descoberto.
   return createPortal(
     <motion.div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-3 sm:items-center sm:p-4"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}

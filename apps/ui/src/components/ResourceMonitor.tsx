@@ -52,7 +52,7 @@ export function ResourceMonitor({ onClose, gameId = "pokeidle" }: { onClose: () 
   const game = snapshot?.games.find((item) => item.id === gameId) ?? (measured ? undefined : snapshot?.games[0]);
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-3 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-3" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section role="dialog" aria-modal="true" aria-label={t(m.monitor)} className="dialog max-h-[min(82vh,760px)] w-full max-w-2xl overflow-hidden p-4 sm:p-5">
         <header className="flex items-center justify-between gap-3 border-b border-line pb-3">
           <div className="flex items-center gap-2">

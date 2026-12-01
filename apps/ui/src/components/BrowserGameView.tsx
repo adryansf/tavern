@@ -689,7 +689,11 @@ export function BrowserGameView({ game }: { game: GameInfo }) {
                       </button>
                     </div>
                   ) : (
-                    <div className="absolute inset-0 flex items-center justify-center text-mute">{!overlayHidden && <Loader2 className="size-5 animate-spin" aria-hidden />}</div>
+                    <>
+                      <div className="absolute inset-0 flex items-center justify-center text-mute">{!overlayHidden && <Loader2 className="size-5 animate-spin" aria-hidden />}</div>
+                      {/* A página nativa some quando um menu/modal abre por cima; o retrato dela fica no lugar. */}
+                      {overlayHidden && a.previewDataUrl && <img className="absolute inset-0 size-full object-fill" src={a.previewDataUrl} alt="" aria-hidden draggable={false} />}
+                    </>
                   )}
                 </div>
               </section>

@@ -52,6 +52,8 @@ export interface OtherTabInfo {
   zoom: number;
   /** Aberta numa janela própria do sistema (fora do painel). */
   detached: boolean;
+  /** Último retrato da página: fica no lugar dela enquanto um menu/modal da interface está por cima. */
+  previewDataUrl?: string;
   /** Processo da página caiu ou a carga principal falhou (null = sem problema). */
   problem: "crashed" | "load-failed" | null;
 }

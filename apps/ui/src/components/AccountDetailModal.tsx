@@ -697,7 +697,7 @@ export function AccountDetailModal({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-2.5 pt-4 backdrop-blur-sm sm:p-5 sm:pt-10"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-2.5 pt-4 sm:p-5 sm:pt-10"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: 0.15 } }}

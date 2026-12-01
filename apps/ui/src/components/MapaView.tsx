@@ -770,7 +770,7 @@ export function MapaView() {
           <AnimatePresence>
             <motion.div
               key="mobile-analysis"
-              className="fixed inset-0 z-50 flex items-end bg-black/65 backdrop-blur-sm lg:hidden"
+              className="fixed inset-0 z-50 flex items-end bg-black/65 lg:hidden"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
