@@ -218,6 +218,40 @@ describe("TabsHost — páginas sem automação", () => {
     host.closeAll();
   });
 
+  it("marca a página com problema quando o processo cai ou a carga falha, e limpa ao recuperar", async () => {
+    const { make, views, changes } = await setup();
+    const host = make();
+    host.create("jogo.io", "");
+    const wc = views[0].webContents;
+    expect(host.list()[0]!.problem).toBeNull();
+
+    wc.emit("render-process-gone", {}, { reason: "crashed" });
+    expect(host.list()[0]!.problem).toBe("crashed");
+    await new Promise((r) => setTimeout(r, 80));
+    expect(changes.length).toBeGreaterThan(0);
+
+    host.reload(host.list()[0]!.id);
+    expect(host.list()[0]!.problem).toBeNull();
+
+    wc.emit("did-fail-load", {}, -105, "NAME_NOT_RESOLVED", "https://jogo.io/", true);
+    expect(host.list()[0]!.problem).toBe("load-failed");
+    wc.emit("did-finish-load");
+    expect(host.list()[0]!.problem).toBeNull();
+    host.closeAll();
+  });
+
+  it("did-fail-load cancelado (-3) ou de subframe não é problema", async () => {
+    const { make, views } = await setup();
+    const host = make();
+    host.create("jogo.io", "");
+    const wc = views[0].webContents;
+    wc.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://jogo.io/", true);
+    expect(host.list()[0]!.problem).toBeNull();
+    wc.emit("did-fail-load", {}, -105, "NAME_NOT_RESOLVED", "https://x.io/", false);
+    expect(host.list()[0]!.problem).toBeNull();
+    host.closeAll();
+  });
+
   it("fechar a aba destrói a view e apaga os dados da sessão dela", async () => {
     const { make, views, sessions, file, mainWin } = await setup();
     const host = make();

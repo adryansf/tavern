@@ -52,6 +52,8 @@ export interface OtherTabInfo {
   zoom: number;
   /** Aberta numa janela própria do sistema (fora do painel). */
   detached: boolean;
+  /** Processo da página caiu ou a carga principal falhou (null = sem problema). */
+  problem: "crashed" | "load-failed" | null;
 }
 
 export type TabRect = { id: string; x: number; y: number; width: number; height: number };

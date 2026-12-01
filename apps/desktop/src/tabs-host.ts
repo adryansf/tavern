@@ -31,6 +31,8 @@ export interface OtherTabInfo {
   zoom: number;
   /** Aberta numa janela própria do sistema (fora do painel). */
   detached: boolean;
+  /** Processo da página caiu ou a carga principal falhou (null = sem problema). */
+  problem: "crashed" | "load-failed" | null;
 }
 
 export interface OtherRect {
@@ -59,6 +61,7 @@ interface Tab {
   visible: boolean;
   bounds: { x: number; y: number; width: number; height: number } | null;
   popout: BrowserWindow | null;
+  problem: "crashed" | "load-failed" | null;
 }
 
 export interface TabsHostOptions {
@@ -194,6 +197,7 @@ export class TabsHost {
           visible: false,
           bounds: null,
           popout: null,
+          problem: null,
         });
       }
     } catch (e) {
@@ -232,6 +236,7 @@ export class TabsHost {
       audible: wc?.isCurrentlyAudible?.() ?? false,
       zoom: t.zoom,
       detached: Boolean(t.popout && !t.popout.isDestroyed()),
+      problem: t.problem,
     };
   }
 
@@ -289,7 +294,20 @@ export class TabsHost {
     wc.on("page-favicon-updated", (_e, favicons) => {
       if (!wc.isDestroyed()) this.opts.onFavicon?.(t.id, favicons.filter(isWebUrl), wc.session);
     });
+    wc.on("render-process-gone", () => {
+      t.problem = "crashed";
+      this.notify();
+    });
+    wc.on("did-fail-load", (_e, errorCode, _desc, _url, isMainFrame) => {
+      if (errorCode === -3 || !isMainFrame) return;
+      t.problem = "load-failed";
+      this.notify();
+    });
     wc.on("did-finish-load", () => {
+      if (t.problem) {
+        t.problem = null;
+        this.notify();
+      }
       if (wc.isDestroyed()) return;
       wc.setZoomFactor(t.zoom);
       wc.setAudioMuted(t.muted);
@@ -396,7 +414,7 @@ export class TabsHost {
     const url = rawUrl === undefined || rawUrl === null || rawUrl === "" ? this.defaultUrl : normalizeUrl(rawUrl);
     if (!url) throw new Error("URL inválida");
     const zoom = typeof init.zoom === "number" && Number.isFinite(init.zoom) ? clampZoom(init.zoom) : 1;
-    const t: Tab = { id: randomUUID(), name: cleanName(rawName), homeUrl: url, muted: Boolean(init.muted), zoom, view: null, visible: false, bounds: null, popout: null };
+    const t: Tab = { id: randomUUID(), name: cleanName(rawName), homeUrl: url, muted: Boolean(init.muted), zoom, view: null, visible: false, bounds: null, popout: null, problem: null };
     this.tabs.push(t);
     this.save();
     this.ensureView(t);
@@ -463,6 +481,8 @@ export class TabsHost {
   reload(id: unknown): void {
     const t = this.find(id);
     if (!t) return;
+    t.problem = null;
+    this.notify();
     const wc = this.liveWc(id);
     if (wc) wc.reload();
     else this.ensureView(t);
