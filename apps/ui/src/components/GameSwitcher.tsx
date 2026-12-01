@@ -1,11 +1,15 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronsUpDown, Plus } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AddGameDialog } from "@/components/BrowserGameView";
 import { tintOf } from "@/components/FormDialog";
 import { useHideDeckViews } from "@/lib/deckOverlay";
 import { GAME_UI, setCurrentGame, siteHost, useCurrentGame, useGames, type GameInfo } from "@/lib/games";
 import { msgs, useT } from "@/lib/i18n";
+import { countCore, countTabs, type GameCount } from "@/lib/overview";
+import { useAllBrowserGameTabs } from "@/lib/overviewData";
+import { useAccountIds, useAccountsMap } from "@/lib/telemetry";
+import type { AccountSnapshot } from "@/lib/types";
 import { useEscape } from "@/lib/escape";
 
 const m = msgs({
@@ -14,7 +18,26 @@ const m = msgs({
   novos: { pt: "Novos jogos chegam com as atualizações do app.", en: "New games arrive with app updates.", es: "Los juegos nuevos llegan con las actualizaciones de la app." },
   jogoTitle: { pt: "Jogo: {nome}", en: "Game: {nome}", es: "Juego: {nome}" },
   jogo: { pt: "Jogo", en: "Game", es: "Juego" },
+  precisaAcao: { pt: "precisa de ação", en: "needs attention", es: "requiere acción" },
 });
+
+const NO_TABS: never[] = [];
+
+/** Selo à direita do nome: PokéIdle mostra abertas/total; jogos adicionados, só as abertas. */
+function CountBadge({ count, showTotal }: { count: GameCount; showTotal: boolean }) {
+  const t = useT();
+  return (
+    <span className="tnum flex shrink-0 items-center gap-1.5 text-xs font-semibold text-mute">
+      {count.action > 0 && (
+        <>
+          <span aria-hidden className="size-2 rounded-full bg-danger" />
+          <span className="sr-only">{t(m.precisaAcao)}</span>
+        </>
+      )}
+      {showTotal ? `${count.open}/${count.total}` : count.open}
+    </span>
+  );
+}
 
 /** Logo ou sigla do jogo no seletor. */
 export function GameMark({ game, className = "size-8 text-sm" }: { game: GameInfo; className?: string }) {
@@ -69,6 +92,13 @@ export function GameList({ onPick }: { onPick?: () => void }) {
   const t = useT();
   const games = useGames();
   const cur = useCurrentGame();
+  const ids = useAccountIds();
+  const accounts = useAccountsMap();
+  const tabsByGame = useAllBrowserGameTabs();
+  const coreCount = useMemo(
+    () => countCore(ids.map((id) => accounts[id]).filter((a): a is AccountSnapshot => Boolean(a))),
+    [ids, accounts],
+  );
   const listRef = useRef<HTMLUListElement>(null);
 
   const onOptionKeyDown = (e: React.KeyboardEvent<HTMLLIElement>, gameId: string) => {
@@ -110,6 +140,7 @@ export function GameList({ onPick }: { onPick?: () => void }) {
                 <span className="block truncate text-sm font-semibold text-fg">{g.name}</span>
                 {g.site && <span className="block truncate text-xs text-mute">{siteHost(g.site)}</span>}
               </span>
+              <CountBadge count={g.kind === "browser" ? countTabs(tabsByGame[g.id] ?? NO_TABS) : coreCount} showTotal={g.kind !== "browser"} />
               {on && <Check className="size-4 shrink-0 text-brand" aria-hidden />}
             </li>
           );
@@ -139,7 +170,7 @@ export function GameList({ onPick }: { onPick?: () => void }) {
 }
 
 /** Seletor de jogo no topo do menu lateral. No trilho estreito (640–1024px) mostra só a sigla. */
-export function GameSwitcher() {
+export function GameSwitcher({ onPick }: { onPick?: () => void } = {}) {
   const t = useT();
   const cur = useCurrentGame();
   const [open, setOpen] = useState(false);
@@ -182,7 +213,12 @@ export function GameSwitcher() {
             transition={{ duration: 0.15 }}
             className="dialog absolute left-2 top-full z-50 mt-1.5 w-64 p-1.5 lg:left-3 lg:right-3 lg:w-auto rail:right-auto rail:w-64"
           >
-            <GameList onPick={() => setOpen(false)} />
+            <GameList
+              onPick={() => {
+                setOpen(false);
+                onPick?.();
+              }}
+            />
           </motion.div>
         )}
       </AnimatePresence>

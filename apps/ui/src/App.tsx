@@ -604,7 +604,7 @@ export default function App() {
           <div className="px-2 pb-2 lg:px-3 rail:px-2">
             <NavItem {...OVERVIEW_TAB} active={tab === "visao-geral"} onGo={go} />
           </div>
-          <GameSwitcher />
+          <GameSwitcher onPick={() => tab === "visao-geral" && go("dashboard")} />
           <nav aria-label={t(m.secoes)} className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2 lg:px-3 rail:px-2">
             {browserOnly ? (
               <NavItem id="dashboard" label={m.navegador} Icon={Monitor} active={showBrowserGame} onGo={go} />
@@ -811,7 +811,12 @@ export default function App() {
                 {t(OVERVIEW_TAB.label)}
               </button>
               <div className="mb-3 rounded-xl bg-tile p-1.5">
-                <GameList onPick={() => setMoreOpen(false)} />
+                <GameList
+                  onPick={() => {
+                    setMoreOpen(false);
+                    if (tab === "visao-geral") go("dashboard");
+                  }}
+                />
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {NAV_MAIN.filter((d) => !MOBILE_MAIN.includes(d.id)).map((d) => (
