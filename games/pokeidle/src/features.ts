@@ -1,6 +1,6 @@
 /**
- * Recursos extras por conta: Auto-venda do Depot, avisos de eventos, Banco (envio de coins),
- * anúncios no Mercado, Prey diário, repetição do Boss, Oferenda e Sacrifício.
+ * Recursos extras por conta: Auto-venda do Depot, avisos de eventos, anúncios no Mercado, Prey diário,
+ * repetição do Boss, Oferenda e Sacrifício.
  *
  * Tudo que mexe em dinheiro ou destrói pokémon só sai por pedido do usuário no painel (nunca automático).
  * O que roda sozinho é só a Auto-venda (no próprio jogo, ligada pelo usuário) e o Prey diário (opt-in),
@@ -13,12 +13,10 @@ import {
   isDict,
   monotonic,
   msgs,
-  Mutex,
   now,
   pyFloat,
   pyInt,
   pyRound,
-  sleep,
   TimeoutError,
   tx,
   withTimeout,
@@ -98,34 +96,6 @@ const m = msgs({
     en: "🎯 **Prey:** card {n} with **{nome}** ({bonus} {est}★).",
     es: "🎯 **Prey:** tarjeta {n} con **{nome}** ({bonus} {est}★).",
   },
-  // Banco
-  contaDestino: { pt: "é a conta de destino", en: "is the destination account", es: "es la cuenta de destino" },
-  precisaNivel: { pt: "precisa de nível {n}", en: "needs level {n}", es: "necesita nivel {n}" },
-  abaixoMin: {
-    pt: "abaixo do mínimo de {min} coins acima da reserva",
-    en: "below the minimum of {min} coins above the reserve",
-    es: "por debajo del mínimo de {min} coins sobre la reserva",
-  },
-  nickInvalido: { pt: "Nick de destino inválido.", en: "Invalid destination nick.", es: "Nick de destino no válido." },
-  propriaConta: { pt: "O destino é a própria conta.", en: "The destination is this same account.", es: "El destino es la propia cuenta." },
-  minEnvio: { pt: "Mínimo de {min} coins por envio.", en: "Minimum of {min} coins per transfer.", es: "Mínimo de {min} coins por envío." },
-  contaNivel: { pt: "A conta precisa de nível {n}.", en: "The account needs level {n}.", es: "La cuenta necesita nivel {n}." },
-  saldo: { pt: "Saldo insuficiente.", en: "Insufficient balance.", es: "Saldo insuficiente." },
-  destinoTimeout: {
-    pt: "o jogo não respondeu à consulta do destino",
-    en: "the game didn't respond to the destination lookup",
-    es: "el juego no respondió a la consulta del destino",
-  },
-  destinoRecusado: { pt: "destino recusado", en: "destination refused", es: "destino rechazado" },
-  outroNick: { pt: "o jogo devolveu outro nick ({nick})", en: "the game returned a different nick ({nick})", es: "el juego devolvió otro nick ({nick})" },
-  semNivel: { pt: "{nick} ainda não tem nível {n}", en: "{nick} doesn't have level {n} yet", es: "{nick} todavía no tiene nivel {n}" },
-  incerto: {
-    pt: "enviado, mas o jogo não confirmou — confira o saldo antes de tentar de novo",
-    en: "sent, but the game didn't confirm — check the balance before trying again",
-    es: "enviado, pero el juego no confirmó — revisa el saldo antes de intentarlo de nuevo",
-  },
-  recusado: { pt: "recusado", en: "refused", es: "rechazado" },
-  enviouPara: { pt: "Enviou {valor} coins para {nick}", en: "Sent {valor} coins to {nick}", es: "Envió {valor} coins a {nick}" },
   // Mercado
   moedaInvalida: { pt: "Moeda inválida (use gold ou orb).", en: "Invalid currency (use gold or orb).", es: "Moneda no válida (usa gold u orb)." },
   precoMin: { pt: "Preço mínimo: {min}.", en: "Minimum price: {min}.", es: "Precio mínimo: {min}." },
@@ -193,18 +163,6 @@ const m = msgs({
 
 export const FEED_MAX = 60;
 export const REPLY_TIMEOUT_S = 8.0;
-
-// ---------------------------------------------------------------- Banco (app.js: TAXA_COINS_AMIGO, MIN_COINS_AMIGO...)
-export const BANK_FEE = 0.15; // taxa queimada em cada envio
-export const BANK_MIN = 1000; // mínimo de coins por envio
-export const BANK_LEVEL_MIN = 10; // CHAT_NIVEL_MIN: os dois lados precisam de nível 10
-export const BANK_COOLDOWN_S = 5.0; // ESPERA_AMIGO_MS: espera entre dois envios da mesma conta
-export const NICK_OK = /^[a-zA-Z0-9_]{3,16}$/;
-
-/** Math.ceil(valor * 0.15), como o cliente mostra. */
-export function bankFee(valor: number): number {
-  return -floorDiv(-pyInt(valor) * 15, 100);
-}
 
 // ---------------------------------------------------------------- Mercado (shared/taxa-mercado.mjs)
 export const MARKET_FEE_GOLD = 0.15;
@@ -450,9 +408,6 @@ export class FeaturesManager {
   feed: Dict[] = [];
   _seq = 0;
   _waiters: _Waiter[] = [];
-  _lastBankAt = 0.0;
-  _bankLock = new Mutex();
-  bankCooldownS = BANK_COOLDOWN_S;
   _preyTries: Map<string, [number, number]> = new Map(); // "dia:cartela:ação" -> [tentativas, último envio]
   _preyWarned: Set<string> = new Set();
   _lastPreyTick = 0.0;
@@ -705,130 +660,6 @@ export class FeaturesManager {
     this._automation().autoVendaDepot = val; // o cliente oficial também marca na hora
     log.info(`[${this.conn.acc.name}] shop.autoVendaDepot ativo=${val}`);
     return val;
-  }
-
-  // ------------------------------------------------------------------ 3) Banco
-  /** Quanto esta conta enviaria (sem enviar nada). */
-  bankPlan(target: string, reserve: number): Dict {
-    const gold = _int(this.conn.estado.gold);
-    const level = _int(this.conn.estado.level);
-    const amount = Math.max(0, gold - Math.max(0, pyInt(reserve)));
-    const out: Dict = {
-      account: `acc${this.conn.acc.index}`,
-      id: this.conn.acc.index,
-      nick: this.nick,
-      gold,
-      level,
-      amount: 0,
-      fee: 0,
-      net: 0,
-      status: "ok",
-      detail: "",
-    };
-    if (this.nick.toLowerCase() === target.toLowerCase()) {
-      return { ...out, status: "skip", detail: tx(m.contaDestino) };
-    }
-    if (!this.conn.canSend) {
-      return { ...out, status: "skip", detail: "offline" };
-    }
-    if (level < BANK_LEVEL_MIN) {
-      return { ...out, status: "skip", detail: tx(m.precisaNivel, { n: BANK_LEVEL_MIN }) };
-    }
-    if (amount < BANK_MIN) {
-      return {
-        ...out,
-        status: "skip",
-        detail: tx(m.abaixoMin, { min: fmtThousands(BANK_MIN) }),
-      };
-    }
-    const fee = bankFee(amount);
-    return { ...out, amount, fee, net: amount - fee };
-  }
-
-  /** banco.consultar -> confere o destino -> banco.coins. Irreversível: só por pedido do usuário. */
-  async bankSend(targetRaw: string, valorRaw: number): Promise<Dict> {
-    const target = targetRaw.trim();
-    const valor = pyInt(valorRaw);
-    if (!NICK_OK.test(target)) {
-      throw new FeatureError(tx(m.nickInvalido));
-    }
-    if (target.toLowerCase() === this.nick.toLowerCase()) {
-      throw new FeatureError(tx(m.propriaConta));
-    }
-    if (valor < BANK_MIN) {
-      throw new FeatureError(tx(m.minEnvio, { min: fmtThousands(BANK_MIN) }));
-    }
-    if (_int(this.conn.estado.level) < BANK_LEVEL_MIN) {
-      throw new FeatureError(tx(m.contaNivel, { n: BANK_LEVEL_MIN }));
-    }
-    const gold = _int(this.conn.estado.gold);
-    if (valor > gold) {
-      throw new FeatureError(tx(m.saldo));
-    }
-    return this._bankLock.run(async () => {
-      const wait = this._lastBankAt > 0 ? this.bankCooldownS - (monotonic() - this._lastBankAt) : 0;
-      if (wait > 0) await sleep(wait);
-      const refusal = this._refusal(["amigos.", "banco.", "chat."]);
-
-      const destino = (kind: string, o: Dict): Dict | null => {
-        if (kind === "ev" && o.k === "bancoDestino" && String(o.pedido || "").toLowerCase() === target.toLowerCase()) {
-          return { ok: !o.erro, error: o.erro, nick: o.nick, level: o.level };
-        }
-        return refusal(kind, o);
-      };
-
-      const d = await this._sendAndWait({ t: "banco.consultar", nick: target }, destino);
-      if (d === null) {
-        return { ok: false, status: "timeout", detail: tx(m.destinoTimeout) };
-      }
-      if (!d.ok) {
-        return { ok: false, status: "recusado", detail: String(d.error || tx(m.destinoRecusado)) };
-      }
-      const real = String(d.nick || target);
-      if (real.toLowerCase() !== target.toLowerCase()) {
-        return { ok: false, status: "recusado", detail: tx(m.outroNick, { nick: real }) };
-      }
-      if (d.level !== null && d.level !== undefined && _int(d.level) < BANK_LEVEL_MIN) {
-        return { ok: false, status: "recusado", detail: tx(m.semNivel, { nick: real, n: BANK_LEVEL_MIN }) };
-      }
-
-      const enviado = (kind: string, o: Dict): Dict | null => {
-        if (kind === "ev" && o.k === "amigoCoinsEnviou" && String(o.nick || "").toLowerCase() === real.toLowerCase()) {
-          return { ok: true, liquido: o.liquido };
-        }
-        return refusal(kind, o);
-      };
-
-      this._lastBankAt = monotonic();
-      let r = await this._sendAndWait({ t: "banco.coins", nick: real, valor }, enviado);
-      log.info(`[${this.conn.acc.name}] banco.coins ${valor} -> ${real} (${JSON.stringify(r)})`);
-      const fee = bankFee(valor);
-      if (r === null) {
-        // Sem o evento: confere pelo saldo (o patch de estado chega com o gold novo).
-        if (_int(this.conn.estado.gold) <= gold - valor) {
-          r = { ok: true };
-        } else {
-          return {
-            ok: false,
-            status: "incerto",
-            amount: valor,
-            detail: tx(m.incerto),
-          };
-        }
-      }
-      if (!r.ok) {
-        return { ok: false, status: "recusado", detail: String(r.error || tx(m.recusado)) };
-      }
-      this._push("coins", tx(m.enviouPara, { valor: fmtThousands(valor), nick: real }));
-      return {
-        ok: true,
-        status: "enviado",
-        amount: valor,
-        fee,
-        net: _int(r.liquido, valor - fee) || valor - fee,
-        to: real,
-      };
-    });
   }
 
   // ------------------------------------------------------------------ 4) Mercado
@@ -1323,12 +1154,6 @@ export class FeaturesManager {
       autoPrey: Boolean(this.conn.acc.autoPrey),
       prey: this.preyView(),
       boss: { auto: Boolean(boss.auto), autoKey: boss.autoKey ?? null, bosses: this.bosses() },
-      bank: {
-        min: BANK_MIN,
-        feePct: Math.trunc(BANK_FEE * 100),
-        levelMin: BANK_LEVEL_MIN,
-        cooldownS: BANK_COOLDOWN_S,
-      },
       market: this.marketCfg(),
       events: [...this.feed],
     };

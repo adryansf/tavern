@@ -1,5 +1,5 @@
 /**
- * Rotas de features (/api/features/*): auto-venda, juntar coins, anúncios, prey, boss e
+ * Rotas de features (/api/features/*): auto-venda, anúncios, prey, boss e
  * oferenda/sacrifício. Os testes só de lógica (avisos, auto-prey) ficam em features.test.ts.
  *
  * Conexão real do projeto (sem rede) e um AccountManager mínimo (get/connections).
@@ -95,7 +95,6 @@ function makeEnv() {
   const spawn = (data: Dict) => {
     const id: number = store.addAccount(data);
     const conn = new M.conn.AccountConnection(M.config.buildAccountConfig(store.getAccount(id)), settings);
-    conn.features.bankCooldownS = 0.0;
     conns.set(conn.acc.index, conn);
     return id;
   };
@@ -115,20 +114,6 @@ function makeEnv() {
   router.use(auth.middleware());
   M.api.registerFeatureRoutes(router, mgr, store);
   return { c: new TestClient(router), mgr, c1, c2, ws1, ws2, a1, a2, store };
-}
-
-function bankResponder(destLevel = 50, refuse: string | null = null) {
-  return (f: Dict): Dict[] => {
-    if (f.t === "banco.consultar") {
-      if (refuse) return [batalha({ k: "bancoDestino", pedido: f.nick, erro: refuse })];
-      return [batalha({ k: "bancoDestino", pedido: f.nick, nick: f.nick, level: destLevel })];
-    }
-    if (f.t === "banco.coins") {
-      return [batalha({ k: "amigoCoinsEnviou", nick: f.nick, valor: f.valor,
-        liquido: f.valor - M.features.bankFee(f.valor) })];
-    }
-    return [];
-  };
 }
 
 function protResponder(prot: number[], okKind: string) {
@@ -168,55 +153,17 @@ describe("features api", () => {
     expect((await c.get("/api/accounts/99/features")).status).toBe(404);
   });
 
-  // ---------------------------------------------------------------- 3) Juntar coins
-  it("consolidate preview respects reserve, min and target", async () => {
+  // ---------------------------------------------------------------- Banco
+  // Os Termos de Uso só permitem transações entre contas da mesma pessoa no Mercado da Comunidade:
+  // o "Juntar coins" (banco.consultar + banco.coins) foi removido e não pode voltar por engano.
+  it("coin consolidation routes no longer exist", async () => {
     const { c, a1, a2, ws1, ws2 } = makeEnv();
-    const body = { target: "Brock", accounts: [a1, a2], reserve: 11_500 };
-    let r = (await c.post("/api/coins/consolidate/preview", { json: body })).body;
-    const [p1, p2] = r.plan;
-    expect([p1.status, p1.amount, p1.fee, p1.net]).toEqual(["ok", 488_500, 73_275, 415_225]);
-    expect(p2.status).toBe("skip");
-    expect(p2.detail).toContain("mínimo"); // 12.000 - 11.500 = 500 < 1.000
-    expect(r.total).toEqual({ accounts: 1, amount: 488_500, fee: 73_275, net: 415_225 });
-    // A própria conta de destino nunca envia para si mesma.
-    r = (await c.post("/api/coins/consolidate/preview", { json: { ...body, target: "ash" } })).body;
-    expect(r.plan[0].status).toBe("skip");
-    expect(r.plan[0].detail).toContain("destino");
-    expect((await c.post("/api/coins/consolidate/preview", { json: { ...body, target: "a b" } })).status).toBe(400);
+    const body = { target: "Brock", accounts: [a1, a2], reserve: 0, confirm: true };
+    expect((await c.post("/api/coins/consolidate/preview", { json: body })).status).toBe(404);
+    expect((await c.post("/api/coins/consolidate", { json: body })).status).toBe(404);
     expect(ws1.sent).toEqual([]);
     expect(ws2.sent).toEqual([]);
-  });
-
-  it("consolidate requires confirm and sends per account", async () => {
-    const { c, a1, a2, ws1, ws2 } = makeEnv();
-    const body = { target: "Brock", accounts: [a1, a2], reserve: 2_000 };
-    const r0 = await c.post("/api/coins/consolidate", { json: body });
-    expect(r0.status).toBe(400);
-    expect(ws1.sent).toEqual([]);
-    ws1.responder = ws2.responder = bankResponder();
-    const r = (await c.post("/api/coins/consolidate", { json: { ...body, confirm: true } })).body;
-    expect(ws1.sent).toEqual([{ t: "banco.consultar", nick: "Brock" }, { t: "banco.coins", nick: "Brock", valor: 498_000 }]);
-    expect(ws2.sent).toEqual([{ t: "banco.consultar", nick: "Brock" }, { t: "banco.coins", nick: "Brock", valor: 10_000 }]);
-    expect(r.results.map((x: Dict) => x.status)).toEqual(["enviado", "enviado"]);
-    expect(r.total.amount).toBe(508_000);
-    expect(r.total.fee).toBe(74_700 + 1_500);
-  });
-
-  it("consolidate stops when destination is refused", async () => {
-    const { c, a1, ws1 } = makeEnv();
-    ws1.responder = bankResponder(50, "banco.nickNaoEncontrado");
-    const r = (await c.post("/api/coins/consolidate", { json: { target: "Ninguem", accounts: [a1], confirm: true } })).body;
-    expect(ws1.sent).toEqual([{ t: "banco.consultar", nick: "Ninguem" }]); // banco.coins nunca saiu
-    expect(r.results[0].status).toBe("recusado");
-    expect(r.results[0].detail).toContain("nickNaoEncontrado");
-  });
-
-  it("consolidate refuses low level destination", async () => {
-    const { c, a1, ws1 } = makeEnv();
-    ws1.responder = bankResponder(5);
-    const r = (await c.post("/api/coins/consolidate", { json: { target: "Novato", accounts: [a1], confirm: true } })).body;
-    expect(ws1.sent.map((f) => f.t)).toEqual(["banco.consultar"]);
-    expect(r.results[0].status).toBe("recusado");
+    expect((await c.get(`/api/accounts/${a1}/features`)).body).not.toHaveProperty("bank");
   });
 
   // ---------------------------------------------------------------- 4) Mercado
@@ -348,22 +295,6 @@ describe("features api", () => {
     expect(ws.sent.at(-1)).toEqual({ t: "sacrificio.sacrificar", pokemonIds: [2] });
     const cand = (await c.get(`/api/accounts/${a1}/destroy/candidates`)).body.pokemons;
     expect(new Set(cand.filter((p: Dict) => p.allowed).map((p: Dict) => p.id))).toEqual(new Set([2, 5]));
-  });
-
-  it("consolidate handles an account removed mid-batch without crashing", async () => {
-    const { c, mgr, a1, a2, ws1 } = makeEnv();
-    const origGet = mgr.get;
-    let removedA2 = false;
-    ws1.responder = (f) => {
-      if (f.t === "banco.coins") removedA2 = true;
-      return bankResponder()(f);
-    };
-    mgr.get = (id: number) => (removedA2 && id === a2 ? null : origGet(id));
-    const r = await c.post("/api/coins/consolidate", {
-      json: { target: "Brock", accounts: [a1, a2], reserve: 2_000, confirm: true },
-    });
-    expect(r.status).toBe(200);
-    expect(r.body.results.map((x: Dict) => [x.id, x.status])).toEqual([[a1, "enviado"], [a2, "offline"]]);
   });
 
   it("oferenda limit of five", async () => {

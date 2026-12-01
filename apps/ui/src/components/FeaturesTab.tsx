@@ -1,21 +1,18 @@
-import { Check, Coins, Crown, Flame, Gift, Loader2, RefreshCw, ShoppingBag, Store, Target } from "lucide-react";
+import { Coins, Crown, Flame, Gift, Loader2, RefreshCw, ShoppingBag, Store, Target } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { ConfirmDialog } from "@/components/ui";
 import { numId } from "@/lib/actions";
 import {
-  bankFee,
   featuresApi,
   PREY_BONUS_LABEL,
   preyValueText,
-  type ConsolidateRow,
-  type ConsolidateTotal,
   type DestroyCandidate,
   type FeaturesView,
   type NewListing,
 } from "@/lib/features";
 import { marketApi, type Listing } from "@/lib/market";
-import { useAccount, useAccountIds, useAccountsMap } from "@/lib/telemetry";
+import { useAccount } from "@/lib/telemetry";
 import { fmtDec, fmtInt, fmtShort } from "@/lib/utils";
 import { msgs, useLocale, useT } from "@/lib/i18n";
 
@@ -248,85 +245,6 @@ const m = msgs({
   resgatarBoost: { pt: "Resgatar boost", en: "Claim boost", es: "Reclamar boost" },
   liberados: { pt: "{a} liberado(s) · {b} bloqueado(s)", en: "{a} allowed · {b} blocked", es: "{a} permitido(s) · {b} bloqueado(s)" },
   nota: { pt: "nota {n}", en: "score {n}", es: "nota {n}" },
-  juntarGoldTitulo: { pt: "Transferir Gold (Banco)", en: "Transfer Gold (Bank)", es: "Transferir Oro (Banco)" },
-  contasOrigem: { pt: "Contas de origem", en: "Source accounts", es: "Cuentas de origen" },
-  consolidateIntro: {
-    pt: () => (
-      <>
-        Envia, pelo Banco do jogo, o Gold <b>acima da reserva</b> de cada conta marcada para o nick de destino. A taxa de <b>15% é queimada</b>, o mínimo é {fmtInt(1000)} Gold por
-        envio, as duas pontas precisam de nível 10 e <b>o envio não se desfaz</b>. Nada é enviado sem a sua confirmação.
-      </>
-    ),
-    en: () => (
-      <>
-        Sends, through the game's Bank, the Gold <b>above the reserve</b> of each selected account to the target nick. The <b>15% fee is burned</b>, the minimum is {fmtInt(1000)} Gold per
-        transfer, both ends need level 10 and <b>transfers can't be undone</b>. Nothing is sent without your confirmation.
-      </>
-    ),
-    es: () => (
-      <>
-        Envía, por el Banco del juego, el Oro <b>por encima de la reserva</b> de cada cuenta marcada al nick de destino. La tasa del <b>15% se quema</b>, el mínimo es {fmtInt(1000)} Oro por
-        envío, ambos extremos necesitan nivel 10 y <b>el envío no se deshace</b>. Nada se envía sin tu confirmación.
-      </>
-    ),
-  },
-  nickDestino: { pt: "Nick de destino", en: "Target nick", es: "Nick de destino" },
-  reserva: { pt: "Reserva por conta (Gold que fica)", en: "Reserve per account (Gold to keep)", es: "Reserva por cuenta (Oro que se queda)" },
-  marcarTodas: { pt: "Marcar todas", en: "Select all", es: "Marcar todas" },
-  limpar: { pt: "Limpar", en: "Clear", es: "Limpiar" },
-  simular: { pt: "Simular", en: "Simulate", es: "Simular" },
-  enviarGold: { pt: "Enviar Gold", en: "Send Gold", es: "Enviar Oro" },
-  thConta: { pt: "Conta", en: "Account", es: "Cuenta" },
-  thSaldo: { pt: "Saldo", en: "Balance", es: "Saldo" },
-  thEnvia: { pt: "Envia", en: "Sends", es: "Envía" },
-  thTaxa: { pt: "Taxa", en: "Fee", es: "Tasa" },
-  thChega: { pt: "Chega", en: "Arrives", es: "Llega" },
-  thSituacao: { pt: "Situação", en: "Status", es: "Estado" },
-  vaiEnviar: { pt: "vai enviar", en: "will send", es: "se enviará" },
-  enviado: { pt: "Enviado", en: "Sent", es: "Enviado" },
-  total: { pt: "Total", en: "Total", es: "Total" },
-  totalMsg: {
-    pt: (v: { label: string; amount: string; n: number; fee: string; net: string; alvo: string }) => (
-      <>
-        {v.label}: <b className="text-fg">{v.amount}</b> Gold de {v.n} conta(s) · taxa {v.fee} · chegam{" "}
-        <b className="text-coin">{v.net}</b> em {v.alvo}
-      </>
-    ),
-    en: (v: { label: string; amount: string; n: number; fee: string; net: string; alvo: string }) => (
-      <>
-        {v.label}: <b className="text-fg">{v.amount}</b> Gold from {v.n} account(s) · fee {v.fee} ·{" "}
-        <b className="text-coin">{v.net}</b> arrive at {v.alvo}
-      </>
-    ),
-    es: (v: { label: string; amount: string; n: number; fee: string; net: string; alvo: string }) => (
-      <>
-        {v.label}: <b className="text-fg">{v.amount}</b> Oro de {v.n} cuenta(s) · tasa {v.fee} · llegan{" "}
-        <b className="text-coin">{v.net}</b> a {v.alvo}
-      </>
-    ),
-  },
-  confirmarTransf: { pt: "Confirmar transferência?", en: "Confirm transfer?", es: "¿Confirmar transferencia?" },
-  enviar: { pt: "Enviar", en: "Send", es: "Enviar" },
-  confirmMsg: {
-    pt: (v: { amount: string; n: number; alvo: string; net: string; fee: string }) => (
-      <>
-        Enviar <b>{v.amount}</b> Gold de {v.n} conta(s) para <b>{v.alvo}</b>. Chegam {v.net}; a taxa de{" "}
-        {v.fee} é queimada. <b>Confira o nick: o envio não se desfaz.</b>
-      </>
-    ),
-    en: (v: { amount: string; n: number; alvo: string; net: string; fee: string }) => (
-      <>
-        Send <b>{v.amount}</b> Gold from {v.n} account(s) to <b>{v.alvo}</b>. {v.net} arrive; the{" "}
-        {v.fee} fee is burned. <b>Double-check the nick: transfers can't be undone.</b>
-      </>
-    ),
-    es: (v: { amount: string; n: number; alvo: string; net: string; fee: string }) => (
-      <>
-        Enviar <b>{v.amount}</b> Oro de {v.n} cuenta(s) a <b>{v.alvo}</b>. Llegan {v.net}; la tasa de{" "}
-        {v.fee} se quema. <b>Revisa el nick: el envío no se deshace.</b>
-      </>
-    ),
-  },
 });
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -959,197 +877,5 @@ function DestroySection({ accId, offline, ask, act }: { accId: string; offline: 
         </>
       )}
     </Section>
-  );
-}
-
-/** Rótulo de cada situação devolvida pelo núcleo (o valor em si continua igual na lógica). */
-const STATUS_LABEL: Record<string, { pt: string; en: string; es: string }> = {
-  skip: { pt: "skip", en: "skip", es: "omitida" },
-  enviado: { pt: "enviado", en: "sent", es: "enviado" },
-  recusado: { pt: "recusado", en: "refused", es: "rechazado" },
-  timeout: { pt: "timeout", en: "timeout", es: "tiempo agotado" },
-  incerto: { pt: "incerto", en: "uncertain", es: "incierto" },
-  offline: { pt: "offline", en: "offline", es: "offline" },
-};
-
-/** "Juntar coins": envia o ouro acima da reserva de várias contas para um nick (Banco do jogo, taxa de 15% queimada). */
-export function ConsolidateCoinsPanel() {
-  const t = useT();
-  const ids = useAccountIds();
-  const accounts = useAccountsMap();
-  const [target, setTarget] = useState("");
-  const [reserve, setReserve] = useState(100_000);
-  const [sel, setSel] = useState<string[]>([]);
-  const [plan, setPlan] = useState<{ rows: ConsolidateRow[]; total: ConsolidateTotal } | null>(null);
-  const [results, setResults] = useState<{ rows: ConsolidateRow[]; total: ConsolidateTotal } | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(false);
-  const nums = sel.map(numId);
-  const nickOk = /^[a-zA-Z0-9_]{3,16}$/.test(target.trim());
-
-  const preview = async () => {
-    setBusy(true);
-    setErr(null);
-    setResults(null);
-    try {
-      const r = await featuresApi.consolidatePreview(target.trim(), nums, reserve);
-      setPlan({ rows: r.plan, total: r.total });
-    } catch (e) {
-      setErr(errMsg(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const send = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      const r = await featuresApi.consolidate(target.trim(), nums, reserve);
-      setResults({ rows: r.results, total: r.total });
-      setPlan(null);
-    } catch (e) {
-      setErr(errMsg(e));
-    } finally {
-      setBusy(false);
-      setConfirm(false);
-    }
-  };
-  const rows = results?.rows ?? plan?.rows ?? [];
-  const total = results?.total ?? plan?.total;
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-1.5 text-sm font-semibold text-fg">
-        <Coins className="size-4 text-coin" aria-hidden />
-        {t(m.juntarGoldTitulo)}
-      </div>
-      <p className="text-xs text-mute">{t(m.consolidateIntro)}</p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <label className="text-xs text-mute">
-          {t(m.nickDestino)}
-          <input className={inputCls} value={target} maxLength={16} onChange={(e) => { setTarget(e.target.value); setPlan(null); }} list="consolidate-nicks" />
-          <datalist id="consolidate-nicks">
-            {ids.map((id) => accounts[id] && <option key={id} value={accounts[id].nick} />)}
-          </datalist>
-        </label>
-        <label className="text-xs text-mute">
-          {t(m.reserva)}
-          <input className={inputCls} type="number" min={0} value={reserve} onChange={(e) => { setReserve(Math.max(0, Math.floor(Number(e.target.value) || 0))); setPlan(null); }} />
-        </label>
-      </div>
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" className="btn px-2 py-1 text-xs" onClick={() => { setSel(ids.filter((id) => accounts[id]?.nick.toLowerCase() !== target.trim().toLowerCase())); setPlan(null); }}>
-            {t(m.marcarTodas)}
-          </button>
-          <button type="button" className="btn px-2 py-1 text-xs" onClick={() => { setSel([]); setPlan(null); }}>
-            {t(m.limpar)}
-          </button>
-        </div>
-        <div role="group" aria-label={t(m.contasOrigem)} className="flex flex-wrap gap-1.5">
-          {ids.map((id) => {
-            const a = accounts[id];
-            if (!a) return null;
-            const on = sel.includes(id);
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={on}
-                data-active={on || undefined}
-                className="btn px-2.5 py-1 text-xs"
-                onClick={() => { setSel((s) => (on ? s.filter((x) => x !== id) : [...s, id])); setPlan(null); }}
-              >
-                {on && <Check className="size-3.5 shrink-0" aria-hidden />}
-                <span>{a.nick} · {fmtShort(a.gold)}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      <div className="flex gap-2">
-        <button type="button" className="btn" disabled={busy || !nickOk || sel.length === 0} onClick={() => void preview()}>
-          {t(m.simular)}
-        </button>
-        <button
-          type="button"
-          className="btn" data-active="true"
-          disabled={busy || !plan || plan.total.accounts === 0}
-          onClick={() => setConfirm(true)}
-        >
-          {t(m.enviarGold)}
-        </button>
-      </div>
-      {err && <p className="text-xs text-danger">{err}</p>}
-      {rows.length > 0 && (
-        <div className="overflow-auto rounded-lg border border-line">
-          <table className="w-full text-xs">
-            <thead className="bg-tile text-left text-mute">
-              <tr>
-                <th className="px-2 py-1.5">{t(m.thConta)}</th>
-                <th className="px-2 py-1.5 text-right">{t(m.thSaldo)}</th>
-                <th className="px-2 py-1.5 text-right">{t(m.thEnvia)}</th>
-                <th className="px-2 py-1.5 text-right">{t(m.thTaxa)}</th>
-                <th className="px-2 py-1.5 text-right">{t(m.thChega)}</th>
-                <th className="px-2 py-1.5">{t(m.thSituacao)}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.account} className="border-t border-line">
-                  <td className="px-2 py-1.5 text-fg">{r.nick ?? r.account}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums">{fmtInt(r.gold)}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums">{r.amount ? fmtInt(r.amount) : "—"}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums">{r.amount ? fmtInt(r.fee || bankFee(r.amount)) : "—"}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums">{r.amount ? fmtInt(r.net) : "—"}</td>
-                  <td className={`px-2 py-1.5 ${r.status === "enviado" || r.status === "ok" ? "text-success" : r.status === "skip" ? "text-mute" : "text-danger"}`}>
-                    {r.status === "ok" ? t(m.vaiEnviar) : STATUS_LABEL[r.status] ? t(STATUS_LABEL[r.status]) : r.status}
-                    {r.detail ? ` · ${r.detail}` : ""}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {total && (
-        <p className="text-xs text-mute">
-          {t(m.totalMsg, {
-            label: results ? t(m.enviado) : t(m.total),
-            amount: fmtInt(total.amount),
-            n: total.accounts,
-            fee: fmtInt(total.fee),
-            net: fmtInt(total.net),
-            alvo: target.trim(),
-          })}
-        </p>
-      )}
-      {typeof document !== "undefined" &&
-        createPortal(
-          <ConfirmDialog
-            open={confirm}
-            title={t(m.confirmarTransf)}
-            confirmLabel={t(m.enviar)}
-            busy={busy}
-            message={
-              plan ? (
-                t(m.confirmMsg, {
-                  amount: fmtInt(plan.total.amount),
-                  n: plan.total.accounts,
-                  alvo: target.trim(),
-                  net: fmtInt(plan.total.net),
-                  fee: fmtInt(plan.total.fee),
-                })
-              ) : (
-                ""
-              )
-            }
-            onConfirm={() => void send()}
-            onCancel={() => setConfirm(false)}
-          />,
-          document.body,
-        )}
-    </div>
   );
 }

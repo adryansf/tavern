@@ -1,12 +1,12 @@
 /**
- * Rotas do painel para os recursos de features.ts (auto-venda, prey, boss, banco, anúncios, oferenda/sacrifício).
+ * Rotas do painel para os recursos de features.ts (auto-venda, prey, boss, anúncios, oferenda/sacrifício).
  *
- * Ações irreversíveis (enviar coins, anunciar/cancelar no mercado, oferenda, sacrifício) exigem `confirm: true` no
+ * Ações irreversíveis (anunciar/cancelar no mercado, oferenda, sacrifício) exigem `confirm: true` no
  * corpo e só acontecem por pedido explícito do usuário — nada aqui roda sozinho.
  */
-import { ConnectionClosedError, Mutex, Res, json, msgs, pyFloat, pyInt, sorted, tx, type Dict, type Router } from "@tavern/core";
+import { ConnectionClosedError, Res, json, msgs, pyFloat, pyInt, sorted, tx, type Dict, type Router } from "@tavern/core";
 import type { AccountConnection } from "../connection.ts";
-import { BANK_MIN, NICK_OK, FeatureError, destroyBlockReason } from "../features.ts";
+import { FeatureError, destroyBlockReason } from "../features.ts";
 import type { AccountManager } from "../manager.ts";
 import type { Store } from "../store.ts";
 import { F, opt, pathInt, validateBody } from "./validate.ts";
@@ -16,12 +16,6 @@ export const PreyRollIn = { cartela: F.int({ ge: 0, le: 1 }) };
 export const PreyChooseIn = { cartela: F.int({ ge: 0, le: 1 }), pk: F.int({ ge: 1 }) };
 export const BossAutoIn = { ativo: F.bool(), key: F.str({ minLength: 1, maxLength: 64 }) };
 export const BossEnterIn = { key: F.str({ minLength: 1, maxLength: 64 }) };
-export const ConsolidateIn = {
-  target: F.str({ minLength: 3, maxLength: 16 }),
-  accounts: F.list(F.int(), { minLength: 1, maxLength: 200 }),
-  reserve: F.int({ default: 0, ge: 0 }),
-  confirm: F.bool({ default: false }),
-};
 export const ListingIn = {
   tipo: F.literal(["item", "pokemon"]),
   itemId: opt(F.int({ ge: 1 })),
@@ -52,12 +46,6 @@ const m = msgs({
   semConta: { pt: "conta não encontrada ou desligada", en: "account not found or turned off", es: "cuenta no encontrada o apagada" },
   offline: { pt: "A conta está offline.", en: "The account is offline.", es: "La cuenta está desconectada." },
   contaOffline: { pt: "conta offline", en: "account offline", es: "cuenta desconectada" },
-  nickInvalido: { pt: "Nick de destino inválido.", en: "Invalid target nick.", es: "Nick de destino no válido." },
-  emAndamento: {
-    pt: "Já há uma transferência em andamento.",
-    en: "A transfer is already in progress.",
-    es: "Ya hay una transferencia en curso.",
-  },
   nada: { pt: "Nada para alterar.", en: "Nothing to change.", es: "Nada que cambiar." },
   semProtegidos: {
     pt: "O jogo não devolveu a lista de protegidos.",
@@ -81,8 +69,6 @@ export const isRuntimeError = (e: unknown): e is Error =>
   e instanceof ConnectionClosedError || (e instanceof Error && e.constructor === Error);
 
 export function registerFeatureRoutes(router: Router, manager: AccountManager, store: Store): void {
-  const consolidateLock = new Mutex();
-
   function onlineConn(accId: number): AccountConnection | Res {
     const conn = manager.get(accId);
     if (conn == null) return _err(tx(m.semConta), 404);
@@ -174,76 +160,6 @@ export function registerFeatureRoutes(router: Router, manager: AccountManager, s
     const conn = onlineConn(accId);
     if (isRes(conn)) return conn;
     return run(() => conn.features.bossLeave());
-  });
-
-  // ------------------------------------------------------------------ 3) Juntar coins
-  function consolidatePlan(body: Dict): Dict[] {
-    const out: Dict[] = [];
-    for (const accId of new Set<number>(body.accounts)) {
-      const conn = manager.get(accId);
-      if (conn == null) {
-        out.push({ account: `acc${accId}`, id: accId, nick: null, gold: 0, level: 0, amount: 0,
-          fee: 0, net: 0, status: "skip", detail: tx(m.semConta) });
-        continue;
-      }
-      out.push(conn.features.bankPlan(body.target.trim(), body.reserve));
-    }
-    return out;
-  }
-
-  function planSummary(plan: Dict[]): Dict {
-    const ok = plan.filter((p) => p.status === "ok");
-    const s = (k: string) => ok.reduce((a, p) => a + (p[k] as number), 0);
-    return { accounts: ok.length, amount: s("amount"), fee: s("fee"), net: s("net") };
-  }
-
-  /** Simula o "Juntar coins": quanto cada conta enviaria ao destino (nada é enviado). */
-  router.post("/api/coins/consolidate/preview", (req) => {
-    const body = validateBody(req, ConsolidateIn);
-    if (!NICK_OK.test(body.target.trim())) return _err(tx(m.nickInvalido));
-    const plan = consolidatePlan(body);
-    return { ok: true, target: body.target.trim(), reserve: body.reserve, min: BANK_MIN,
-      plan, total: planSummary(plan) };
-  });
-
-  /**
-   * Envia (banco.coins) o ouro acima da reserva de cada conta escolhida para o nick de destino.
-   * IRREVERSÍVEL (taxa de 15% queimada): exige confirm=true; uma conta por vez; nunca automático.
-   */
-  router.post("/api/coins/consolidate", async (req) => {
-    const body = validateBody(req, ConsolidateIn);
-    if (!body.confirm) return _err(tx(NEED_CONFIRM));
-    const target: string = body.target.trim();
-    if (!NICK_OK.test(target)) return _err(tx(m.nickInvalido));
-    if (consolidateLock.locked) return _err(tx(m.emAndamento), 409);
-    return consolidateLock.run(async () => {
-      const results: Dict[] = [];
-      for (const p of consolidatePlan(body)) {
-        if (p.status !== "ok") {
-          results.push(p);
-          continue;
-        }
-        const conn = manager.get(p.id);
-        if (conn == null) {
-          results.push({ ...p, ok: false, status: "offline", detail: tx(m.contaOffline) });
-          continue;
-        }
-        let res: Dict;
-        try {
-          res = await conn.features.bankSend(target, p.amount);
-        } catch (e) {
-          if (e instanceof FeatureError) res = { ok: false, status: "recusado", detail: e.message };
-          else if (isRuntimeError(e)) res = { ok: false, status: "offline", detail: e.message || tx(m.contaOffline) };
-          else throw e;
-        }
-        const rest = Object.fromEntries(Object.entries(res).filter(([k]) => k !== "ok"));
-        results.push({ ...p, ...rest, ok: Boolean(res.ok) });
-      }
-      const sent = results.filter((x) => x.status === "enviado");
-      const s = (k: string) => sent.reduce((a, x) => a + ((x[k] as number) ?? 0), 0);
-      return { ok: true, target, results,
-        total: { accounts: sent.length, amount: s("amount"), fee: s("fee"), net: s("net") } };
-    });
   });
 
   // ------------------------------------------------------------------ 4) Vender no mercado

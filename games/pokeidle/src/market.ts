@@ -2,9 +2,9 @@
  * Cliente do Mercado da Comunidade (por conta): consultas, histórico, carteira de Gemas
  * (somente leitura) e compra de um anúncio.
  *
- * Este cliente NUNCA envia `orbs.sacar` nem `banco.coins`: saque de Gemas fica de fora de propósito
- * (dinheiro real, sem estorno). O envio de coins (ouro do jogo) só existe em features.ts, pelo
- * "Juntar coins" do painel, com confirmação explícita do usuário.
+ * O app NUNCA envia `orbs.sacar` nem `banco.coins`: saque de Gemas fica de fora de propósito
+ * (dinheiro real, sem estorno), e os Termos de Uso do jogo só permitem transações entre contas da
+ * mesma pessoa dentro do Mercado da Comunidade — o envio de coins pelo Banco não existe aqui.
  */
 import {
   createLogger,
