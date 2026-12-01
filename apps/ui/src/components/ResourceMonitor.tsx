@@ -1,8 +1,7 @@
 import { Activity, Cpu, MemoryStick, X } from "lucide-react";
 import { useHideDeckViews } from "@/lib/deckOverlay";
 import { useEscape } from "@/lib/escape";
-import { useResourceSnapshot } from "@/lib/resources";
-import { fmtDec, fmtInt } from "@/lib/utils";
+import { cpuLabel, memoryLabel, useResourceSnapshot } from "@/lib/resources";
 import { msgs, useT } from "@/lib/i18n";
 
 const m = msgs({
@@ -32,9 +31,6 @@ const m = msgs({
   nenhuma: { pt: "Nenhuma conta aberta.", en: "No accounts open.", es: "No hay cuentas abiertas." },
   coletando: { pt: "Coletando métricas do aplicativo…", en: "Collecting app metrics…", es: "Recopilando métricas de la aplicación…" },
 });
-
-const cpuLabel = (value: number) => `${fmtDec(value, value < 10 ? 1 : 0)}%`;
-const memoryLabel = (value: number) => (value >= 1024 ? `${fmtDec(value / 1024, 1)} GB` : `${fmtInt(value)} MB`);
 
 function Metric({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
