@@ -104,20 +104,15 @@ const isWebUrl = (url: string) => {
 };
 
 /**
- * Deixa o user agent igual ao de um Chrome comum: tira "Electron/x" e "<nome do app>/x".
- * Vários sites recusam login em navegadores "estranhos".
+ * O user agent fica o original do Electron (com "Electron/x"), de propósito. Disfarçá-lo de Chrome comum faz o
+ * Cloudflare Turnstile reprovar ("Falha na verificação"): a página diz ser Chrome mas não tem o que o Chrome tem
+ * (ex.: `window.chrome` vazio), e essa inconsistência pesa mais do que se declarar Electron. Testado no lolidle.com.
  */
-const UA_KEEP = new Set(["mozilla", "applewebkit", "chrome", "safari", "version", "mobile", "gecko"]);
-export function cleanUserAgent(ua: string): string {
-  return ua.replace(/\s([\w.-]+)\/\S+/g, (m, name: string) => (UA_KEEP.has(name.toLowerCase()) ? m : ""));
-}
-
 const preparedSessions = new WeakSet<Electron.Session>();
 function prepareSession(ses: Electron.Session): void {
   if (preparedSessions.has(ses)) return;
   preparedSessions.add(ses);
   restrictPermissions(ses);
-  ses.setUserAgent(cleanUserAgent(ses.getUserAgent()));
 }
 
 /**

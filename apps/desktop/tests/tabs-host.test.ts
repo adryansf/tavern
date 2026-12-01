@@ -134,12 +134,6 @@ describe("TabsHost — páginas sem automação", () => {
     expect(mod.normalizeUrl("file:///etc/passwd")).toBeNull();
     expect(mod.normalizeUrl("")).toBeNull();
     expect(mod.normalizeUrl(42)).toBeNull();
-    expect(mod.cleanUserAgent("Mozilla/5.0 Tavern/0.1.0 Chrome/146.0.0.0 Electron/45.4.1 Safari/537.36")).toBe(
-      "Mozilla/5.0 Chrome/146.0.0.0 Safari/537.36",
-    );
-    expect(
-      mod.cleanUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Tavern/0.1.0 Chrome/146.0.0.0 Electron/45.4.1 Safari/537.36"),
-    ).toBe("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36");
   });
 
   it("cria cada aba numa sessão própria, sem preload nem script injetado, e persiste a lista", async () => {
@@ -158,14 +152,15 @@ describe("TabsHost — páginas sem automação", () => {
       expect(v.webContents.debugger).toBeUndefined();
       expect(v.webContents.loadURL).toHaveBeenCalledWith("https://jogo.io/");
     }
-    // Permissões sensíveis negadas e user agent limpo em cada sessão.
+    // Permissões sensíveis negadas em cada sessão. O user agent NÃO é trocado: disfarçar de Chrome faz o
+    // Cloudflare Turnstile reprovar (veja prepareSession em tabs-host.ts).
     const ses = sessions.get(`persist:game-t:${a.id}`);
     const decide = ses.setPermissionRequestHandler.mock.calls[0][0];
     const answers: boolean[] = [];
     decide(null, "media", (ok: boolean) => answers.push(ok));
     decide(null, "fullscreen", (ok: boolean) => answers.push(ok));
     expect(answers).toEqual([false, true]);
-    expect(ses.setUserAgent).toHaveBeenCalledWith("Mozilla/5.0 Chrome/146.0.0.0 Safari/537.36");
+    expect(ses.setUserAgent).not.toHaveBeenCalled();
     expect(mainWin.contentView.children).toEqual([va, vb]);
 
     const saved = JSON.parse(readFileSync(file, "utf8"));
