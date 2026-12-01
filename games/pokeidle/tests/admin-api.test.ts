@@ -82,6 +82,32 @@ describe("admin api", () => {
     expect(j.warnings.some((w: string) => /proxy/i.test(w))).toBe(false);
   });
 
+  it("all accounts share the app's device id; a different pasted id is replaced, with a warning", async () => {
+    const { c, store } = makeClient();
+    const first = (await post(c, { text: GOOD_JSON })).body;
+    expect(first.warnings).toEqual([]);
+    const other = JSON.stringify({ nick: "Misty", token: "tok_" + "m".repeat(30), dispositivo: "dev-outro-99" });
+    const second = (await post(c, { text: other })).body;
+    expect(second.ok).toBe(true);
+    expect(second.warnings).toHaveLength(1);
+    expect(store.listAccounts().map((r) => r.device_id)).toEqual(["dev-12345678", "dev-12345678"]);
+    expect(store.allSettings()).not.toHaveProperty("device_id"); // não vaza pela API de configurações
+  });
+
+  it("login window starts with the app's device id once there is an account", async () => {
+    const { c, store } = makeClient({ browser: fakeBrowser() });
+    const seen: (string | undefined)[] = [];
+    admin.loginWindow.run = async (_b, o) => {
+      seen.push(o?.deviceId);
+      return { nick: "Ash", token: TOKEN, dispositivo: o?.deviceId || "dev-do-jogo-1" };
+    };
+    expect((await c.post("/api/login-window")).status).toBe(200);
+    expect(seen).toEqual([undefined]); // primeira conta: o jogo gera o ID
+    expect((await post(c, { nick: "Ash", token: TOKEN })).status).toBe(200);
+    expect((await c.post("/api/login-window")).status).toBe(200);
+    expect(seen[1]).toBe(store.sharedDeviceId());
+  });
+
   it.each([
     { text: "" }, { text: "abc" }, { text: JSON.stringify({ nick: "A" }) },
     { nick: "Ash", token: "curto" }, { nick: "", token: TOKEN },
@@ -361,7 +387,7 @@ describe("login pela janela do jogo", () => {
     expect(patchRes.status).toBe(200);
     expect(patchRes.text).not.toContain(freshTok);
     expect(store.getAccount(1)!.token).toBe(freshTok);
-    expect(store.getAccount(1)!.device_id).toBe("dev-relogin-1");
+    expect(store.getAccount(1)!.device_id).toBe(store.sharedDeviceId()); // o relogin não troca o ID do app
 
     const reuse = await c.patch("/api/accounts/1", { json: { login_id: loginId } });
     expect(reuse.status).toBe(400);

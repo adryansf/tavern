@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import type { Dict } from "@tavern/core";
 import { buildAccountConfig } from "../src/config.ts";
 import {
-  bankFee,
   cartelaValida,
   cartelasLiberadas,
   destroyBlockReason,
@@ -101,8 +100,6 @@ function makeEnv(opts?: {
   };
 
   fm = new FeaturesManager(conn, { isAutomationPaused: opts?.isAutomationPaused });
-  fm.bankCooldownS = 0;
-
   return {
     conn,
     fm,
@@ -151,88 +148,6 @@ describe("FeaturesManager — Avisos", () => {
     expect(notes[3]![1]).toContain("Entei");
     expect(notes[3]![3]).toEqual([["Drops", "Boss Token×2", false]]);
     expect(fm.feed.map((e) => e.kind)).toEqual(["bossMorto", "ovoChocou", "marketExpirou", "marketVendido"]);
-  });
-});
-
-// ---------------------------------------------------------------- 3) Banco
-describe("FeaturesManager — Banco", () => {
-  function bankResponder(opts?: { destLevel?: number; refuse?: string }) {
-    const destLevel = opts?.destLevel ?? 50;
-    return (f: Dict): Dict[] => {
-      if (f.t === "banco.consultar") {
-        if (opts?.refuse) {
-          return [batalha({ k: "bancoDestino", pedido: f.nick, erro: opts.refuse })];
-        }
-        return [batalha({ k: "bancoDestino", pedido: f.nick, nick: f.nick, level: destLevel })];
-      }
-      if (f.t === "banco.coins") {
-        return [
-          batalha({
-            k: "amigoCoinsEnviou",
-            nick: f.nick,
-            valor: f.valor,
-            liquido: f.valor - bankFee(f.valor),
-          }),
-        ];
-      }
-      return [];
-    };
-  }
-
-  it("bankPlan respects reserve, min, target, and offline", () => {
-    const e1 = makeEnv({ gold: 500_000, nick: "Ash", id: 1 });
-    const e2 = makeEnv({ gold: 12_000, nick: "Misty", id: 2 });
-
-    const p1 = e1.fm.bankPlan("Brock", 11_500);
-    expect(p1.status).toBe("ok");
-    expect(p1.amount).toBe(488_500);
-    expect(p1.fee).toBe(73_275);
-    expect(p1.net).toBe(415_225);
-
-    const p2 = e2.fm.bankPlan("Brock", 11_500);
-    expect(p2.status).toBe("skip");
-    expect(p2.detail).toContain("mínimo");
-
-    const selfPlan = e1.fm.bankPlan("ash", 11_500);
-    expect(selfPlan.status).toBe("skip");
-    expect(selfPlan.detail).toContain("destino");
-    expect(e1.sent).toEqual([]);
-  });
-
-  it("bankSend consults destination then sends coins", async () => {
-    const e1 = makeEnv({ gold: 500_000 });
-    e1.setResponder(bankResponder());
-    const res = await e1.fm.bankSend("Brock", 498_000);
-    expect(e1.sent).toEqual([
-      { t: "banco.consultar", nick: "Brock" },
-      { t: "banco.coins", nick: "Brock", valor: 498_000 },
-    ]);
-    expect(res.ok).toBe(true);
-    expect(res.status).toBe("enviado");
-    expect(res.fee).toBe(74_700);
-    expect(res.net).toBe(498_000 - 74_700);
-  });
-
-  it("bankSend stops when destination is refused or low level", async () => {
-    const e1 = makeEnv();
-    e1.setResponder(bankResponder({ refuse: "banco.nickNaoEncontrado" }));
-    const r1 = await e1.fm.bankSend("Ninguem", 5000);
-    expect(e1.sent).toEqual([{ t: "banco.consultar", nick: "Ninguem" }]);
-    expect(r1.status).toBe("recusado");
-    expect(r1.detail).toContain("nickNaoEncontrado");
-
-    const e2 = makeEnv();
-    e2.setResponder(bankResponder({ destLevel: 5 }));
-    const r2 = await e2.fm.bankSend("Novato", 5000);
-    expect(e2.sent.map((f) => f.t)).toEqual(["banco.consultar"]);
-    expect(r2.status).toBe("recusado");
-  });
-
-  it("bankSend rejects invalid nick or self-transfer", async () => {
-    const { fm } = makeEnv();
-    await expect(fm.bankSend("a b", 5000)).rejects.toThrow(FeatureError);
-    await expect(fm.bankSend("ash", 5000)).rejects.toThrow(FeatureError);
-    await expect(fm.bankSend("Brock", 500)).rejects.toThrow(FeatureError);
   });
 });
 

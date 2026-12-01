@@ -32,7 +32,10 @@ apps/desktop (Electron)
   (DPAPI / Keychain / libsecret; disabled on Linux without a keyring).
 - Secret columns are stored sealed (`v1.` prefix) with AAD binding them to their slot:
   - `accounts.token` → AAD `account:<id>:token`; `accounts.device_id` → `account:<id>:device_id`
-  - settings `discord_webhook`, `telegram_bot_token` → `setting:<key>`
+  - settings `discord_webhook`, `telegram_bot_token`, `device_id` → `setting:<key>`
+- Device ID: one `id-dispositivo` for the whole app (setting `device_id`), copied to every `accounts.device_id`, like a
+  regular browser. The game counts accounts per device (its terms: up to 4), so the app never gives each account its
+  own ID. `AccountManager.startAll` unifies older installs; changing it on one account changes it on all.
   The Store receives a `SecretBox` (the Vault) in its constructor; tests use `plainBox`.
 - **Limit — browser-mode sessions**: an account in `"browser"` mode also has its session (`sessao` = `{nick, token}`)
   in the page's `localStorage`, inside the persistent partition `persist:pokeidle:acc<id>` under Electron's userData.
@@ -70,8 +73,8 @@ switch an account to the lightweight WebSocket protocol, and switch back to `"br
   `control: {mode, paused, reason, browserOpen}` per account (additive field; `automation` already exists and is unrelated).
 - "Open in browser" for a direct account: `POST /api/accounts/:id/open-browser` closes the direct socket, reconnects
   in browser mode with the session injected; when the window closes it returns to direct mode.
-- Login window (`/api/login-window`): implemented with `ctx.browser.open` (fresh profile, no injected session),
-  polling `readLocalStorage("sessao")` / `"id-dispositivo"`; `unavailable` when there is no browser bridge.
+- Login window (`/api/login-window`): implemented with `ctx.browser.open` (fresh profile, no injected session;
+  once the app has a device ID, the profile starts with it as `id-dispositivo`), polling `readLocalStorage("sessao")` / `"id-dispositivo"`; `unavailable` when there is no browser bridge.
 
 ## Desktop process model
 

@@ -903,7 +903,7 @@ function installMockApi(accs: AccountSnapshot[]) {
       a.huntName = h?.nome ?? slug;
       return json({ ok: true, confirmed: true, slug });
     }
-    // ---- Recursos extras (features.ts): visão por conta, toggles, prey, boss, mercado, oferenda e juntar coins.
+    // ---- Recursos extras (features.ts): visão por conta, toggles, prey, boss, mercado e oferenda.
     m = path.match(/^\/api\/accounts\/(\d+)\/(features(?:\/auto-venda|\/auto-prey)?|prey\/(?:roll|choose)|boss\/(?:auto|enter|leave)|market\/listings(?:\/\d+(?:\/cancel)?)?|destroy\/candidates|oferenda|sacrificio(?:\/resgatar)?)$/);
     if (m) {
       const a = accs[Number(m[1]) - 1];
@@ -941,30 +941,12 @@ function installMockApi(accs: AccountSnapshot[]) {
           { key: "entei", name: "Entei", level: 300, minLevel: 200, levelOk: true, entry: { itemId: 70001, qty: 1, name: "Boss Token" }, have: 4, entries: 4 },
           { key: "lugia", name: "Lugia", level: 900, minLevel: 800, levelOk: a.level >= 800, entry: { itemId: 70001, qty: 3, name: "Boss Token" }, have: 4, entries: 1 },
         ] },
-        bank: { min: 1000, feePct: 15, levelMin: 10, cooldownS: 5 },
         market: { precoMinGold: 2, precoMinOrb: 2, taxaDiaria: 100000, diasMin: 1, diasMax: 30, taxaGoldPct: 15 },
         events: [
           { id: 2, ts: Date.now() - 60_000, kind: "marketVendido", text: "Vendeu 10× Leaf Stone — recebeu 8,500 coins" },
           { id: 1, ts: Date.now() - 600_000, kind: "ovoChocou", text: "O ovo chocou: Togepi!" },
         ],
       });
-    }
-    if (path === "/api/coins/consolidate/preview" || path === "/api/coins/consolidate") {
-      await wait();
-      const body = JSON.parse(String(init?.body ?? "{}")) as { target: string; accounts: number[]; reserve: number };
-      const sending = path.endsWith("/consolidate");
-      const rows = body.accounts.map((id) => {
-        const a = accs[id - 1];
-        const amount = Math.max(0, (a?.gold ?? 0) - body.reserve);
-        const isTarget = a?.nick.toLowerCase() === body.target.toLowerCase();
-        const ok = !!a && !isTarget && amount >= 1000;
-        const fee = ok ? Math.ceil(amount * 0.15) : 0;
-        return { account: `acc${id}`, id, nick: a?.nick ?? null, gold: a?.gold ?? 0, level: a?.level ?? 0, amount: ok ? amount : 0, fee, net: ok ? amount - fee : 0,
-          status: ok ? (sending ? "enviado" : "ok") : "skip", detail: ok ? "" : isTarget ? "é a conta de destino" : "abaixo do mínimo de 1,000 coins acima da reserva" };
-      });
-      const okRows = rows.filter((r) => r.amount > 0);
-      const total = { accounts: okRows.length, amount: okRows.reduce((s, r) => s + r.amount, 0), fee: okRows.reduce((s, r) => s + r.fee, 0), net: okRows.reduce((s, r) => s + r.net, 0) };
-      return json(sending ? { ok: true, target: body.target, results: rows, total } : { ok: true, target: body.target, reserve: body.reserve, min: 1000, plan: rows, total });
     }
     return real(input, init);
   };

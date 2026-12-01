@@ -1,7 +1,6 @@
 import { Crosshair, HeartPulse, Layers, Pause, Play, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { ConsolidateCoinsPanel } from "@/components/FeaturesTab";
 import { Modal, Notice } from "@/components/SettingsView";
 import { ConfirmDialog } from "@/components/ui";
 import { actions, useHuntCatalog } from "@/lib/actions";
@@ -342,9 +341,6 @@ export function BulkActionsModal({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       )}
-      <div className="border-t border-line pt-4">
-        <ConsolidateCoinsPanel />
-      </div>
       {typeof document !== "undefined" &&
         createPortal(
           <ConfirmDialog

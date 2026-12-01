@@ -55,7 +55,6 @@ export interface FeaturesView {
   autoPrey: boolean;
   prey: { dia: string; liberadas: number; cartelas: (PreyCard | null)[]; auto: boolean };
   boss: { auto: boolean; autoKey: string | null; bosses: BossInfo[] };
-  bank: { min: number; feePct: number; levelMin: number; cooldownS: number };
   market: MarketRules;
   events: FeatureEvent[];
 }
@@ -64,27 +63,6 @@ export interface Confirmed {
   ok: boolean;
   confirmed: boolean;
   error?: string;
-}
-
-export interface ConsolidateRow {
-  account: string;
-  id: number;
-  nick: string | null;
-  gold: number;
-  level: number;
-  amount: number;
-  fee: number;
-  net: number;
-  /** ok (vai enviar) | skip | enviado | recusado | timeout | incerto | offline */
-  status: string;
-  detail: string;
-}
-
-export interface ConsolidateTotal {
-  accounts: number;
-  amount: number;
-  fee: number;
-  net: number;
 }
 
 export interface DestroyCandidate {
@@ -142,18 +120,6 @@ export const featuresApi = {
   sacrificio: (accId: string, pokemonIds: number[]) =>
     call<DestroyResult>("POST", `${acc(accId)}/sacrificio`, { pokemonIds, confirm: true }),
   sacrificioResgatar: (accId: string) => call<Confirmed>("POST", `${acc(accId)}/sacrificio/resgatar`),
-  consolidatePreview: (target: string, accounts: number[], reserve: number) =>
-    call<{ ok: boolean; target: string; reserve: number; min: number; plan: ConsolidateRow[]; total: ConsolidateTotal }>(
-      "POST",
-      "/api/coins/consolidate/preview",
-      { target, accounts, reserve },
-    ),
-  consolidate: (target: string, accounts: number[], reserve: number) =>
-    call<{ ok: boolean; target: string; results: ConsolidateRow[]; total: ConsolidateTotal }>(
-      "POST",
-      "/api/coins/consolidate",
-      { target, accounts, reserve, confirm: true },
-    ),
 };
 
 export const PREY_BONUS_LABEL: Record<string, StrMsg> = {
@@ -170,6 +136,3 @@ export function preyValueText(bonus: string | null, valor: number | null | undef
   if (bonus === "spawn") return `+${valor}`;
   return `+${valor}%`;
 }
-
-/** Taxa do Banco: Math.ceil(valor × 15%), queimada. */
-export const bankFee = (valor: number, pct = 15) => Math.ceil((valor * pct) / 100);
