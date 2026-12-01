@@ -63,4 +63,32 @@ describe("OverviewPreviews", () => {
     expect(send).toHaveBeenCalledTimes(1);
     p.stop();
   });
+
+  it("shouldCapture=false não captura nem envia, mas mantém o timer", async () => {
+    let ok = false;
+    const capture = vi.fn(async () => payload);
+    const send = vi.fn();
+    const p = new OverviewPreviews({ capture, send, shouldCapture: () => ok });
+    p.watch(true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(capture).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    ok = true;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(capture).toHaveBeenCalledTimes(1);
+    p.stop();
+  });
+
+  it("watch(false) com captura em andamento não envia", async () => {
+    let resolve!: (v: OverviewPreviewsPayload) => void;
+    const capture = vi.fn(() => new Promise<OverviewPreviewsPayload>((r) => { resolve = r; }));
+    const send = vi.fn();
+    const p = new OverviewPreviews({ capture, send });
+    p.watch(true);
+    await vi.advanceTimersByTimeAsync(0);
+    p.watch(false);
+    resolve(payload);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send).not.toHaveBeenCalled();
+  });
 });

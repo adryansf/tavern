@@ -38,12 +38,14 @@ export class OverviewPreviews {
     capture: () => Promise<OverviewPreviewsPayload>;
     send: (p: OverviewPreviewsPayload) => void;
     intervalMs?: number;
+    shouldCapture?: () => boolean;
   };
 
   constructor(opts: {
     capture: () => Promise<OverviewPreviewsPayload>;
     send: (p: OverviewPreviewsPayload) => void;
     intervalMs?: number;
+    shouldCapture?: () => boolean;
   }) {
     this.opts = opts;
     this.intervalMs = opts.intervalMs ?? 10_000;
@@ -62,7 +64,7 @@ export class OverviewPreviews {
   }
 
   private async tick(): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || this.opts.shouldCapture?.() === false) return;
     this.busy = true;
     try {
       const payload = await this.opts.capture();

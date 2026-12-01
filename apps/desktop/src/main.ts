@@ -312,6 +312,7 @@ function startResourceSampler() {
 }
 
 const overviewPreviews = new OverviewPreviews({
+  shouldCapture: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized(),
   capture: async () => {
     const games: Record<string, Record<string, string>> = {};
     for (const { id } of browserGames.list()) games[id] = await browserGames.host(id).capturePreviews();
@@ -638,6 +639,11 @@ function createMainWindow() {
     });
   });
   mainWindow.on("closed", () => overviewPreviews.stop());
+  // Interface sumiu ou recarregou: o remount reenvia watch(true) se a visão geral estiver aberta.
+  mainWindow.webContents.on("render-process-gone", () => overviewPreviews.stop());
+  mainWindow.webContents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) overviewPreviews.stop();
+  });
   mainWindow.on("close", (e) => {
     if (quitting) return;
     e.preventDefault(); // keep running in the tray
