@@ -1,5 +1,5 @@
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "framer-motion";
-import { Bell, BookmarkCheck, BookOpen, PanelLeftClose, PanelLeftOpen, Layers, LayoutDashboard, Map as MapIcon, Menu, MessagesSquare, Monitor, Package, RotateCcw, Settings, SlidersHorizontal, Store, Swords, Target, Ticket } from "lucide-react";
+import { Bell, BookmarkCheck, BookOpen, PanelLeftClose, PanelLeftOpen, Layers, LayoutDashboard, LayoutGrid, Map as MapIcon, Menu, MessagesSquare, Monitor, Package, RotateCcw, Settings, SlidersHorizontal, Store, Swords, Target, Ticket } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OverflowMenu } from "@/components/OverflowMenu";
 import { AccountCard, type CardDrag, type CardMode } from "@/components/AccountCard";
@@ -20,6 +20,8 @@ import { PrivacyPrompt } from "@/components/PrivacyPrompt";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { SetupGuideModal } from "@/components/SetupGuideModal";
 import { ResourceMonitor } from "@/components/ResourceMonitor";
+import { ResourceMeter } from "@/components/ResourceMeter";
+import { OverviewView } from "@/components/OverviewView";
 import { SummaryBar } from "@/components/SummaryBar";
 import { ChatDock, ChatPopoutHost, ChatToggle, ChatView, useDockMode } from "@/components/Sidebars";
 import { BrandMark, BrandWordmark, ConfirmDialog } from "@/components/ui";
@@ -95,7 +97,7 @@ const m = msgs({
   mais: { pt: "Mais", en: "More", es: "Más" },
 });
 
-type Tab = "dashboard" | "navegador" | "inventario" | "colecao" | "capturas" | "mapa" | "mercado" | "passe" | "pvp" | "ajustes" | "config" | "chat";
+type Tab = "visao-geral" | "dashboard" | "navegador" | "inventario" | "colecao" | "capturas" | "mapa" | "mercado" | "passe" | "pvp" | "ajustes" | "config" | "chat";
 const TABS: { id: Tab; label: StrMsg; Icon: typeof Package }[] = [
   { id: "dashboard", label: { pt: "Contas", en: "Accounts", es: "Cuentas" }, Icon: LayoutDashboard },
   { id: "navegador", label: { pt: "Navegador", en: "Browser", es: "Navegador" }, Icon: Monitor },
@@ -114,7 +116,9 @@ const MOBILE_MAIN: Tab[] = ["dashboard", "mapa", "mercado", "chat"];
 const MOBILE_SHORT: Partial<Record<Tab, StrMsg>> = {};
 type TabDef = { id: Tab; label: StrMsg; Icon: typeof Package };
 const CHAT_TAB: TabDef = { id: "chat", label: { pt: "Chat", en: "Chat", es: "Chat" }, Icon: MessagesSquare };
-const tabDef = (id: Tab): TabDef => (id === "chat" ? CHAT_TAB : TABS.find((t) => t.id === id)!);
+/** Visão geral: é do app (todos os jogos), não de um jogo; fica acima do seletor de jogos. */
+const OVERVIEW_TAB: TabDef = { id: "visao-geral", label: { pt: "Visão geral", en: "Overview", es: "Vista general" }, Icon: LayoutGrid };
+const tabDef = (id: Tab): TabDef => (id === "chat" ? CHAT_TAB : id === "visao-geral" ? OVERVIEW_TAB : TABS.find((t) => t.id === id)!);
 /** Seções do PokéIdle (hoje o único jogo com interface; veja lib/games.ts). Menu lateral: as telas do jogo em cima, as configurações gerais do sistema no rodapé. */
 const NAV_MAIN = TABS.filter((t) => t.id !== "config");
 const MODES: { id: CardMode; label: StrMsg }[] = [
@@ -123,7 +127,7 @@ const MODES: { id: CardMode; label: StrMsg }[] = [
 ];
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-const HASH_TABS: Tab[] = ["navegador", "inventario", "colecao", "capturas", "mapa", "mercado", "passe", "pvp", "ajustes", "config", "chat"];
+const HASH_TABS: Tab[] = ["visao-geral", "navegador", "inventario", "colecao", "capturas", "mapa", "mercado", "passe", "pvp", "ajustes", "config", "chat"];
 const readTab = (): Tab => {
   const t = parseHash().tab as Tab;
   return HASH_TABS.includes(t) ? t : "dashboard";
@@ -136,6 +140,7 @@ const restoreLastTab = () => {
   if (t !== "dashboard") history.replaceState(null, "", `#${t}`);
 };
 const TITLES: Record<Tab, StrMsg> = {
+  "visao-geral": OVERVIEW_TAB.label,
   dashboard: { pt: "Contas", en: "Accounts", es: "Cuentas" },
   navegador: { pt: "Navegador", en: "Browser", es: "Navegador" },
   inventario: { pt: "Inventários", en: "Inventories", es: "Inventarios" },
@@ -509,7 +514,7 @@ export default function App() {
   // Jogos adicionados pelo endereço: uma tela só (o painel de contas), sem as seções do PokéIdle.
   // As Configurações do sistema continuam acessíveis.
   const browserOnly = game.kind === "browser";
-  const showBrowserGame = browserOnly && tab !== "config";
+  const showBrowserGame = browserOnly && tab !== "config" && tab !== "visao-geral";
   useEffect(() => trackSection(showBrowserGame ? "jogo_navegador" : tab), [tab, showBrowserGame]);
   const fullBleed = tab === "navegador" || showBrowserGame;
   const goMobile = (t: Tab) => {
@@ -594,8 +599,12 @@ export default function App() {
           <BrandMark className="size-8 shrink-0" />
           <BrandWordmark className="h-[18px] rail:hidden" />
         </div>
-        <GameSwitcher />
+        {/* A visão geral (do app) fica acima do seletor; o mesmo LayoutGroup deixa a marca do item ativo deslizar entre ela e as seções. */}
         <LayoutGroup id="nav">
+          <div className="px-2 pb-2 lg:px-3 rail:px-2">
+            <NavItem {...OVERVIEW_TAB} active={tab === "visao-geral"} onGo={go} />
+          </div>
+          <GameSwitcher />
           <nav aria-label={t(m.secoes)} className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2 lg:px-3 rail:px-2">
             {browserOnly ? (
               <NavItem id="dashboard" label={m.navegador} Icon={Monitor} active={showBrowserGame} onGo={go} />
@@ -638,6 +647,7 @@ export default function App() {
             </span>{" "}
             {t(m.contasConectadas)}
           </p>}
+          <ResourceMeter onOpen={() => go("visao-geral")} />
         </div>
       </aside>
 
@@ -655,7 +665,7 @@ export default function App() {
                 <h1 className="truncate text-xl font-bold leading-tight sm:text-2xl">
                   {showBrowserGame ? game.name : tab === "ajustes" ? `${t(TITLES[tab])} · ${game.name}` : t(TITLES[tab])}
                 </h1>
-                {tab !== "config" && (
+                {tab !== "config" && tab !== "visao-geral" && (
                   <p className="text-xs text-mute sm:hidden">
                     {showBrowserGame ? (
                       t(m.ate4)
@@ -734,7 +744,9 @@ export default function App() {
             /* Fade só em CSS e sem preenchimento final: um wrapper do framer-motion deixa will-change/opacity e cria
                um contexto de empilhamento que prende os modais (fixed, z-50) abaixo da barra superior. */
             <div key={tab} className="animate-[fadeIn_150ms_ease-out]">
-              {tab === "dashboard" ? (
+              {tab === "visao-geral" ? (
+                <OverviewView />
+              ) : tab === "dashboard" ? (
                 <Dashboard mode={mode} onOpenAccounts={() => go("ajustes")} />
               ) : tab === "inventario" ? (
                 <InventoryView account={account} />
@@ -789,6 +801,15 @@ export default function App() {
               <div className="mb-3 empty:hidden">
                 <UpdateBanner variant="full" />
               </div>
+              <button
+                type="button"
+                onClick={() => goMobile("visao-geral")}
+                aria-current={tab === "visao-geral" ? "page" : undefined}
+                className={`mb-3 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold ${tab === "visao-geral" ? "bg-raised text-brand" : "bg-tile text-fg"}`}
+              >
+                <LayoutGrid className="size-4" aria-hidden />
+                {t(OVERVIEW_TAB.label)}
+              </button>
               <div className="mb-3 rounded-xl bg-tile p-1.5">
                 <GameList onPick={() => setMoreOpen(false)} />
               </div>
