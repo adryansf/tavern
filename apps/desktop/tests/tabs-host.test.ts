@@ -142,12 +142,6 @@ describe("TabsHost — páginas sem automação", () => {
     expect(mod.normalizeUrl("file:///etc/passwd")).toBeNull();
     expect(mod.normalizeUrl("")).toBeNull();
     expect(mod.normalizeUrl(42)).toBeNull();
-    expect(mod.cleanUserAgent("Mozilla/5.0 Tavern/0.1.0 Chrome/146.0.0.0 Electron/45.4.1 Safari/537.36")).toBe(
-      "Mozilla/5.0 Chrome/146.0.0.0 Safari/537.36",
-    );
-    expect(
-      mod.cleanUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Tavern/0.1.0 Chrome/146.0.0.0 Electron/45.4.1 Safari/537.36"),
-    ).toBe("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36");
   });
 
   it("cria cada aba numa sessão própria, sem preload nem script injetado, e persiste a lista", async () => {
@@ -166,14 +160,15 @@ describe("TabsHost — páginas sem automação", () => {
       expect(v.webContents.debugger).toBeUndefined();
       expect(v.webContents.loadURL).toHaveBeenCalledWith("https://jogo.io/");
     }
-    // Permissões sensíveis negadas e user agent limpo em cada sessão.
+    // Permissões sensíveis negadas em cada sessão. O user agent NÃO é trocado: disfarçar de Chrome faz o
+    // Cloudflare Turnstile reprovar (veja prepareSession em tabs-host.ts).
     const ses = sessions.get(`persist:game-t:${a.id}`);
     const decide = ses.setPermissionRequestHandler.mock.calls[0][0];
     const answers: boolean[] = [];
     decide(null, "media", (ok: boolean) => answers.push(ok));
     decide(null, "fullscreen", (ok: boolean) => answers.push(ok));
     expect(answers).toEqual([false, true]);
-    expect(ses.setUserAgent).toHaveBeenCalledWith("Mozilla/5.0 Chrome/146.0.0.0 Safari/537.36");
+    expect(ses.setUserAgent).not.toHaveBeenCalled();
     expect(mainWin.contentView.children).toEqual([va, vb]);
 
     const saved = JSON.parse(readFileSync(file, "utf8"));
@@ -249,6 +244,69 @@ describe("TabsHost — páginas sem automação", () => {
     expect(allowed.action).toBe("allow");
     expect(allowed.overrideBrowserWindowOptions.webPreferences.session).toBe(wc.session);
     expect(() => host.navigate(host.list()[0]!.id, "javascript:alert(1)")).toThrow();
+    host.closeAll();
+  });
+
+  it("marca a página com problema quando o processo cai ou a carga falha; reload limpa", async () => {
+    const { make, views, changes } = await setup();
+    const host = make();
+    host.create("jogo.io", "");
+    const wc = views[0].webContents;
+    expect(host.list()[0]!.problem).toBeNull();
+
+    wc.emit("render-process-gone", {}, { reason: "crashed" });
+    expect(host.list()[0]!.problem).toBe("crashed");
+    await new Promise((r) => setTimeout(r, 80));
+    expect(changes.length).toBeGreaterThan(0);
+
+    host.reload(host.list()[0]!.id);
+    expect(host.list()[0]!.problem).toBeNull();
+
+    host.closeAll();
+  });
+
+  it("did-finish-load logo após did-fail-load mantém load-failed; nova navegação bem-sucedida limpa", async () => {
+    const { make, views } = await setup();
+    const host = make();
+    host.create("jogo.io", "");
+    const wc = views[0].webContents;
+    wc.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url: "https://jogo.io/" });
+    wc.emit("did-fail-load", {}, -105, "NAME_NOT_RESOLVED", "https://jogo.io/", true);
+    wc.emit("did-finish-load");
+    expect(host.list()[0]!.problem).toBe("load-failed");
+
+    wc.emit("did-start-navigation", { isMainFrame: false, isSameDocument: false });
+    wc.emit("did-start-navigation", { isMainFrame: true, isSameDocument: true });
+    wc.emit("did-finish-load");
+    expect(host.list()[0]!.problem).toBe("load-failed");
+
+    wc.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url: "https://jogo.io/" });
+    wc.emit("did-finish-load");
+    expect(host.list()[0]!.problem).toBeNull();
+    host.closeAll();
+  });
+
+  it("crashed limpa quando uma carga posterior termina com sucesso", async () => {
+    const { make, views } = await setup();
+    const host = make();
+    host.create("jogo.io", "");
+    const wc = views[0].webContents;
+    wc.emit("render-process-gone", {}, { reason: "crashed" });
+    wc.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+    wc.emit("did-finish-load");
+    expect(host.list()[0]!.problem).toBeNull();
+    host.closeAll();
+  });
+
+  it("did-fail-load cancelado (-3) ou de subframe não é problema", async () => {
+    const { make, views } = await setup();
+    const host = make();
+    host.create("jogo.io", "");
+    const wc = views[0].webContents;
+    wc.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://jogo.io/", true);
+    expect(host.list()[0]!.problem).toBeNull();
+    wc.emit("did-fail-load", {}, -105, "NAME_NOT_RESOLVED", "https://x.io/", false);
+    expect(host.list()[0]!.problem).toBeNull();
     host.closeAll();
   });
 

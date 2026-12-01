@@ -21,6 +21,8 @@ import { withLongImageCache } from "./image-cache.ts";
 import { restrictPermissions } from "./session-policy.ts";
 import { RestartBackoff } from "./core-restart.ts";
 import { UpdateController, updaterIpcHandlers, type UpdateStatus, type UpdaterLike } from "./updater.ts";
+import { OverviewPreviews } from "./overview-previews.ts";
+import { sumAppMetrics } from "./resource-totals.ts";
 import { autoUpdater, DebUpdater } from "electron-updater";
 import type { CoreToMain, MainToCore } from "./ipc.ts";
 
@@ -60,10 +62,11 @@ type ResourceAccount = { accountId: string; nick: string; mode: "direct" | "brow
 type ResourceSlice = { cpuPercent: number; memoryMb: number; estimated: boolean };
 type ResourceSnapshot = {
   sampledAt: number;
+  app: { cpuPercent: number; memoryMb: number };
   games: Array<{ id: string; name: string; cpuPercent: number; memoryMb: number; accounts: Array<ResourceAccount & ResourceSlice> }>;
 };
 let resourceAccounts: ResourceAccount[] = [];
-let latestResources: ResourceSnapshot = { sampledAt: Date.now(), games: [] };
+let latestResources: ResourceSnapshot = { sampledAt: Date.now(), app: { cpuPercent: 0, memoryMb: 0 }, games: [] };
 let resourceTimer: NodeJS.Timeout | null = null;
 
 // ---------------------------------------------------------------- atualizações (veja updater.ts)
@@ -272,6 +275,7 @@ function sampleResources() {
   });
   latestResources = {
     sampledAt: Date.now(),
+    app: sumAppMetrics(metrics),
     games: [{ id: "pokeidle", name: "PokéIdle", cpuPercent: coreCpu + rendererCpu, memoryMb: coreMemory + rendererMemory, accounts }],
   };
   for (const { id: gameId, name: gameName } of browserGames.list()) {
@@ -307,6 +311,24 @@ function startResourceSampler() {
   resourceTimer = setInterval(sampleResources, 2000);
 }
 
+const overviewPreviews = new OverviewPreviews({
+  shouldCapture: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized(),
+  capture: async () => {
+    const games: Record<string, Record<string, string>> = {};
+    for (const { id } of browserGames.list()) {
+      try {
+        games[id] = await browserGames.host(id).capturePreviews();
+      } catch {
+        /* jogo removido durante a captura: pula */
+      }
+    }
+    return { pokeidle: await browserHost.capturePreviews(), games };
+  },
+  send: (p) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("overview:previews", p);
+  },
+});
+
 function fromMain(e: IpcMainEvent | IpcMainInvokeEvent): boolean {
   return (
     !!mainWindow &&
@@ -338,6 +360,9 @@ function sanitizeSlots(raw: unknown): DeckSlotRect[] {
 function registerDeckIpc() {
   ipcMain.on("resources:accounts", (e, accounts: unknown) => {
     if (fromMain(e)) recordResourceAccounts(accounts);
+  });
+  ipcMain.on("overview:watch", (e, on: unknown) => {
+    if (fromMain(e)) overviewPreviews.watch(on === true);
   });
   ipcMain.handle("resources:get", (e) => (fromMain(e) ? latestResources : null));
   ipcMain.on("deck:sync", (e, slots: unknown) => {
@@ -618,6 +643,12 @@ function createMainWindow() {
       e.preventDefault();
       openHttpsExternally(target);
     });
+  });
+  mainWindow.on("closed", () => overviewPreviews.stop());
+  // Interface sumiu ou recarregou: o remount reenvia watch(true) se a visão geral estiver aberta.
+  mainWindow.webContents.on("render-process-gone", () => overviewPreviews.stop());
+  mainWindow.webContents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) overviewPreviews.stop();
   });
   mainWindow.on("close", (e) => {
     if (quitting) return;

@@ -8,6 +8,7 @@
  * A script injected before the page scripts wraps the page's WebSocket to relay game frames, and
  * lets the core send frames through the page's own socket.
  */
+import { captureThumbnail } from "./overview-previews.ts";
 import { BrowserWindow, WebContentsView, ipcMain, session, type WebContents } from "electron";
 import { join } from "node:path";
 import type { BrowserSessionOptions } from "@tavern/core";
@@ -244,6 +245,17 @@ export class BrowserHost {
     for (const e of this.entries.values()) {
       if (e.kind !== "view" || e.view.webContents.isDestroyed()) continue;
       out.push({ accountId: e.accountId, pid: e.view.webContents.getOSProcessId() });
+    }
+    return out;
+  }
+
+  /** Miniaturas das contas abertas (accountId → data URL), uma por vez. */
+  async capturePreviews(): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    for (const e of [...this.entries.values()]) {
+      if (e.kind !== "view" || e.view.webContents.isDestroyed()) continue;
+      const url = await captureThumbnail(e.view.webContents);
+      if (url) out[e.accountId] = url;
     }
     return out;
   }

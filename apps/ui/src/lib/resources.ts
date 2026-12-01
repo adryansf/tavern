@@ -1,5 +1,9 @@
 import { useSyncExternalStore } from "react";
 import { isDesktop, type ResourceSnapshot } from "@/lib/transport";
+import { fmtDec, fmtInt } from "@/lib/utils";
+
+export const cpuLabel = (value: number) => `${fmtDec(value, value < 10 ? 1 : 0)}%`;
+export const memoryLabel = (value: number) => (value >= 1024 ? `${fmtDec(value / 1024, 1)} GB` : `${fmtInt(value)} MB`);
 
 let snapshot: ResourceSnapshot | null = null;
 const listeners = new Set<() => void>();

@@ -8,6 +8,7 @@
  *
  * A lista (nome, URL, som, zoom) e a URL padrão do grupo ficam num JSON em userData.
  */
+import { captureThumbnail } from "./overview-previews.ts";
 import { BrowserWindow, WebContentsView, session, type NativeImage, type WebContents } from "electron";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -33,6 +34,8 @@ export interface OtherTabInfo {
   detached: boolean;
   /** Último retrato da página, tirado ao escondê-la: a UI mostra no lugar enquanto um menu/modal está por cima. */
   previewDataUrl?: string;
+  /** Processo da página caiu ou a carga principal falhou (null = sem problema). */
+  problem: "crashed" | "load-failed" | null;
 }
 
 export interface OtherRect {
@@ -64,6 +67,7 @@ interface Tab {
   preview: string | null;
   /** Tirando o retrato: a view continua visível até ele chegar à UI. */
   capturing: boolean;
+  problem: "crashed" | "load-failed" | null;
 }
 
 /** Tempo para a UI pintar o retrato antes de a view nativa sumir (sem isso o painel pisca vazio). */
@@ -113,20 +117,15 @@ const isWebUrl = (url: string) => {
 };
 
 /**
- * Deixa o user agent igual ao de um Chrome comum: tira "Electron/x" e "<nome do app>/x".
- * Vários sites recusam login em navegadores "estranhos".
+ * O user agent fica o original do Electron (com "Electron/x"), de propósito. Disfarçá-lo de Chrome comum faz o
+ * Cloudflare Turnstile reprovar ("Falha na verificação"): a página diz ser Chrome mas não tem o que o Chrome tem
+ * (ex.: `window.chrome` vazio), e essa inconsistência pesa mais do que se declarar Electron. Testado no lolidle.com.
  */
-const UA_KEEP = new Set(["mozilla", "applewebkit", "chrome", "safari", "version", "mobile", "gecko"]);
-export function cleanUserAgent(ua: string): string {
-  return ua.replace(/\s([\w.-]+)\/\S+/g, (m, name: string) => (UA_KEEP.has(name.toLowerCase()) ? m : ""));
-}
-
 const preparedSessions = new WeakSet<Electron.Session>();
 function prepareSession(ses: Electron.Session): void {
   if (preparedSessions.has(ses)) return;
   preparedSessions.add(ses);
   restrictPermissions(ses);
-  ses.setUserAgent(cleanUserAgent(ses.getUserAgent()));
 }
 
 /**
@@ -205,6 +204,7 @@ export class TabsHost {
           popout: null,
           preview: null,
           capturing: false,
+          problem: null,
         });
       }
     } catch (e) {
@@ -243,6 +243,7 @@ export class TabsHost {
       audible: wc?.isCurrentlyAudible?.() ?? false,
       zoom: t.zoom,
       detached: Boolean(t.popout && !t.popout.isDestroyed()),
+      problem: t.problem,
       ...(t.preview ? { previewDataUrl: t.preview } : {}),
     };
   }
@@ -301,7 +302,27 @@ export class TabsHost {
     wc.on("page-favicon-updated", (_e, favicons) => {
       if (!wc.isDestroyed()) this.opts.onFavicon?.(t.id, favicons.filter(isWebUrl), wc.session);
     });
+    wc.on("render-process-gone", () => {
+      t.problem = "crashed";
+      this.notify();
+    });
+    // O Electron dispara did-finish-load logo após did-fail-load (para a página de erro): só limpa o problema
+    // se a navegação atual não falhou.
+    let failedSinceNav = false;
+    wc.on("did-start-navigation", (details: { isMainFrame: boolean; isSameDocument: boolean }) => {
+      if (details.isMainFrame && !details.isSameDocument) failedSinceNav = false;
+    });
+    wc.on("did-fail-load", (_e, errorCode, _desc, _url, isMainFrame) => {
+      if (errorCode === -3 || !isMainFrame) return;
+      failedSinceNav = true;
+      t.problem = "load-failed";
+      this.notify();
+    });
     wc.on("did-finish-load", () => {
+      if (t.problem && !failedSinceNav) {
+        t.problem = null;
+        this.notify();
+      }
       if (wc.isDestroyed()) return;
       wc.setZoomFactor(t.zoom);
       wc.setAudioMuted(t.muted);
@@ -443,7 +464,7 @@ export class TabsHost {
     const url = rawUrl === undefined || rawUrl === null || rawUrl === "" ? this.defaultUrl : normalizeUrl(rawUrl);
     if (!url) throw new Error("URL inválida");
     const zoom = typeof init.zoom === "number" && Number.isFinite(init.zoom) ? clampZoom(init.zoom) : 1;
-    const t: Tab = { id: randomUUID(), name: cleanName(rawName), homeUrl: url, muted: Boolean(init.muted), zoom, view: null, visible: false, bounds: null, popout: null, preview: null, capturing: false };
+    const t: Tab = { id: randomUUID(), name: cleanName(rawName), homeUrl: url, muted: Boolean(init.muted), zoom, view: null, visible: false, bounds: null, popout: null, preview: null, capturing: false, problem: null };
     this.tabs.push(t);
     this.save();
     this.ensureView(t);
@@ -510,6 +531,8 @@ export class TabsHost {
   reload(id: unknown): void {
     const t = this.find(id);
     if (!t) return;
+    t.problem = null;
+    this.notify();
     const wc = this.liveWc(id);
     if (wc) wc.reload();
     else this.ensureView(t);
@@ -688,6 +711,18 @@ export class TabsHost {
     for (const t of this.tabs) {
       const wc = t.view && !t.view.webContents.isDestroyed() ? t.view.webContents : null;
       if (wc) out.push({ id: t.id, pid: wc.getOSProcessId() });
+    }
+    return out;
+  }
+
+  /** Miniaturas das páginas abertas (id → data URL), uma por vez. */
+  async capturePreviews(): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    for (const t of [...this.tabs]) {
+      const wc = t.view && !t.view.webContents.isDestroyed() ? t.view.webContents : null;
+      if (!wc) continue;
+      const url = await captureThumbnail(wc);
+      if (url) out[t.id] = url;
     }
     return out;
   }
