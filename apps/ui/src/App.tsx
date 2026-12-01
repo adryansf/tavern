@@ -517,6 +517,8 @@ export default function App() {
   const showBrowserGame = browserOnly && tab !== "config" && tab !== "visao-geral";
   useEffect(() => trackSection(showBrowserGame ? "jogo_navegador" : tab), [tab, showBrowserGame]);
   const fullBleed = tab === "navegador" || showBrowserGame;
+  // O chat é do PokéIdle: some na tela de um jogo adicionado e na visão geral (que é do app todo).
+  const hideChat = showBrowserGame || tab === "visao-geral";
   const goMobile = (t: Tab) => {
     setMoreOpen(false);
     go(t);
@@ -685,7 +687,7 @@ export default function App() {
               <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                 {tab === "dashboard" && !showBrowserGame && <Segmented id="mode" options={MODES.map((o) => ({ id: o.id, label: t(o.label) }))} value={mode} onChange={setMode} className="mr-auto sm:mr-2" />}
                 {actionsBar}
-                {dock !== "mobile" && !showBrowserGame && <ChatToggle />}
+                {dock !== "mobile" && !hideChat && <ChatToggle />}
               </div>
             </LayoutGroup>
           </div>
@@ -773,7 +775,7 @@ export default function App() {
           )}
         </main>
       </div>
-      {dock !== "mobile" && !showBrowserGame && <ChatDock mode={dock} />}
+      {dock !== "mobile" && !hideChat && <ChatDock mode={dock} />}
       <ChatPopoutHost />
       <AddGameHost />
       <PrivacyPrompt
