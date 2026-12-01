@@ -45,7 +45,7 @@ it("records spend and releases reservations after a partial fill",async()=>{
   const rid=store.addRule("snipe",{...spec,qty_max:3});store.setSetting("sniper_enabled","1");
   vi.mocked(conn.market.comprar).mockResolvedValueOnce({status:"indisponivel",restam:1});
   await tick();expect(vi.mocked(conn.market.comprar).mock.calls.map(c=>c[1])).toEqual([3,1]);
-  expect(store.accountSpent(rid,1,todayKey())).toBe(80);expect(store.ruleSpent(rid,todayKey())).toBe(80);
+  expect(store.accountSpent(rid,1,svc._today())).toBe(80);expect(store.ruleSpent(rid,svc._today())).toBe(80);
   expect([...svc._inflight]).toEqual([]);expect(Object.values(svc._reserved)).toEqual([0]);expect(store.marketLog()[0].status).toBe("comprado");
 });
 it("limits uncapped rules to the balance and excludes own or expensive offers",async()=>{
@@ -61,9 +61,9 @@ it("lets all configured sniper accounts compete in the same listing raffle witho
   await tick();
   expect(conn.market.comprar).toHaveBeenCalledExactlyOnceWith(31,12,80,"gold");
   expect(buy2).toHaveBeenCalledExactlyOnceWith(31,12,80,"gold");
-  expect(store.accountSpent(rid,1,todayKey())).toBe(12*80);
-  expect(store.accountSpent(rid,2,todayKey())).toBe(12*80);
-  expect(store.ruleSpent(rid,todayKey())).toBe(2*12*80);
+  expect(store.accountSpent(rid,1,svc._today())).toBe(12*80);
+  expect(store.accountSpent(rid,2,svc._today())).toBe(12*80);
+  expect(store.ruleSpent(rid,svc._today())).toBe(2*12*80);
   // Batched win notification groups both accounts together
   for(const k of Object.keys(svc._wins)) svc._flushWin(k);
   expect(send).toHaveBeenCalledTimes(1);
@@ -144,11 +144,11 @@ it("compra sem resposta segura o orçamento e conta o gasto quando a confirmaç�
   const late=new Promise<any>((r)=>{deliver=r;});
   vi.mocked(conn.market.comprar).mockResolvedValueOnce({status:"timeout",detail:"sem resposta",late});
   await tick();
-  expect(store.ruleSpent(rid,todayKey())).toBe(0);
+  expect(store.ruleSpent(rid,svc._today())).toBe(0);
   expect(Object.values(svc._reserved)).toEqual([240]); // 3 × 80 seguem reservados
   deliver({status:"comprado",total:240});
   await new Promise((r)=>setTimeout(r,0));
-  expect(store.accountSpent(rid,1,todayKey())).toBe(240);
+  expect(store.accountSpent(rid,1,svc._today())).toBe(240);
   expect(Object.values(svc._reserved)).toEqual([0]);
   expect(store.marketLog()[0].status).toBe("comprado");
 });
@@ -156,7 +156,7 @@ it("compra sem resposta que nunca se confirma libera a reserva sem contar gasto"
   const rid=store.addRule("snipe",spec);store.setSetting("sniper_enabled","1");
   vi.mocked(conn.market.comprar).mockResolvedValueOnce({status:"timeout",detail:"sem resposta",late:Promise.resolve(null)});
   await tick();await new Promise((r)=>setTimeout(r,0));
-  expect(store.ruleSpent(rid,todayKey())).toBe(0);
+  expect(store.ruleSpent(rid,svc._today())).toBe(0);
   expect(Object.values(svc._reserved)).toEqual([0]);
 });
 
