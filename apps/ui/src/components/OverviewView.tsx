@@ -46,17 +46,27 @@ const m = msgs({
   tocandoAudio: { pt: "Tocando áudio", en: "Playing audio", es: "Reproduciendo audio" },
   problema: { pt: "Página com problema", en: "Page has a problem", es: "Página con problema" },
   recarregar: { pt: "Recarregar", en: "Reload", es: "Recargar" },
-  semMiniatura: { pt: "Sem miniatura ainda", en: "No preview yet", es: "Sin miniatura todavía" },
+  semMiniatura: {
+    pt: "Abra o jogo uma vez para ver a miniatura",
+    en: "Open the game once to see its preview",
+    es: "Abre el juego una vez para ver la miniatura",
+  },
+  cpuNota: {
+    pt: "A CPU é somada entre os núcleos e pode passar de 100%.",
+    en: "CPU is summed across cores and can exceed 100%.",
+    es: "La CPU se suma entre los núcleos y puede superar el 100 %.",
+  },
   app: { pt: "Tavern", en: "Tavern", es: "Tavern" },
 });
 
 /** CPU/RAM de um jogo ou do app. Componente próprio: só ele re-renderiza a cada amostra (2 s). */
 function Usage({ gameId, label, className = "" }: { gameId?: string; label?: string; className?: string }) {
+  const t = useT();
   const snapshot = useResourceSnapshot();
   const usage = gameId ? snapshot?.games.find((g) => g.id === gameId) : snapshot?.app;
   if (!usage) return null;
   return (
-    <span className={`tnum whitespace-nowrap text-xs text-mute ${className}`}>
+    <span className={`tnum whitespace-nowrap text-xs text-mute ${className}`} title={t(m.cpuNota)}>
       {label && <>{label} · </>}CPU <span className="font-semibold text-fg">{cpuLabel(usage.cpuPercent)}</span> · RAM{" "}
       <span className="font-semibold text-fg">{memoryLabel(usage.memoryMb)}</span>
     </span>

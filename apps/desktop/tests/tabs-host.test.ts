@@ -218,7 +218,7 @@ describe("TabsHost — páginas sem automação", () => {
     host.closeAll();
   });
 
-  it("marca a página com problema quando o processo cai ou a carga falha, e limpa ao recuperar", async () => {
+  it("marca a página com problema quando o processo cai ou a carga falha; reload limpa", async () => {
     const { make, views, changes } = await setup();
     const host = make();
     host.create("jogo.io", "");
@@ -233,8 +233,37 @@ describe("TabsHost — páginas sem automação", () => {
     host.reload(host.list()[0]!.id);
     expect(host.list()[0]!.problem).toBeNull();
 
+    host.closeAll();
+  });
+
+  it("did-finish-load logo após did-fail-load mantém load-failed; nova navegação bem-sucedida limpa", async () => {
+    const { make, views } = await setup();
+    const host = make();
+    host.create("jogo.io", "");
+    const wc = views[0].webContents;
+    wc.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url: "https://jogo.io/" });
     wc.emit("did-fail-load", {}, -105, "NAME_NOT_RESOLVED", "https://jogo.io/", true);
+    wc.emit("did-finish-load");
     expect(host.list()[0]!.problem).toBe("load-failed");
+
+    wc.emit("did-start-navigation", { isMainFrame: false, isSameDocument: false });
+    wc.emit("did-start-navigation", { isMainFrame: true, isSameDocument: true });
+    wc.emit("did-finish-load");
+    expect(host.list()[0]!.problem).toBe("load-failed");
+
+    wc.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url: "https://jogo.io/" });
+    wc.emit("did-finish-load");
+    expect(host.list()[0]!.problem).toBeNull();
+    host.closeAll();
+  });
+
+  it("crashed limpa quando uma carga posterior termina com sucesso", async () => {
+    const { make, views } = await setup();
+    const host = make();
+    host.create("jogo.io", "");
+    const wc = views[0].webContents;
+    wc.emit("render-process-gone", {}, { reason: "crashed" });
+    wc.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
     wc.emit("did-finish-load");
     expect(host.list()[0]!.problem).toBeNull();
     host.closeAll();

@@ -1,7 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OverviewPreviews, type OverviewPreviewsPayload } from "../src/overview-previews.ts";
+import { captureThumbnail, OverviewPreviews, type OverviewPreviewsPayload } from "../src/overview-previews.ts";
 
 const payload: OverviewPreviewsPayload = { pokeidle: { a: "data:x" }, games: {} };
+
+describe("captureThumbnail", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("capturePage que nunca resolve vira null após 5 s", async () => {
+    const wc = { isDestroyed: () => false, capturePage: () => new Promise<never>(() => {}) };
+    const r = captureThumbnail(wc);
+    await vi.advanceTimersByTimeAsync(5_000);
+    await expect(r).resolves.toBeNull();
+  });
+});
 
 describe("OverviewPreviews", () => {
   beforeEach(() => vi.useFakeTimers());

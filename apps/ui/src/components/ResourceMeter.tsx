@@ -5,9 +5,9 @@ import { msgs, useT } from "@/lib/i18n";
 
 const m = msgs({
   tip: {
-    pt: "Tavern usa CPU {cpu} · RAM {ram}. Abrir a visão geral",
-    en: "Tavern uses CPU {cpu} · RAM {ram}. Open the overview",
-    es: "Tavern usa CPU {cpu} · RAM {ram}. Abrir la vista general",
+    pt: "Tavern usa CPU {cpu} · RAM {ram}. A CPU é somada entre os núcleos e pode passar de 100%. Abrir a visão geral",
+    en: "Tavern uses CPU {cpu} · RAM {ram}. CPU is summed across cores and can exceed 100%. Open the overview",
+    es: "Tavern usa CPU {cpu} · RAM {ram}. La CPU se suma entre los núcleos y puede superar el 100 %. Abrir la vista general",
   },
 });
 

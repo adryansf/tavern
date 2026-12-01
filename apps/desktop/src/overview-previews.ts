@@ -11,6 +11,7 @@ interface ThumbImage {
 }
 
 const THUMB_WIDTH = 480;
+export const CAPTURE_TIMEOUT_MS = 5_000;
 
 /** Captura uma web view sem exibi-la; devolve um data URL JPEG (≤480 px) ou null se vazia/destruída. */
 export async function captureThumbnail(wc: {
@@ -19,8 +20,12 @@ export async function captureThumbnail(wc: {
 }): Promise<string | null> {
   if (wc.isDestroyed()) return null;
   try {
-    const image = await wc.capturePage(undefined, { stayHidden: true });
-    if (image.isEmpty()) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), CAPTURE_TIMEOUT_MS);
+    });
+    const image = await Promise.race([wc.capturePage(undefined, { stayHidden: true }), timeout]).finally(() => clearTimeout(timer));
+    if (!image || image.isEmpty()) return null;
     const small = image.getSize().width > THUMB_WIDTH ? image.resize({ width: THUMB_WIDTH }) : image;
     return `data:image/jpeg;base64,${small.toJPEG(65).toString("base64")}`;
   } catch {

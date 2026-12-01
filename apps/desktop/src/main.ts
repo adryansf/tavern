@@ -315,7 +315,13 @@ const overviewPreviews = new OverviewPreviews({
   shouldCapture: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized(),
   capture: async () => {
     const games: Record<string, Record<string, string>> = {};
-    for (const { id } of browserGames.list()) games[id] = await browserGames.host(id).capturePreviews();
+    for (const { id } of browserGames.list()) {
+      try {
+        games[id] = await browserGames.host(id).capturePreviews();
+      } catch {
+        /* jogo removido durante a captura: pula */
+      }
+    }
     return { pokeidle: await browserHost.capturePreviews(), games };
   },
   send: (p) => {

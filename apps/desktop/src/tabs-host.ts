@@ -299,13 +299,20 @@ export class TabsHost {
       t.problem = "crashed";
       this.notify();
     });
+    // O Electron dispara did-finish-load logo após did-fail-load (para a página de erro): só limpa o problema
+    // se a navegação atual não falhou.
+    let failedSinceNav = false;
+    wc.on("did-start-navigation", (details: { isMainFrame: boolean; isSameDocument: boolean }) => {
+      if (details.isMainFrame && !details.isSameDocument) failedSinceNav = false;
+    });
     wc.on("did-fail-load", (_e, errorCode, _desc, _url, isMainFrame) => {
       if (errorCode === -3 || !isMainFrame) return;
+      failedSinceNav = true;
       t.problem = "load-failed";
       this.notify();
     });
     wc.on("did-finish-load", () => {
-      if (t.problem) {
+      if (t.problem && !failedSinceNav) {
         t.problem = null;
         this.notify();
       }

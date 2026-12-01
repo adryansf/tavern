@@ -18,7 +18,7 @@ const m = msgs({
   novos: { pt: "Novos jogos chegam com as atualizações do app.", en: "New games arrive with app updates.", es: "Los juegos nuevos llegan con las actualizaciones de la app." },
   jogoTitle: { pt: "Jogo: {nome}", en: "Game: {nome}", es: "Juego: {nome}" },
   jogo: { pt: "Jogo", en: "Game", es: "Juego" },
-  precisaAcao: { pt: "precisa de ação", en: "needs attention", es: "requiere acción" },
+  precisaAcao: { pt: "precisa de ação", en: "needs action", es: "necesita acción" },
 });
 
 const NO_TABS: never[] = [];
@@ -26,6 +26,7 @@ const NO_TABS: never[] = [];
 /** Selo à direita do nome: PokéIdle mostra abertas/total; jogos adicionados, só as abertas. */
 function CountBadge({ count, showTotal }: { count: GameCount; showTotal: boolean }) {
   const t = useT();
+  if (count.total === 0) return null;
   return (
     <span className="tnum flex shrink-0 items-center gap-1.5 text-xs font-semibold text-mute">
       {count.action > 0 && (
