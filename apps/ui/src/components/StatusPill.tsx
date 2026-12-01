@@ -1,4 +1,4 @@
-import type { AccountStatus } from "@/lib/types";
+import { statusKey, type StatusPillStatus } from "@/lib/overview";
 import { msgs, useT, type StrMsg, type Translate } from "@/lib/i18n";
 
 const m = msgs({
@@ -19,7 +19,7 @@ const m = msgs({
   },
 });
 
-export type StatusPillStatus = AccountStatus | "paused_manual" | "connecting";
+export type { StatusPillStatus };
 
 const MAP: Record<StatusPillStatus, { label: StrMsg; box: string; dot: string; pulse: boolean }> = {
   online: { label: { pt: "Conectado", en: "Connected", es: "Conectado" }, box: "sm:bg-success/10 text-success", dot: "bg-success", pulse: true },
@@ -43,14 +43,7 @@ export function StatusPill({
   reason?: string;
 }) {
   const t = useT();
-  const isConnecting =
-    status === "connecting" ||
-    (status === "offline" && !paused && (state === "CONNECTING" || state === "AUTHENTICATING" || state === "STARTING"));
-  const key: StatusPillStatus = isConnecting
-    ? "connecting"
-    : status === "paused_manual" || paused || state === "PAUSED_MANUAL"
-      ? "paused_manual"
-      : status;
+  const key = statusKey(status, paused, state);
   const s = MAP[key];
   const label = t(s.label);
   const tip =

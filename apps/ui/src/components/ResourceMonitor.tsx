@@ -1,8 +1,7 @@
 import { Activity, Cpu, MemoryStick, X } from "lucide-react";
 import { useHideDeckViews } from "@/lib/deckOverlay";
 import { useEscape } from "@/lib/escape";
-import { useResourceSnapshot } from "@/lib/resources";
-import { fmtDec, fmtInt } from "@/lib/utils";
+import { cpuLabel, memoryLabel, useResourceSnapshot } from "@/lib/resources";
 import { msgs, useT } from "@/lib/i18n";
 
 const m = msgs({
@@ -30,11 +29,9 @@ const m = msgs({
     es: "El total del juego mide el proceso del núcleo y los renderers del Navegador. Por cuenta, el renderer se mide cuando existe; el consumo del núcleo es compartido y se reparte por igual como estimación.",
   },
   nenhuma: { pt: "Nenhuma conta aberta.", en: "No accounts open.", es: "No hay cuentas abiertas." },
+  appInteiro: { pt: "Tavern · app inteiro", en: "Tavern · whole app", es: "Tavern · app completa" },
   coletando: { pt: "Coletando métricas do aplicativo…", en: "Collecting app metrics…", es: "Recopilando métricas de la aplicación…" },
 });
-
-const cpuLabel = (value: number) => `${fmtDec(value, value < 10 ? 1 : 0)}%`;
-const memoryLabel = (value: number) => (value >= 1024 ? `${fmtDec(value / 1024, 1)} GB` : `${fmtInt(value)} MB`);
 
 function Metric({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
@@ -69,6 +66,15 @@ export function ResourceMonitor({ onClose, gameId = "pokeidle" }: { onClose: () 
         </header>
 
         <div className="max-h-[calc(min(82vh,760px)-78px)] space-y-4 overflow-y-auto pt-4">
+          {snapshot?.app && (
+            <section className="card p-3.5">
+              <div className="mb-2 text-sm font-semibold text-fg">{t(m.appInteiro)}</div>
+              <div className="grid grid-cols-2 gap-2">
+                <Metric icon={<Cpu className="size-3.5" aria-hidden />} label="CPU" value={cpuLabel(snapshot.app.cpuPercent)} />
+                <Metric icon={<MemoryStick className="size-3.5" aria-hidden />} label={t(m.memoria)} value={memoryLabel(snapshot.app.memoryMb)} />
+              </div>
+            </section>
+          )}
           {game ? (
             <>
               <section className="card p-3.5">

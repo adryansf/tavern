@@ -52,6 +52,8 @@ export interface OtherTabInfo {
   zoom: number;
   /** Aberta numa janela própria do sistema (fora do painel). */
   detached: boolean;
+  /** Processo da página caiu ou a carga principal falhou (null = sem problema). */
+  problem: "crashed" | "load-failed" | null;
 }
 
 export type TabRect = { id: string; x: number; y: number; width: number; height: number };
@@ -126,6 +128,7 @@ export interface ResourceGameUsage {
 
 export interface ResourceSnapshot {
   sampledAt: number;
+  app: { cpuPercent: number; memoryMb: number };
   games: ResourceGameUsage[];
 }
 
@@ -133,6 +136,16 @@ export interface ResourcesBridge {
   get(): Promise<ResourceSnapshot | null>;
   setAccounts(accounts: Array<{ accountId: string; nick: string; mode: "direct" | "browser" }>): void;
   onChange(cb: (snapshot: ResourceSnapshot) => void): () => void;
+}
+
+export type OverviewPreviewsPayload = {
+  pokeidle: Record<string, string>;
+  games: Record<string, Record<string, string>>;
+};
+
+export interface OverviewBridge {
+  watch(on: boolean): void;
+  onPreviews(cb: (p: OverviewPreviewsPayload) => void): () => void;
 }
 
 export interface PrivacyTelemetryState {
@@ -204,6 +217,7 @@ export interface TavernBridge {
   deck?: DeckBridge;
   browserGames?: BrowserGamesBridge;
   resources?: ResourcesBridge;
+  overview?: OverviewBridge;
 }
 
 declare global {

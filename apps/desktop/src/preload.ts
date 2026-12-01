@@ -185,6 +185,16 @@ contextBridge.exposeInMainWorld("tavern", {
     /** Contas (páginas) de um jogo. */
     accounts: gameAccounts,
   },
+  overview: {
+    watch(on: boolean) {
+      ipcRenderer.send("overview:watch", on);
+    },
+    onPreviews(cb: (p: unknown) => void) {
+      const listener = (_e: unknown, p: unknown) => cb(p);
+      ipcRenderer.on("overview:previews", listener);
+      return () => ipcRenderer.removeListener("overview:previews", listener);
+    },
+  },
   resources: {
     get() {
       return ipcRenderer.invoke("resources:get");
