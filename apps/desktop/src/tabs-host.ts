@@ -8,6 +8,7 @@
  *
  * A lista (nome, URL, som, zoom) e a URL padrão do grupo ficam num JSON em userData.
  */
+import { captureThumbnail } from "./overview-previews.ts";
 import { BrowserWindow, WebContentsView, session, type WebContents } from "electron";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -661,6 +662,18 @@ export class TabsHost {
     for (const t of this.tabs) {
       const wc = t.view && !t.view.webContents.isDestroyed() ? t.view.webContents : null;
       if (wc) out.push({ id: t.id, pid: wc.getOSProcessId() });
+    }
+    return out;
+  }
+
+  /** Miniaturas das páginas abertas (id → data URL), uma por vez. */
+  async capturePreviews(): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    for (const t of [...this.tabs]) {
+      const wc = t.view && !t.view.webContents.isDestroyed() ? t.view.webContents : null;
+      if (!wc) continue;
+      const url = await captureThumbnail(wc);
+      if (url) out[t.id] = url;
     }
     return out;
   }

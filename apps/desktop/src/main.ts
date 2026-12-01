@@ -21,6 +21,7 @@ import { withLongImageCache } from "./image-cache.ts";
 import { restrictPermissions } from "./session-policy.ts";
 import { RestartBackoff } from "./core-restart.ts";
 import { UpdateController, updaterIpcHandlers, type UpdateStatus, type UpdaterLike } from "./updater.ts";
+import { OverviewPreviews } from "./overview-previews.ts";
 import { sumAppMetrics } from "./resource-totals.ts";
 import { autoUpdater, DebUpdater } from "electron-updater";
 import type { CoreToMain, MainToCore } from "./ipc.ts";
@@ -310,6 +311,17 @@ function startResourceSampler() {
   resourceTimer = setInterval(sampleResources, 2000);
 }
 
+const overviewPreviews = new OverviewPreviews({
+  capture: async () => {
+    const games: Record<string, Record<string, string>> = {};
+    for (const { id } of browserGames.list()) games[id] = await browserGames.host(id).capturePreviews();
+    return { pokeidle: await browserHost.capturePreviews(), games };
+  },
+  send: (p) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("overview:previews", p);
+  },
+});
+
 function fromMain(e: IpcMainEvent | IpcMainInvokeEvent): boolean {
   return (
     !!mainWindow &&
@@ -341,6 +353,9 @@ function sanitizeSlots(raw: unknown): DeckSlotRect[] {
 function registerDeckIpc() {
   ipcMain.on("resources:accounts", (e, accounts: unknown) => {
     if (fromMain(e)) recordResourceAccounts(accounts);
+  });
+  ipcMain.on("overview:watch", (e, on: unknown) => {
+    if (fromMain(e)) overviewPreviews.watch(on === true);
   });
   ipcMain.handle("resources:get", (e) => (fromMain(e) ? latestResources : null));
   ipcMain.on("deck:sync", (e, slots: unknown) => {
@@ -622,6 +637,7 @@ function createMainWindow() {
       openHttpsExternally(target);
     });
   });
+  mainWindow.on("closed", () => overviewPreviews.stop());
   mainWindow.on("close", (e) => {
     if (quitting) return;
     e.preventDefault(); // keep running in the tray

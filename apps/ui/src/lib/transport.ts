@@ -138,6 +138,16 @@ export interface ResourcesBridge {
   onChange(cb: (snapshot: ResourceSnapshot) => void): () => void;
 }
 
+export type OverviewPreviewsPayload = {
+  pokeidle: Record<string, string>;
+  games: Record<string, Record<string, string>>;
+};
+
+export interface OverviewBridge {
+  watch(on: boolean): void;
+  onPreviews(cb: (p: OverviewPreviewsPayload) => void): () => void;
+}
+
 export interface PrivacyTelemetryState {
   analyticsAvailable: boolean;
   diagnosticsAvailable: boolean;
@@ -207,6 +217,7 @@ export interface TavernBridge {
   deck?: DeckBridge;
   browserGames?: BrowserGamesBridge;
   resources?: ResourcesBridge;
+  overview?: OverviewBridge;
 }
 
 declare global {

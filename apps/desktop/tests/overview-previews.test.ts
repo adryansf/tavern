@@ -1,0 +1,66 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OverviewPreviews, type OverviewPreviewsPayload } from "../src/overview-previews.ts";
+
+const payload: OverviewPreviewsPayload = { pokeidle: { a: "data:x" }, games: {} };
+
+describe("OverviewPreviews", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("nunca captura sem watch(true)", async () => {
+    const capture = vi.fn(async () => payload);
+    new OverviewPreviews({ capture, send: vi.fn() });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it("watch(true) captura já e a cada 10 s", async () => {
+    const capture = vi.fn(async () => payload);
+    const send = vi.fn();
+    const p = new OverviewPreviews({ capture, send });
+    p.watch(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(payload);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(capture).toHaveBeenCalledTimes(2);
+    p.stop();
+  });
+
+  it("captura lenta não sobrepõe outra", async () => {
+    let resolve!: (v: OverviewPreviewsPayload) => void;
+    const capture = vi.fn(() => new Promise<OverviewPreviewsPayload>((r) => { resolve = r; }));
+    const p = new OverviewPreviews({ capture, send: vi.fn() });
+    p.watch(true);
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(capture).toHaveBeenCalledTimes(1);
+    resolve(payload);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(capture).toHaveBeenCalledTimes(2);
+    p.stop();
+  });
+
+  it("watch(false) para; watch(true) duplo não cria dois timers", async () => {
+    const capture = vi.fn(async () => payload);
+    const p = new OverviewPreviews({ capture, send: vi.fn() });
+    p.watch(true);
+    p.watch(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(capture).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(capture).toHaveBeenCalledTimes(2);
+    p.watch(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(capture).toHaveBeenCalledTimes(2);
+  });
+
+  it("erro na captura não derruba o timer", async () => {
+    const capture = vi.fn().mockRejectedValueOnce(new Error("x")).mockResolvedValue(payload);
+    const send = vi.fn();
+    const p = new OverviewPreviews({ capture, send });
+    p.watch(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(send).toHaveBeenCalledTimes(1);
+    p.stop();
+  });
+});
