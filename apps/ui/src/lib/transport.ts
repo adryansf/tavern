@@ -126,6 +126,7 @@ export interface ResourceGameUsage {
 
 export interface ResourceSnapshot {
   sampledAt: number;
+  app: { cpuPercent: number; memoryMb: number };
   games: ResourceGameUsage[];
 }
 

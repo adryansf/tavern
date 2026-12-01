@@ -21,6 +21,7 @@ import { withLongImageCache } from "./image-cache.ts";
 import { restrictPermissions } from "./session-policy.ts";
 import { RestartBackoff } from "./core-restart.ts";
 import { UpdateController, updaterIpcHandlers, type UpdateStatus, type UpdaterLike } from "./updater.ts";
+import { sumAppMetrics } from "./resource-totals.ts";
 import { autoUpdater, DebUpdater } from "electron-updater";
 import type { CoreToMain, MainToCore } from "./ipc.ts";
 
@@ -60,10 +61,11 @@ type ResourceAccount = { accountId: string; nick: string; mode: "direct" | "brow
 type ResourceSlice = { cpuPercent: number; memoryMb: number; estimated: boolean };
 type ResourceSnapshot = {
   sampledAt: number;
+  app: { cpuPercent: number; memoryMb: number };
   games: Array<{ id: string; name: string; cpuPercent: number; memoryMb: number; accounts: Array<ResourceAccount & ResourceSlice> }>;
 };
 let resourceAccounts: ResourceAccount[] = [];
-let latestResources: ResourceSnapshot = { sampledAt: Date.now(), games: [] };
+let latestResources: ResourceSnapshot = { sampledAt: Date.now(), app: { cpuPercent: 0, memoryMb: 0 }, games: [] };
 let resourceTimer: NodeJS.Timeout | null = null;
 
 // ---------------------------------------------------------------- atualizações (veja updater.ts)
@@ -272,6 +274,7 @@ function sampleResources() {
   });
   latestResources = {
     sampledAt: Date.now(),
+    app: sumAppMetrics(metrics),
     games: [{ id: "pokeidle", name: "PokéIdle", cpuPercent: coreCpu + rendererCpu, memoryMb: coreMemory + rendererMemory, accounts }],
   };
   for (const { id: gameId, name: gameName } of browserGames.list()) {
