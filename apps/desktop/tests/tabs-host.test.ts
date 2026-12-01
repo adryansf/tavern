@@ -42,6 +42,14 @@ function mockElectron() {
           wc.emit("destroyed");
         }),
         setWindowOpenHandler: vi.fn((fn: any) => (wc.openHandler = fn)),
+        capturePage: vi.fn(async () => ({
+          isEmpty: () => false,
+          getSize: () => ({ width: 800, height: 600 }),
+          resize: vi.fn(function (this: any) {
+            return this;
+          }),
+          toJPEG: () => Buffer.from("jpg"),
+        })),
       });
       this.webContents = wc;
       views.push(this);
@@ -195,10 +203,36 @@ describe("TabsHost — páginas sem automação", () => {
     expect(va.bounds).toEqual({ x: 10, y: 21, width: 800, height: 600 });
     expect(vb.visible).toBe(false);
     host.sync({ id: b.id, x: 0, y: 0, width: 500, height: 400 });
-    expect(va.visible).toBe(false);
     expect(vb.visible).toBe(true);
+    await vi.waitFor(() => expect(va.visible).toBe(false));
     host.sync(null);
-    expect(vb.visible).toBe(false);
+    await vi.waitFor(() => expect(vb.visible).toBe(false));
+    host.closeAll();
+  });
+
+  it("antes de esconder a página (menu ou modal por cima), guarda um retrato dela para a UI pôr no lugar", async () => {
+    const { make, views, changes } = await setup();
+    const host = make();
+    const a = host.create("a.io", "");
+    const [va] = views;
+    host.sync({ id: a.id, x: 0, y: 0, width: 800, height: 600 });
+    expect(va.visible).toBe(true);
+
+    host.sync(null);
+    // A view nativa só some depois do retrato chegar à UI: o painel nunca fica vazio.
+    expect(va.visible).toBe(true);
+    await vi.waitFor(() => expect(va.visible).toBe(false));
+    expect(va.webContents.capturePage).toHaveBeenCalledTimes(1);
+    const shot = `data:image/jpeg;base64,${Buffer.from("jpg").toString("base64")}`;
+    expect(host.list()[0]!.previewDataUrl).toBe(shot);
+    expect(changes.some((list) => list[0]?.previewDataUrl === shot)).toBe(true);
+
+    // Voltar a mostrar antes de terminar o retrato mantém a página visível.
+    host.sync({ id: a.id, x: 0, y: 0, width: 800, height: 600 });
+    host.sync(null);
+    host.sync({ id: a.id, x: 0, y: 0, width: 800, height: 600 });
+    await new Promise((r) => setTimeout(r, 120));
+    expect(va.visible).toBe(true);
     host.closeAll();
   });
 
@@ -255,7 +289,7 @@ describe("TabsHost — páginas sem automação", () => {
     expect(views[3].bounds).toEqual({ x: 500, y: 400, width: 500, height: 400 });
     // Foco: só uma.
     host.sync([{ id: ids[1]!, x: 0, y: 0, width: 1000, height: 800 }]);
-    expect(views.slice(0, 4).map((v: any) => v.visible)).toEqual([false, true, false, false]);
+    await vi.waitFor(() => expect(views.slice(0, 4).map((v: any) => v.visible)).toEqual([false, true, false, false]));
 
     // Trocar a URL padrão leva junto as contas que usavam a antiga.
     host.setDefaultUrl("https://novo.exemplo/");

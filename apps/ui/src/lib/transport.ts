@@ -52,6 +52,8 @@ export interface OtherTabInfo {
   zoom: number;
   /** Aberta numa janela própria do sistema (fora do painel). */
   detached: boolean;
+  /** Último retrato da página: fica no lugar dela enquanto um menu/modal da interface está por cima. */
+  previewDataUrl?: string;
 }
 
 export type TabRect = { id: string; x: number; y: number; width: number; height: number };
