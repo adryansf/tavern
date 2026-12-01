@@ -19,7 +19,7 @@ import * as config from "../config.ts";
 import { State, probeAccount } from "../connection.ts";
 import { BLUE } from "../notify.ts";
 import { TelegramSetupError, telegramBotInfo, telegramFindChats } from "../telegram-setup.ts";
-import { DEVICE_ID_RE, mask, newDeviceId, type Store } from "../store.ts";
+import { DEVICE_ID_RE, DEVICE_SETTING, mask, type Store } from "../store.ts";
 import type { AccountManager } from "../manager.ts";
 import { F, dumpSet, fieldsSet, opt, pathInt, validateBody, validateQuery, type Schema } from "./validate.ts";
 
@@ -44,10 +44,10 @@ const m = msgs({
     en: "The device ID has an invalid format (use letters, numbers and hyphens, 8 to 64 characters).",
     es: "El ID del dispositivo tiene un formato no válido (usa letras, números y guiones, de 8 a 64 caracteres).",
   },
-  mesmoDevice: {
-    pt: "Outra conta usa o mesmo ID de dispositivo. Os termos do jogo permitem até 4 contas por dispositivo e por rede.",
-    en: "Another account uses the same device ID. The game's terms allow up to 4 accounts per device and per network.",
-    es: "Otra cuenta usa el mismo ID de dispositivo. Los términos del juego permiten hasta 4 cuentas por dispositivo y por red.",
+  deviceSubstituido: {
+    pt: "O Tavern usa um só ID de dispositivo para todas as contas, como um navegador comum; o ID informado foi trocado por ele.",
+    en: "Tavern uses one device ID for all accounts, like a regular browser; the ID you entered was replaced with it.",
+    es: "Tavern usa un solo ID de dispositivo para todas las cuentas, como un navegador común; el ID indicado se reemplazó por ese.",
   },
   limite: {
     pt: "Limite de {n} contas atingido. Remova uma conta antes de adicionar outra.",
@@ -207,9 +207,13 @@ export function parseSession(sessao: string | null, dispositivo: string | null):
 
 /**
  * Abre o jogo numa janela nova do navegador do desktop (perfil novo, sem sessão injetada) e espera o jogo
- * gravar a sessão no localStorage. Devolve {nick, token, dispositivo}; lança LoginError.
+ * gravar a sessão no localStorage. Com `deviceId`, o perfil já começa com esse `id-dispositivo`, e o login conta
+ * para o mesmo aparelho das outras contas. Devolve {nick, token, dispositivo}; lança LoginError.
  */
-export async function runLoginWindow(browser: BrowserBridge | null, o: { timeout?: number } = {}): Promise<Dict> {
+export async function runLoginWindow(
+  browser: BrowserBridge | null,
+  o: { timeout?: number; deviceId?: string } = {},
+): Promise<Dict> {
   if (!browser?.available()) throw new LoginError("unavailable");
   const timeout = o.timeout ?? 300;
   let closed = false;
@@ -217,7 +221,10 @@ export async function runLoginWindow(browser: BrowserBridge | null, o: { timeout
   const noop = () => {};
   try {
     session = await browser.open(
-      { profileId: `pokeidle:login-${randomUUID()}`, url: GAME_URL, title: tx(m.tituloLogin), wsMatch: "pokeidle.io", show: true },
+      {
+        profileId: `pokeidle:login-${randomUUID()}`, url: GAME_URL, title: tx(m.tituloLogin), wsMatch: "pokeidle.io", show: true,
+        ...(o.deviceId ? { localStorage: { "id-dispositivo": o.deviceId } } : {}),
+      },
       {
         onFrameIn: noop, onFrameOut: noop, onSocketOpen: noop, onSocketClose: noop, onUserInput: noop,
         onWindowClosed: () => (closed = true),
@@ -254,7 +261,7 @@ export async function runLoginWindow(browser: BrowserBridge | null, o: { timeout
 /** Trocável nos testes (`loginWindow.run = async () => ({...})`). */
 export const loginWindow = {
   available: (browser: BrowserBridge | null): boolean => !!browser?.available(),
-  run: (browser: BrowserBridge | null, o: { timeout?: number } = {}) =>
+  run: (browser: BrowserBridge | null, o: { timeout?: number; deviceId?: string } = {}) =>
     runLoginWindow(browser, o),
 };
 
@@ -409,14 +416,9 @@ export function registerAdminRoutes(router: Router, manager: AccountManager, sto
     };
   };
 
-  const _warnings = (creds: Dict, ignoreId: number | null = null): string[] => {
-    const out: string[] = [];
-    const others = (store.listAccounts() as Dict[]).filter((r) => r.id !== ignoreId);
-    if (others.length >= 1 && others.some((r) => r.device_id === creds.device_id)) {
-      out.push(tx(m.mesmoDevice));
-    }
-    return out;
-  };
+  /** ID de aparelho já em uso pelo app (para a janela de login); vazio antes da primeira conta. */
+  const _knownDevice = (): string =>
+    store.countAccounts() > 0 || DEVICE_ID_RE.test(store.getSetting(DEVICE_SETTING)) ? store.sharedDeviceId() : "";
 
   router.get("/api/accounts", () => ({
     max: config.MAX_ACCOUNTS || null,
@@ -447,7 +449,7 @@ export function registerAdminRoutes(router: Router, manager: AccountManager, sto
     loginBusy = true;
     let found: Dict;
     try {
-      found = await loginWindow.run(browser);
+      found = await loginWindow.run(browser, { deviceId: _knownDevice() || undefined });
     } catch (e) {
       if (!(e instanceof LoginError)) throw e;
       const reasonMsg = ({
@@ -483,8 +485,6 @@ export function registerAdminRoutes(router: Router, manager: AccountManager, sto
       if (e instanceof ValueError) return json(400, { error: e.message });
       throw e;
     }
-    const generatedDevice = !creds.device_id;
-    if (generatedDevice) creds.device_id = newDeviceId();
     if (config.MAX_ACCOUNTS && store.countAccounts() >= config.MAX_ACCOUNTS) {
       return json(409, { error: tx(m.limite, { n: config.MAX_ACCOUNTS }) });
     }
@@ -493,6 +493,11 @@ export function registerAdminRoutes(router: Router, manager: AccountManager, sto
         return json(409, { error: tx(m.jaCadastrada, { nick: r.nick }) });
       }
     }
+    // Todas as contas usam o ID de aparelho do app (ver DEVICE_SETTING); o informado só vale para a primeira.
+    const given = creds.device_id;
+    creds.device_id = store.sharedDeviceId(given);
+    const generatedDevice = !given;
+    const warnings = given && given !== creds.device_id && !body.login_id ? [tx(m.deviceSubstituido)] : [];
     const opts = _optionsDict(body.options);
     if (body.login_id && opts.mode === undefined) opts.mode = "browser";
     const data: Dict = { ...creds, options: opts, enabled: true };
@@ -507,7 +512,7 @@ export function registerAdminRoutes(router: Router, manager: AccountManager, sto
     pendingLogins.delete(body.login_id || "");
     return {
       ok: true, account: _public(store.getAccount(accId)!), test,
-      generatedDevice, warnings: _warnings(creds, accId),
+      generatedDevice, warnings,
     };
   });
 
@@ -524,8 +529,7 @@ export function registerAdminRoutes(router: Router, manager: AccountManager, sto
       if (!got || got[1] < monotonic()) {
         return json(400, { error: tx(m.loginExpirou) });
       }
-      changes.token = got[0].token;
-      if (got[0].dispositivo) changes.device_id = got[0].dispositivo;
+      changes.token = got[0].token; // o ID de aparelho segue o do app: o relogin não o troca
       consumedLoginId = body.login_id;
     }
     if (sent.has("nick") && body.nick !== null) changes.nick = body.nick.trim();

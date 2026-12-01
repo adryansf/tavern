@@ -615,6 +615,24 @@ describe("AccountManager automation defaults", () => {
   });
 });
 
+describe("AccountManager: um ID de aparelho para o app", () => {
+  it("unifica IDs antigos ao abrir, usa o do app nas contas novas e troca em todas de uma vez", async () => {
+    const store = new Store(":memory:", plainBox);
+    // instalação antiga: um ID por conta
+    store.addAccount({ nick: "Ash", token: "tok_" + "a".repeat(20), device_id: "dev-aaaa-1111", enabled: false });
+    store.addAccount({ nick: "Misty", token: "tok_" + "b".repeat(20), device_id: "dev-bbbb-2222", enabled: false });
+    const mgr = new AccountManager(store, new Notifier(""), new DailyStats("", 0, "UTC"), { browser: null });
+    await mgr.startAll();
+    expect(store.listAccounts().map((r) => r.device_id)).toEqual(["dev-aaaa-1111", "dev-aaaa-1111"]);
+
+    const id = mgr.add({ nick: "Brock", token: "tok_" + "c".repeat(20), device_id: "dev-cccc-3333", enabled: false });
+    expect(store.getAccount(id)!.device_id).toBe("dev-aaaa-1111");
+
+    await mgr.update(id, { device_id: "dev-novo-4444" });
+    expect(new Set(store.listAccounts().map((r) => r.device_id))).toEqual(new Set(["dev-novo-4444"]));
+  });
+});
+
 describe("AccountManager lembra a automação entre aberturas do app", () => {
   const newMgr = (store: InstanceType<typeof Store>) =>
     new AccountManager(store, new Notifier(""), new DailyStats("", 0, "UTC"), { browser: null });

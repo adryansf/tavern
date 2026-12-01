@@ -128,3 +128,22 @@ it("o fuso do relatório segue o fuso do sistema até a pessoa escolher outro", 
   store.setSetting("report_tz", ""); // "Usar o fuso do computador"
   expect(store.reportTz()).toBe(tz);
 });
+
+it("one device id for every account: adopts an existing one and unifies the rest", () => {
+  const a = store.addAccount(base);
+  const b = store.addAccount({ ...base, nick: "Misty", device_id: "dev-outro-99" });
+  expect(store.sharedDeviceId("dev-ignorado-1")).toBe("dev-12345678"); // a conta mais antiga manda
+  expect(store.applySharedDeviceId()).toEqual([b]);
+  expect([store.getAccount(a)!.device_id, store.getAccount(b)!.device_id]).toEqual(["dev-12345678", "dev-12345678"]);
+  expect(store.getAccount(b)!.token_status).toBe("unknown"); // trocar o aparelho não mexe no estado do token
+  expect(store.applySharedDeviceId("dev-novo-1234")).toEqual([a, b]);
+  expect(store.sharedDeviceId()).toBe("dev-novo-1234");
+  expect(() => store.applySharedDeviceId("inválido!")).toThrow();
+});
+
+it("without accounts, the shared device id is the preferred one or a new one", () => {
+  expect(store.sharedDeviceId("dev-do-jogo-1")).toBe("dev-do-jogo-1");
+  const fresh = new Store(":memory:", plainBox);
+  expect(fresh.sharedDeviceId("x")).toMatch(/^[0-9a-f-]{36}$/);
+  fresh._db.close();
+});

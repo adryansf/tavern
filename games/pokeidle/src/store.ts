@@ -5,7 +5,13 @@ import { randomUUID } from "node:crypto";
 import { DEFAULT_WS_URL, systemTimeZone } from "./config.ts";
 
 export const DEVICE_ID_RE = /^[a-zA-Z0-9-]{8,64}$/;
-export const SECRET_SETTINGS = new Set(["discord_webhook", "telegram_bot_token"]);
+/**
+ * ID de aparelho do app (`id-dispositivo` do jogo), o mesmo para todas as contas, como num navegador comum. O jogo
+ * usa esse ID para contar contas por aparelho (termos, seção 5: até 4); um ID por conta esconderia isso.
+ * Fica fora de SETTING_DEFAULTS: não aparece nas configurações expostas pela API.
+ */
+export const DEVICE_SETTING = "device_id";
+export const SECRET_SETTINGS = new Set(["discord_webhook", "telegram_bot_token", DEVICE_SETTING]);
 export const SETTING_DEFAULTS: Record<string, string> = {
   ws_url: DEFAULT_WS_URL,
   discord_webhook: "",
@@ -365,6 +371,34 @@ export class Store {
   }
   allSettings() {
     return Object.fromEntries(Object.keys(SETTING_DEFAULTS).map((k) => [k, this.getSetting(k)]));
+  }
+  /**
+   * ID de aparelho compartilhado (ver DEVICE_SETTING). Na primeira vez, adota o de uma conta já cadastrada, senão o
+   * `preferred` (o que o jogo gravou no login), senão um novo.
+   */
+  sharedDeviceId(preferred = ""): string {
+    const saved = this.getSetting(DEVICE_SETTING);
+    if (DEVICE_ID_RE.test(saved)) return saved;
+    const id =
+      (this.listAccounts() as Dict[]).map((r) => String(r.device_id)).find((d) => DEVICE_ID_RE.test(d)) ??
+      (DEVICE_ID_RE.test(preferred) ? preferred : newDeviceId());
+    this.setSetting(DEVICE_SETTING, id);
+    return id;
+  }
+  /** Grava `id` (ou o atual) como ID compartilhado e o aplica a todas as contas. Devolve os ids das contas alteradas. */
+  applySharedDeviceId(id?: string): number[] {
+    if (id !== undefined) {
+      if (!DEVICE_ID_RE.test(id)) throw new Error("device id inválido");
+      this.setSetting(DEVICE_SETTING, id);
+    }
+    const shared = this.sharedDeviceId();
+    const changed: number[] = [];
+    for (const r of this.listAccounts() as Dict[]) {
+      if (r.device_id === shared) continue;
+      this.updateAccount(r.id, { device_id: shared });
+      changed.push(r.id);
+    }
+    return changed;
   }
   marketFavs(): number[] {
     return this._db.all("SELECT item_id FROM market_favs ORDER BY item_id").map((r) => r.item_id);

@@ -108,6 +108,8 @@ export class AccountManager {
   }
   async startAll() {
     config.setExternalLoginWaitMin(this.store.getSetting("external_login_wait_min"));
+    // Instalações antigas guardavam um ID de aparelho por conta: todas passam a usar o mesmo (ver DEVICE_SETTING).
+    this.store.applySharedDeviceId();
     let started = 0;
     for (const row of this.store.listAccounts()) {
       if (!row.enabled) continue;
@@ -133,7 +135,7 @@ export class AccountManager {
   add(data: Dict) {
     if (config.MAX_ACCOUNTS && this.store.countAccounts() >= config.MAX_ACCOUNTS)
       throw new LimitReached(tx(tm.limite, { n: config.MAX_ACCOUNTS }));
-    const id = this.store.addAccount(data),
+    const id = this.store.addAccount({ ...data, device_id: this.store.sharedDeviceId(data.device_id) }),
       row = this.store.getAccount(id);
     if (row?.enabled) this._spawn(row);
     return id;
@@ -142,7 +144,15 @@ export class AccountManager {
     if (!this.store.getAccount(id)) return false;
     const resetAuto = Boolean(opts.resetAutomation || "token" in changes);
     if ("token" in changes) this._renewed.delete(id);
+    // O ID de aparelho é um só para o app: trocá-lo numa conta troca em todas, e as outras reconectam com ele.
+    let others: number[] = [];
+    if ("device_id" in changes) {
+      const { device_id, ...rest } = changes;
+      others = this.store.applySharedDeviceId(String(device_id)).filter((o) => o !== id);
+      changes = rest;
+    }
     this.store.updateAccount(id, changes);
+    for (const o of others) await this.restart(o);
     if (resetAuto) this.store.setAccountAutomationPaused(id, true); // relogin: volta desligada, inclusive na próxima abertura
     return this.restart(id, resetAuto ? { startAutomationPaused: true } : {});
   }
