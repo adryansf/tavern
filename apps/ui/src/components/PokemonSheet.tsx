@@ -20,7 +20,7 @@ import { effectiveness, TYPES } from "@/lib/typeChart";
 import { ivStatColor, percentilQualidade } from "@/lib/selos";
 import { locale, msgs, tr, useT, type StrMsg } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
-import { fichaPokemonEmTexto } from "@/lib/fichaGpt";
+import { fichaPokemonEmTexto, rotuloFaixa } from "@/lib/fichaGpt";
 import { useEscape } from "@/lib/escape";
 import { fmtDec, fmtInt, fmtShort } from "@/lib/utils";
 
@@ -752,51 +752,49 @@ const loadSheet = (s: SheetSource) =>
   : s.kind === "public" ? teamApi.publicPokemon(s.nick, s.id)
   : teamApi.listing(s.id);
 
-function bandLabel(faixa?: string, nota?: number | null): string {
-  if (faixa) return tr(GRADE_BANDS[faixaIdx(faixa)]);
-  if (nota != null) return tr(GRADE_BANDS[Math.min(9, Math.max(0, Math.ceil(nota) - 1))]);
-  return "";
-}
-
-/** A ficha "Copiar p/ ChatGPT" igual à do botão do jogo (ver lib/fichaGpt.ts), no idioma do app. */
+/**
+ * A ficha "Copiar p/ ChatGPT" igual à do botão do jogo, no idioma do app. O texto sai de lib/fichaGpt.ts e os dados
+ * que dependem das regras do jogo (apelido, Pokédex, lendário, nota, poder, refino) vêm prontos do servidor em `d.ficha`.
+ */
 function formatForChatGpt(d: PokemonSheetPayload): string {
   const pk = d.pokemon;
   const sp = d.species;
-  const { nota, isLegendary } = resolvedSummary(d);
-  const quality = Number(pk.quality);
-  const refino = pk.refino && Object.values(pk.refino).some((v) => (v ?? 0) > 0) ? pk.refino : null;
-  const bases = Object.fromEntries(
-    STAT_LABEL.map(([key]) => {
-      const spBase = sp ? (sp[BASE_KEY[key]] as number | undefined) : undefined;
-      const viaPayload = typeof d.bases?.[key] === "number" ? d.bases[key] - (refino?.[key] ?? 0) : 0;
-      return [key, typeof spBase === "number" ? spBase : viaPayload];
-    }),
-  );
+  const lang = getLang();
+  const quality = Number(pk.quality ?? pk.qualidade);
+  const temQualidade = Number.isFinite(quality) && quality > 0;
   const tmElemental = pk.tmElemental ?? pk.tm_elemental ?? null;
+  const comum = {
+    lang,
+    shiny: !!pk.shiny,
+    nivel: pk.level ?? 1,
+    potencia: pk.potencia,
+    qualidade: temQualidade ? quality : null,
+    qualidadePct: temQualidade ? percentilQualidade(quality) * 100 : null,
+    ivs: pk.ivs ?? null,
+    stats: pk.stats ?? null,
+    zmove: tmElemental ? { tipo: tmElemental, fisico: pk.tmFisico === true, inicial: pk.zmoveInicial === true } : null,
+    tmAoe: [true, "true", 1].includes(pk.tmAoe ?? pk.tm_aoe ?? false),
+  };
+  const f = d.ficha;
+  if (f) return fichaPokemonEmTexto({ ...comum, ...f, faixa: rotuloFaixa(f.faixa, lang) });
+
+  // Sem a espécie no catálogo (o jogo nem gera a ficha): o melhor possível com o que o Pokémon traz.
+  const { nota, isLegendary } = resolvedSummary(d);
   const especie = sp?.name || pk.nome;
   return fichaPokemonEmTexto({
-    lang: getLang(),
+    ...comum,
     nome: pk.apelido || pk.nome || especie,
     especie,
     apelido: pk.apelido || null,
     dex: pk.speciesId,
     tipos: pk.tipos?.length ? pk.tipos : [sp?.type1, sp?.type2],
-    shiny: !!pk.shiny,
     lendario: isLegendary,
-    nivel: pk.level ?? 1,
-    potencia: pk.potencia,
-    qualidade: Number.isFinite(quality) && quality > 0 ? quality : null,
-    qualidadePct: Number.isFinite(quality) && quality > 0 ? percentilQualidade(quality) * 100 : null,
-    ivs: pk.ivs ?? null,
-    bases,
-    refino,
-    stats: pk.stats ?? null,
+    bases: Object.fromEntries(STAT_LABEL.map(([key]) => [key, sp ? Number(sp[BASE_KEY[key]]) || 0 : 0])),
+    refino: null,
     nota,
-    faixa: nota != null || d.calc?.faixa ? bandLabel(d.calc?.faixa, nota) || null : null,
+    faixa: rotuloFaixa(d.calc?.faixa, lang),
     poder: pk.poder,
-    hpCombate: pk.maxHp || d.combatHp,
-    zmove: tmElemental ? { tipo: tmElemental, fisico: pk.tmFisico === true, inicial: pk.zmoveInicial === true } : null,
-    tmAoe: [true, "true", 1].includes(pk.tmAoe ?? pk.tm_aoe ?? false),
+    hpCombate: pk.maxHp ?? null,
   });
 }
 

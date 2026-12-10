@@ -326,6 +326,26 @@ const ROTULOS: Record<FichaLang, Rotulos> = {
   },
 };
 
+/** Os nomes das faixas da nota como o jogo escreve (i18n do jogo, chaves calc.faixa.*). */
+const FAIXAS: Record<FichaLang, Record<string, string>> = {
+  pt: {
+    "extremamente-fraco": "Extremamente Fraco", fraco: "Fraco", mediano: "Mediano", razoavel: "Razoável", bom: "Bom",
+    forte: "Forte", poderoso: "Poderoso", mitico: "Mítico", legendario: "Lendário", divino: "Divino",
+  },
+  en: {
+    "extremamente-fraco": "Extremely Weak", fraco: "Weak", mediano: "Average", razoavel: "Fair", bom: "Good",
+    forte: "Strong", poderoso: "Powerful", mitico: "Mythic", legendario: "Legendary", divino: "Divine",
+  },
+  es: {
+    "extremamente-fraco": "Extremadamente Débil", fraco: "Débil", mediano: "Medio", razoavel: "Razonable", bom: "Bueno",
+    forte: "Fuerte", poderoso: "Poderoso", mitico: "Mítico", legendario: "Legendario", divino: "Divino",
+  },
+};
+
+/** O nome da faixa (id do jogo, ex.: "razoavel") no idioma, igual ao do jogo. */
+export const rotuloFaixa = (id: string | null | undefined, lang: FichaLang): string | null =>
+  (id ? (FAIXAS[lang] ?? FAIXAS.pt)[id] ?? null : null);
+
 type StatMap = Partial<Record<string, number>>;
 
 /** O que o jogo passa a `fichaPokemonEmTexto` (mesmos campos e significados). */

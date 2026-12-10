@@ -353,6 +353,8 @@ export class AccountConnection {
   itensNossos: Dict = {};
   tiposBoost: Dict = {};
   bossesJogaveis: Dict[] = [];
+  /** Do `welcome`, o que a ficha "Copiar p/ ChatGPT" do jogo usa (potências, multiplicador shiny, refino, Pokédex da Outland). */
+  fichaCfg: Dict = {};
   sessionStarted: number | null = null;
   sessionItems = new SessionItems();
   shinies = new ShinyTracker();
@@ -663,6 +665,7 @@ export class AccountConnection {
       this.outlandTiers = normalizeTiers(w.outlandTiers);
       this.mercadoCfg = isDict(w.mercado) ? w.mercado : {};
       this.bossesJogaveis = Array.isArray(w.bossesJogaveis) ? w.bossesJogaveis.filter(isDict) : [];
+      this.fichaCfg = { potencias: w.potencias, multShinyStats: w.multShinyStats, refino: w.refino, outlandDex: w.outlandDex };
       if (this.sessionStarted === null) {
         this.sessionStarted = now();
         this._saveSession();
