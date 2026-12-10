@@ -19,6 +19,8 @@ import {
 import { effectiveness, TYPES } from "@/lib/typeChart";
 import { ivStatColor, percentilQualidade } from "@/lib/selos";
 import { locale, msgs, tr, useT, type StrMsg } from "@/lib/i18n";
+import { getLang } from "@/lib/lang";
+import { fichaPokemonEmTexto, rotuloFaixa } from "@/lib/fichaGpt";
 import { useEscape } from "@/lib/escape";
 import { fmtDec, fmtInt, fmtShort } from "@/lib/utils";
 
@@ -750,214 +752,50 @@ const loadSheet = (s: SheetSource) =>
   : s.kind === "public" ? teamApi.publicPokemon(s.nick, s.id)
   : teamApi.listing(s.id);
 
-const POTENCY_BONUS: Record<number, StrMsg> = {
-  1: { pt: "sem bônus", en: "no bonus", es: "sin bonus" },
-  2: { pt: "+5% em todos os stats", en: "+5% to all stats", es: "+5% en todos los stats" },
-  3: { pt: "+10% em todos os stats", en: "+10% to all stats", es: "+10% en todos los stats" },
-  4: { pt: "+25% em todos os stats", en: "+25% to all stats", es: "+25% en todos los stats" },
-  5: { pt: "+100% em todos os stats", en: "+100% to all stats", es: "+100% en todos los stats" },
-};
-
-function bandLabel(faixa?: string, nota?: number | null): string {
-  if (faixa) return tr(GRADE_BANDS[faixaIdx(faixa)]);
-  if (nota != null) return tr(GRADE_BANDS[Math.min(9, Math.max(0, Math.ceil(nota) - 1))]);
-  return "";
-}
-
+/**
+ * A ficha "Copiar p/ ChatGPT" igual à do botão do jogo, no idioma do app. O texto sai de lib/fichaGpt.ts e os dados
+ * que dependem das regras do jogo (apelido, Pokédex, lendário, nota, poder, refino) vêm prontos do servidor em `d.ficha`.
+ */
 function formatForChatGpt(d: PokemonSheetPayload): string {
   const pk = d.pokemon;
   const sp = d.species;
-  // texto copiado pela pessoa: sai no idioma do app
-  const L = (pt: string, en: string, es: string) => tr({ pt, en, es });
-  const simNao = (v: unknown) => (v ? L("sim", "yes", "sí") : L("não", "no", "no"));
-  const titleName = pk?.nome || sp?.name || "Pokémon";
-  const lines: string[] = [
-    L(`# ${titleName} — ficha do PokeIdle`, `# ${titleName} — PokeIdle sheet`, `# ${titleName} — ficha de PokeIdle`),
-    "",
-    L(
-      "Ficha de um pokemon do PokeIdle, um MMO idle de pokemon. Os números são os do jogo, que tem regras próprias: use a regra de cálculo do fim desta ficha, e não a dos jogos oficiais.",
-      "Sheet for a Pokémon from PokeIdle, an idle Pokémon MMO. The numbers are the game's, which has its own rules: use the calculation rules at the end of this sheet, not the ones from the official games.",
-      "Ficha de un Pokémon de PokeIdle, un MMO idle de Pokémon. Los números son los del juego, que tiene reglas propias: usa la regla de cálculo del final de esta ficha, y no la de los juegos oficiales.",
-    ),
-  ];
+  const lang = getLang();
+  const quality = Number(pk.quality ?? pk.qualidade);
+  const temQualidade = Number.isFinite(quality) && quality > 0;
+  const tmElemental = pk.tmElemental ?? pk.tm_elemental ?? null;
+  const comum = {
+    lang,
+    shiny: !!pk.shiny,
+    nivel: pk.level ?? 1,
+    potencia: pk.potencia,
+    qualidade: temQualidade ? quality : null,
+    qualidadePct: temQualidade ? percentilQualidade(quality) * 100 : null,
+    ivs: pk.ivs ?? null,
+    stats: pk.stats ?? null,
+    zmove: tmElemental ? { tipo: tmElemental, fisico: pk.tmFisico === true, inicial: pk.zmoveInicial === true } : null,
+    tmAoe: [true, "true", 1].includes(pk.tmAoe ?? pk.tm_aoe ?? false),
+  };
+  const f = d.ficha;
+  if (f) return fichaPokemonEmTexto({ ...comum, ...f, faixa: rotuloFaixa(f.faixa, lang) });
 
-  if (pk) {
-    const types = (pk.tipos?.length ? pk.tipos : [sp?.type1, sp?.type2].filter(Boolean)).join(" / ");
-    const { ivTotal, isLegendary, nota: notaVal } = resolvedSummary(d);
-    const pot = pk.potencia ?? 1;
-    const potDesc = POTENCY_BONUS[pot] ? ` (${tr(POTENCY_BONUS[pot])})` : "";
-    const faixaLabel = bandLabel(d.calc?.faixa, notaVal);
-
-    lines.push("", L("## O pokemon", "## The Pokémon", "## El Pokémon"), "");
-    const spLine = `${sp?.name || pk.nome} (#${pk.speciesId})${types ? ` — ${types}` : ""}`;
-    lines.push(L(`- Espécie: ${spLine}`, `- Species: ${spLine}`, `- Especie: ${spLine}`));
-    lines.push(`- Shiny: ${simNao(pk.shiny)}`);
-    lines.push(L(`- Nível: ${pk.level}`, `- Level: ${pk.level}`, `- Nivel: ${pk.level}`));
-    lines.push(L(`- Potência: P${pot}${potDesc}`, `- Potency: P${pot}${potDesc}`, `- Potencia: P${pot}${potDesc}`));
-    if (pk.quality != null) {
-      const qPct = Math.round(percentilQualidade(pk.quality) * 100);
-      lines.push(
-        L(
-          `- Qualidade: ${pk.quality} (melhor que ${qPct}% dos nascimentos)`,
-          `- Quality: ${pk.quality} (better than ${qPct}% of births)`,
-          `- Calidad: ${pk.quality} (mejor que el ${qPct}% de los nacimientos)`,
-        ),
-      );
-    }
-    lines.push(L(`- IV somado: ${ivTotal} de 192`, `- IV total: ${ivTotal} of 192`, `- IV sumado: ${ivTotal} de 192`));
-    if (isLegendary) {
-      lines.push(L(`- Nota da Calculadora: Lendário/Mítico (sem nota)`, `- Calculator score: Legendary/Mythical (no score)`, `- Nota de la Calculadora: Legendario/Mítico (sin nota)`));
-    } else if (notaVal != null) {
-      const fx = faixaLabel ? ` (${faixaLabel})` : "";
-      lines.push(L(`- Nota da Calculadora: ${notaVal} de 10${fx}`, `- Calculator score: ${notaVal} of 10${fx}`, `- Nota de la Calculadora: ${notaVal} de 10${fx}`));
-    }
-    if (pk.poder != null) lines.push(L(`- Poder: ${fmtInt(pk.poder)}`, `- Power: ${fmtInt(pk.poder)}`, `- Poder: ${fmtInt(pk.poder)}`));
-    if (d.pvpPower)
-      lines.push(
-        L(
-          `- Poder PVP: ${fmtInt(d.pvpPower)} (Nível PVP: ${d.pvpLevel})`,
-          `- PvP power: ${fmtInt(d.pvpPower)} (PvP level: ${d.pvpLevel})`,
-          `- Poder PvP: ${fmtInt(d.pvpPower)} (Nivel PvP: ${d.pvpLevel})`,
-        ),
-      );
-    if (d.combatHp)
-      lines.push(
-        L(
-          `- HP de combate: ${fmtInt(d.combatHp)} (o HP do stat × 12)`,
-          `- Combat HP: ${fmtInt(d.combatHp)} (the HP stat × 12)`,
-          `- HP de combate: ${fmtInt(d.combatHp)} (el HP del stat × 12)`,
-        ),
-      );
-
-    // Tabela de Stats
-    const hasRefino = Boolean(pk.refino && Object.values(pk.refino).some((v) => (v ?? 0) > 0));
-    lines.push("", "## Stats", "");
-    if (hasRefino) {
-      lines.push(
-        L(
-          `| Stat | Base da espécie | Refino | IV (1–32) | Stat atual (nível ${pk.level}) |`,
-          `| Stat | Species base | Refine | IV (1–32) | Current stat (level ${pk.level}) |`,
-          `| Stat | Base de la especie | Refino | IV (1–32) | Stat actual (nivel ${pk.level}) |`,
-        ),
-      );
-      lines.push("|---|---|---|---|---|");
-    } else {
-      lines.push(
-        L(
-          `| Stat | Base da espécie | IV (1–32) | Stat atual (nível ${pk.level}) |`,
-          `| Stat | Species base | IV (1–32) | Current stat (level ${pk.level}) |`,
-          `| Stat | Base de la especie | IV (1–32) | Stat actual (nivel ${pk.level}) |`,
-        ),
-      );
-      lines.push("|---|---|---|---|");
-    }
-    let sumBase = 0;
-    let sumRef = 0;
-    let sumIv = 0;
-    let sumStat = 0;
-    let hasBase = false;
-    for (const [key, label, ivKey] of STAT_LABEL) {
-      const refVal = pk.refino?.[key] ?? 0;
-      const spBase = sp ? (sp[BASE_KEY[key]] as number | undefined) : undefined;
-      const baseVal = typeof spBase === "number" ? spBase : typeof d.bases?.[key] === "number" ? d.bases[key] - refVal : undefined;
-      const ivVal = pk.ivs?.[ivKey];
-      const stVal = pk.stats?.[key];
-      if (typeof baseVal === "number") {
-        sumBase += baseVal;
-        hasBase = true;
-      }
-      sumRef += refVal;
-      if (typeof ivVal === "number") sumIv += ivVal;
-      if (typeof stVal === "number") sumStat += stVal;
-      if (hasRefino) {
-        lines.push(`| ${label} | ${baseVal ?? "—"} | ${refVal ? `+${refVal}` : "0"} | ${ivVal ?? "—"} | ${stVal != null ? fmtInt(stVal) : "—"} |`);
-      } else {
-        lines.push(`| ${label} | ${baseVal ?? "—"} | ${ivVal ?? "—"} | ${stVal != null ? fmtInt(stVal) : "—"} |`);
-      }
-    }
-    if (hasRefino) {
-      lines.push(`| Total | ${hasBase ? sumBase : "—"} | ${sumRef ? `+${sumRef}` : "0"} | ${sumIv} | ${fmtInt(sumStat)} |`);
-    } else {
-      lines.push(`| Total | ${hasBase ? sumBase : "—"} | ${sumIv} | ${fmtInt(sumStat)} |`);
-    }
-
-    lines.push("", "## TMs e Z-Move", "");
-    lines.push(`- Z-Move: ${pk.tmElemental ? pk.tmElemental : L("nenhum (sem TM elemental)", "none (no elemental TM)", "ninguno (sin TM elemental)")}`);
-    lines.push(`- TM AoE: ${simNao(pk.tmAoe)}`);
-
-    if (d.calc?.finais?.length) {
-      lines.push("", L("## Evoluções finais", "## Final evolutions", "## Evoluciones finales"), "");
-      for (const f of d.calc.finais) {
-        const fx = bandLabel(f.faixa, f.nota);
-        const mk = f.mercado ? L(" · aceito no mercado", " · accepted on the market", " · aceptado en el mercado") : "";
-        lines.push(L(`- ${f.name}: nota ${f.nota} (${fx})${mk}`, `- ${f.name}: score ${f.nota} (${fx})${mk}`, `- ${f.name}: nota ${f.nota} (${fx})${mk}`));
-      }
-    }
-  }
-
-  if (sp?.attacks?.length) {
-    lines.push("", L("## Golpes da espécie", "## Species moves", "## Ataques de la especie"), "");
-    for (const a of sp.attacks) {
-      const cd = fmtDec(a.cooldownMs / 1000, 1);
-      lines.push(
-        L(
-          `- ${a.name} (${a.type}, ${a.category}, Poder ${a.power}, CD ${cd}s)`,
-          `- ${a.name} (${a.type}, ${a.category}, Power ${a.power}, CD ${cd}s)`,
-          `- ${a.name} (${a.type}, ${a.category}, Poder ${a.power}, CD ${cd}s)`,
-        ),
-      );
-    }
-  }
-
-  if (d.listing) {
-    lines.push("", L("## Anúncio no Mercado", "## Market listing", "## Anuncio en el Mercado"), "");
-    const price = `${fmtInt(d.listing.price)} ${d.listing.currency === "orb" ? tr(m.gemas) : tr(m.gold)}`;
-    lines.push(L(`- Preço: ${price} (anúncio #${d.listing.id})`, `- Price: ${price} (listing #${d.listing.id})`, `- Precio: ${price} (anuncio #${d.listing.id})`));
-  }
-
-  lines.push(
-    "",
-    L("## Como o jogo calcula", "## How the game calculates", "## Cómo calcula el juego"),
-    "",
-    L(
-      "- Stat = (base + refino + 2 × IV) × (nível ÷ 100) × qualidade^expoente × potência × shiny × lendário",
-      "- Stat = (base + refine + 2 × IV) × (level ÷ 100) × quality^exponent × potency × shiny × legendary",
-      "- Stat = (base + refino + 2 × IV) × (nivel ÷ 100) × calidad^exponente × potencia × shiny × legendario",
-    ),
-    L(
-      "- Expoente da qualidade: 0.95 no HP e no SPD; 0.8 no ATK, DEF, SP.ATK e SP.DEF",
-      "- Quality exponent: 0.95 for HP and SPD; 0.8 for ATK, DEF, SP.ATK and SP.DEF",
-      "- Exponente de la calidad: 0.95 en HP y SPD; 0.8 en ATK, DEF, SP.ATK y SP.DEF",
-    ),
-    L(
-      "- Potência: P1 ×1 · P2 ×1.05 · P3 ×1.1 · P4 ×1.25 · P5 ×2",
-      "- Potency: P1 ×1 · P2 ×1.05 · P3 ×1.1 · P4 ×1.25 · P5 ×2",
-      "- Potencia: P1 ×1 · P2 ×1.05 · P3 ×1.1 · P4 ×1.25 · P5 ×2",
-    ),
-    L("- Shiny: ×3 em todos os stats", "- Shiny: ×3 to all stats", "- Shiny: ×3 en todos los stats"),
-    L(
-      "- Lendário ou Mítico: ×4 em todos os stats (vale pela espécie)",
-      "- Legendary or Mythical: ×4 to all stats (by species)",
-      "- Legendario o Mítico: ×4 en todos los stats (según la especie)",
-    ),
-    L(
-      "- IV: de 1 a 32 em cada stat (6 a 192 somados) · Qualidade: de 0.8 a 1.8",
-      "- IV: 1 to 32 per stat (6 to 192 total) · Quality: 0.8 to 1.8",
-      "- IV: de 1 a 32 en cada stat (6 a 192 sumados) · Calidad: de 0.8 a 1.8",
-    ),
-    L(
-      "- O refino é o \"+N\" comprado com pedras: soma na base, antes do IV e de todo multiplicador.",
-      "- Refine is the \"+N\" bought with stones: it adds to the base, before IV and every multiplier.",
-      "- El refino es el \"+N\" comprado con piedras: se suma a la base, antes del IV y de todo multiplicador.",
-    ),
-    L(
-      "- A Nota da Calculadora vai de 0 a 10 DENTRO da espécie: 0 é o pior nascimento possível dela, 10 é P5 + shiny + IV máximo. Evoluir nunca baixa a nota. Lendário não tem nota.",
-      "- The Calculator score goes from 0 to 10 WITHIN the species: 0 is its worst possible birth, 10 is P5 + shiny + max IV. Evolving never lowers the score. Legendaries have no score.",
-      "- La Nota de la Calculadora va de 0 a 10 DENTRO de la especie: 0 es el peor nacimiento posible, 10 es P5 + shiny + IV máximo. Evolucionar nunca baja la nota. Los legendarios no tienen nota.",
-    ),
-  );
-
-  return lines.join("\n");
+  // Sem a espécie no catálogo (o jogo nem gera a ficha): o melhor possível com o que o Pokémon traz.
+  const { nota, isLegendary } = resolvedSummary(d);
+  const especie = sp?.name || pk.nome;
+  return fichaPokemonEmTexto({
+    ...comum,
+    nome: pk.apelido || pk.nome || especie,
+    especie,
+    apelido: pk.apelido || null,
+    dex: pk.speciesId,
+    tipos: pk.tipos?.length ? pk.tipos : [sp?.type1, sp?.type2],
+    lendario: isLegendary,
+    bases: Object.fromEntries(STAT_LABEL.map(([key]) => [key, sp ? Number(sp[BASE_KEY[key]]) || 0 : 0])),
+    refino: null,
+    nota,
+    faixa: rotuloFaixa(d.calc?.faixa, lang),
+    poder: pk.poder,
+    hpCombate: pk.maxHp ?? null,
+  });
 }
 
 export function PokemonSheet({ source, onClose }: { source: SheetSource; onClose: () => void }) {

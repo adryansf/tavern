@@ -10,6 +10,7 @@
 import { isDict, isNum, json, msgs, sorted, tx, type Dict, type Router } from "@tavern/core";
 import type { AccountConnection } from "../connection.ts";
 import type { AccountManager } from "../manager.ts";
+import { fichaDoJogo } from "../ficha-jogo.ts";
 import { calculadora } from "../pokemon-calc.ts";
 import * as pw from "../pvp-power.ts";
 import { lookOf } from "../sprite-outfit.ts";
@@ -120,7 +121,7 @@ export function sheetPayload(pk: Dict, species: SpeciesMap, c: AccountConnection
     pvpPower: 0, pvpLevel: pw.arenaLevel(pk.level || 1), pvePower: 0,
     bases: null, range: pw.speciesRange(esp),
     species: null, evolution: { prev: null, next: null, level: 0, prevLevel: 0 },
-    pokedex: { defeated: null, captured: null }, foundIn: [], calc: null,
+    pokedex: { defeated: null, captured: null }, foundIn: [], calc: null, ficha: null,
   };
   if (esp === null) return out; // ex.: formas Mega, que o catálogo de espécies não tem
   try {
@@ -136,6 +137,12 @@ export function sheetPayload(pk: Dict, species: SpeciesMap, c: AccountConnection
     out.calc = calculadora(pk, esp, species);
   } catch {
     out.calc = null; // uma ficha estranha não derruba a ficha inteira, só some a aba
+  }
+  try {
+    // Os campos da cópia "Copiar p/ ChatGPT", com as regras do jogo (ver ficha-jogo.ts).
+    out.ficha = fichaDoJogo(pk, esp, species, (c ?? huntsFrom)?.fichaCfg ?? {});
+  } catch {
+    out.ficha = null;
   }
   if (c !== null) Object.assign(out, speciesPayload(esp, species, c));
   else {

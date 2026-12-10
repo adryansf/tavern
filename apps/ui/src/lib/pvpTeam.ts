@@ -204,6 +204,8 @@ export interface PokemonSheetPayload extends SpeciesPayload {
     xpNivel?: number;
     xpProximo?: number;
     quality: number;
+    /** Nome antigo de `quality` em alguns Pokémon. */
+    qualidade?: number;
     potencia: number;
     shiny: boolean;
     slot: number | null;
@@ -216,7 +218,14 @@ export interface PokemonSheetPayload extends SpeciesPayload {
     refino?: Record<string, number>;
     refinoTotal?: number;
     tmElemental: string | null;
-    tmAoe?: boolean;
+    /** Nomes antigos que o jogo ainda manda em alguns Pokémon. */
+    tm_elemental?: string | null;
+    /** O Z-Move do TM elemental é físico (senão, especial). */
+    tmFisico?: boolean;
+    /** O Z-Move é o TM do Inicial (metade do dano). */
+    zmoveInicial?: boolean;
+    tmAoe?: boolean | string | number;
+    tm_aoe?: boolean | string | number;
     caughtAt: number;
     caughtBy?: boolean | string;
     apelido?: string | null;
@@ -232,6 +241,25 @@ export interface PokemonSheetPayload extends SpeciesPayload {
   pvpLevel: number;
   pvePower: number;
   bases: Record<string, number> | null;
+  /** Os campos da cópia "Copiar p/ ChatGPT" com as regras do jogo; null sem a espécie no catálogo. */
+  ficha?: FichaJogo | null;
+}
+
+/** Calculado no servidor como o cliente do jogo (games/pokeidle/src/ficha-jogo.ts). */
+export interface FichaJogo {
+  nome: string;
+  especie: string;
+  apelido: string | null;
+  dex: number;
+  tipos: (string | null)[];
+  lendario: boolean;
+  bases: Record<string, number>;
+  refino: Record<string, number> | null;
+  nota: number | null;
+  /** O id da faixa no jogo (ex.: "razoavel"). */
+  faixa: string | null;
+  poder: number | null;
+  hpCombate: number | null;
 }
 
 const qs = (o: Record<string, string | number | boolean>) =>

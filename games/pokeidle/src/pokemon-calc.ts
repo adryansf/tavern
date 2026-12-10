@@ -7,7 +7,8 @@
  * Treinar não muda a nota.
  */
 import { floorDiv, isDict, pyFloat, pyInt, pyMod, sorted, sum, truthy, type Dict } from "@tavern/core";
-import { RAMIFICADAS } from "./evolucoes-ramificadas.ts";
+import { ELOS_EXTRAS, RAMIFICADAS } from "./evolucoes-ramificadas.ts";
+import { FORMA_DEX } from "./formas.ts";
 import * as pw from "./pvp-power.ts";
 
 export const STAT_KEYS = pw.STATS;
@@ -46,7 +47,8 @@ export function _limitar(v: number, lo: number, hi: number): number {
 
 export function ehLendarioOuMitico(pokeId: unknown): boolean {
   const i = pyInt(pokeId, NaN);
-  const dex = i >= OUTLAND_MIN ? pyMod(i, 1000) : MEGA_FAIXA[0] <= i && i < MEGA_FAIXA[1] ? i - 3000 : i;
+  // As formas valem pela espécie base, como no jogo (Deoxys Attack, Giratina Origin, Galarian Articuno…).
+  const dex = FORMA_DEX[i] ?? (i >= OUTLAND_MIN ? pyMod(i, 1000) : MEGA_FAIXA[0] <= i && i < MEGA_FAIXA[1] ? i - 3000 : i);
   return LENDARIO_DEX.has(dex) || MITICO_DEX.has(dex) || KANTO_JOHTO_RAROS.has(dex);
 }
 
@@ -185,6 +187,21 @@ function speciesById(species: Species, id: number): Dict | undefined {
   return "get" in species ? species.get(id) : species[id];
 }
 
+/** Outland do jogo (2001+): o cliente zera a evolução dessas espécies. */
+const ehOutland = (id: number) => id >= 2001 && id < 2059;
+/** Cópias que o cliente do jogo tira do catálogo (espelho antigo, Hoenn com o número antigo, faixa 14000). */
+export const ehEspelhoFantasma = (id: number) =>
+  (id >= 10000 && id < 10501) || (id >= 13000 && id < 14000) || (id >= 14000 && id < 15000);
+
+/** A evolução simples da espécie como o jogo monta o catálogo: a do arquivo ou, se faltar, um dos elos extras. */
+function evolucaoDoJogo(esp: Dict, buscar: Lookup): [number, number] {
+  const id = pyInt(esp.pokeId);
+  if (ehOutland(id)) return [0, 0];
+  if (esp.evolvesToId) return [esp.evolvesToId, esp.evolveLevel];
+  const elo = ELOS_EXTRAS.find(([de, para]) => de === id && buscar(para));
+  return elo ? [elo[1], elo[2]] : [0, 0];
+}
+
 export function _destinos(esp: Dict, buscar: Lookup) {
   const out: Array<{ pokeId: number; nivel: number; especie: Dict }> = [];
   function juntar(pid: number, nivel: number) {
@@ -192,7 +209,8 @@ export function _destinos(esp: Dict, buscar: Lookup) {
     if (alvo && truthy(alvo) && !out.some(d => d.pokeId === pid)) out.push({ pokeId: pid, nivel: nivel || 0, especie: alvo });
   }
   for (const [pid, nivel] of RAMIFICADAS[esp.pokeId] ?? []) juntar(pid, nivel);
-  juntar(esp.evolvesToId, esp.evolveLevel);
+  const [para, nivel] = evolucaoDoJogo(esp, buscar);
+  juntar(para, nivel);
   return out;
 }
 
@@ -211,11 +229,16 @@ export function evolucoesFinais(esp: Dict, buscar: Lookup): Dict[] {
   return [...finais.values()];
 }
 
-/** Pré-evoluídos (todos os degraus acima) com a distância em passos, para o piso da nota. */
+/**
+ * Pré-evoluídos (todos os degraus acima) com a distância em passos, para o piso da nota. Mesma regra do jogo
+ * (shared/linhagem-nota.mjs): as cópias fantasma não contam, e só entra quem tem os seis stats-base.
+ */
 export function ancestraisDe(esp: Dict, species: Species): Ancestor[] {
+  const buscar = (pid: number) => (ehEspelhoFantasma(pid) ? undefined : speciesById(species, pid));
   const pais = new Map<number, number[]>();
   for (const e of speciesEntries(species)) {
-    for (const d of _destinos(e, pid => speciesById(species, pid))) {
+    if (ehEspelhoFantasma(pyInt(e.pokeId))) continue;
+    for (const d of _destinos(e, buscar)) {
       const parents = pais.get(d.pokeId) ?? [];
       parents.push(e.pokeId);
       pais.set(d.pokeId, parents);
@@ -223,15 +246,17 @@ export function ancestraisDe(esp: Dict, species: Species): Ancestor[] {
   }
   const out: Ancestor[] = [];
   const visto = new Set<number>([esp.pokeId]);
-  const fila: [number, number][] = [[esp.pokeId, 0]];
-  for (const [pid, n] of fila) {
-    for (const p of pais.get(pid) ?? []) {
-      const parent = speciesById(species, p);
-      if (visto.has(p) || !parent) continue;
+  let camada = [...(pais.get(esp.pokeId) ?? [])];
+  for (let passos = 1; passos <= 12 && camada.length; passos++) {
+    const proxima: number[] = [];
+    for (const p of camada) {
+      if (visto.has(p)) continue;
       visto.add(p);
-      out.push({ bases: basesDaEspecie(parent), passos: n + 1 });
-      fila.push([p, n + 1]);
+      const bases = basesDaEspecie(buscar(p) ?? null);
+      if (bases && Object.values(bases).every(v => Number.isFinite(Number(v)) && Number(v) > 0)) out.push({ bases, passos });
+      proxima.push(...(pais.get(p) ?? []));
     }
+    camada = proxima;
   }
   return out;
 }
