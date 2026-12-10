@@ -216,7 +216,14 @@ export interface PokemonSheetPayload extends SpeciesPayload {
     refino?: Record<string, number>;
     refinoTotal?: number;
     tmElemental: string | null;
-    tmAoe?: boolean;
+    /** Nomes antigos que o jogo ainda manda em alguns Pokémon. */
+    tm_elemental?: string | null;
+    /** O Z-Move do TM elemental é físico (senão, especial). */
+    tmFisico?: boolean;
+    /** O Z-Move é o TM do Inicial (metade do dano). */
+    zmoveInicial?: boolean;
+    tmAoe?: boolean | string | number;
+    tm_aoe?: boolean | string | number;
     caughtAt: number;
     caughtBy?: boolean | string;
     apelido?: string | null;
